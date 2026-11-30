@@ -515,16 +515,16 @@ def offset_lines(off: dict[str, Any] | None) -> list[str]:
     worse = max((g for g in grid if down and g["d"] < down["d"] and g["wins"] < z["wins"]), key=lambda g: g["d"], default=None)
     if worse:
         lines.append(f"  {pct(worse['d'])}부터는 1순위 {worse['wins']}건")
-    gain = max((g for g in (down, up) if g and g["wins"] > z["wins"]), key=key, default=None)
+    best = off.get("best")   # 후보 = rate_offsets가 고른 폭(1순위 → 5위 안 → 통과) — 개발자 탭 요약 칸·표 줄과 같은 값(11/30 교차 검증)
     if off.get("ok"):
-        lines.append(f"→ 기준 사정률 {pct(off['best'])} 제안 (뒤 절반에서도 나아짐)")
-    elif gain:
+        lines.append(f"→ 기준 사정률 {pct(best)} 제안 (뒤 절반에서도 나아짐)")
+    elif best:
         h = off.get("holdout") or {}
         why = " · ".join(x for x in (f"개찰 {off['n']} / {off['min']}건" if off["n"] < off["min"] else "",
                                      "뒤 절반에서 나아지지 않음" if h and not h.get("better") else "") if x)
-        lines.append(f"→ {pct(gain['d'])} 후보, 확정 전" + (f" ({why})" if why else ""))
+        lines.append(f"→ {pct(best)} 후보, 확정 전" + (f" ({why})" if why else ""))
     else:
-        lines.append("→ 지금 수준 유지: 폭을 옮겨도 1순위가 늘지 않음")
+        lines.append("→ 지금 수준 유지: 폭을 옮겨도 나아지지 않음")
     return lines
 
 
@@ -540,7 +540,11 @@ def build_report(entries: list[dict[str, Any]], live: list[dict[str, Any]], stat
     dirs = direction(entries)
     if bidders_of:
         from .devanalysis import rate_offsets  # devanalysis가 이 모듈을 가져와서 여기서
-        nums = offset_lines(rate_offsets(entries, bidders_of))
+        try:  # 폭별 다시 순위가 실패해도 성적표는 예전 글로 씀(실패하면 lastReport가 안 남아 매시간 다시 실패함 — 11/30 교차 검증)
+            nums = offset_lines(rate_offsets(entries, bidders_of))
+        except Exception:  # noqa: BLE001
+            log.exception("성적표: 기준 사정률 폭별 다시 순위 실패 — 예전 글로 씀")
+            nums = []
         if nums:  # 다시 순위 매긴 숫자가 있으면 어림 결론('→ …쪽') 대신 그 숫자 — 결론 뒤 사실(1위와 차이 등)은 남김
             dirs = [x if not x.startswith("→") else x.split(": ", 1)[1] for x in dirs if not x.startswith("→") or ": " in x] + nums
     lines += ["", "■ 투찰 경향 보정 방향", *[f"  {x}" for x in dirs],

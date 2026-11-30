@@ -2498,7 +2498,7 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
         <tr><th>키워드·경로 조정</th><td>판단 30건</td><td>오차가 ±18%p로 줄어 불참 80%와 60%를 가를 수 있음</td></tr>
         <tr><th class="sub">항목마다</th><td>10건</td><td>10건 모두 불참이어야 불참 70% 이상이라고 확실히 말할 수 있음(1건만 달라도 60% 아래)</td></tr>
         <tr><th>기준 사정률 보정</th><td>개찰 50건</td><td>오차가 보정 단위 0.25%p보다 작아지는 건수<span id="devNeed"></span></td></tr>
-        <tr><th class="sub">폭 제안</th><td>30건</td><td>업체 목록이 있는 개찰, 앞 15건으로 고르고 뒤 15건으로 확인</td></tr>
+        <tr><th class="sub">폭 제안</th><td>30건</td><td>업체 목록이 있는 개찰, 옛 15건으로 고르고 최근 15건으로 확인</td></tr>
         <tr><th>웹앱 vs 외주</th><td>비교 20건</td><td>20건 중 15건이 한쪽이면 우연일 확률 4%(12건이면 9건이 한쪽이어도 15%)</td></tr>
         <tr><th>도우미 말투 보강</th><td>질문 50건</td><td>통계 기준 아님, 정해 둔 목표</td></tr></tbody></table>
         <p>오차는 95% 범위: 비율 ±98%p/√건수, 가운데값 ±1.96 × 1.25 × 흩어짐/√건수. '항목마다'는 윌슨 하한(10건 중 10건 = 72%).</p></details>
@@ -4949,12 +4949,13 @@ async function devAnalyze() {
       const z = g(0), b = g(off.best);
       const evidence = off.n ? `업체 목록 있는 개찰 ${off.n}건: 지금 → ${s(off.best ?? 0)} 1순위 ${z.wins}→${b.wins} · 5위 안 ${z.top5}→${b.top5} · 통과 ${z.pass}→${b.pass}` : "업체 목록 있는 개찰 없음";
       const h = off.holdout;
-      const check = h ? `뒤 ${h.testN}건 확인(앞 ${h.trainN}건으로 고른 ${s(h.pick)}): 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 나아지지 않음"}` : "";
+      // '뒤 절반' 대신 '최근 N건'(11/30 사용자 '뒤 절반 개선 없음이 이해가 안 돼')
+      const check = h ? `옛 ${h.trainN}건으로 고른 ${s(h.pick)}를 최근 ${h.testN}건에 적용: 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 효과 없음"}` : "";
       const miss = off.missing ? `업체 목록 없는 개찰 ${off.missing}건은 다음 결과 받기 때 채워짐` : "";
       props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
         title: off.ok ? `기준 사정률 ${s(off.best)}` : off.best ? `기준 사정률 ${s(off.best)} 후보` : "기준 사정률 폭",
-        now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 뒤 절반 ${h.better ? "나아짐" : "개선 없음"}` : ""}` : "업체 목록 있는 개찰 없음",
-        goal: off.ok ? "" : "뒤 절반에서도 나아짐", prog: off.ok ? null : [off.n, off.min], evidence,
+        now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 최근 ${h.testN}건에선 효과 ${h.better ? "있음" : "없음"}` : ""}` : "업체 목록 있는 개찰 없음",
+        goal: off.ok ? "" : "최근 자료에서도 효과", prog: off.ok ? null : [off.n, off.min], evidence,
         effect: [check, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
     }
     // 웹앱 vs 외주 — 부호 검정
@@ -5003,7 +5004,7 @@ function devBidDir() {
   const worse = down && g.filter((x) => x.d < down.d && x.wins < z.wins).sort((a, b) => b.d - a.d)[0];   // 더 낮추면 1순위가 줄어드는 첫 폭
   // 후보 = 서버가 고른 폭(off.best) 하나 — 표 줄 제목·월요일 성적표와 같은 값, '확정 전'은 후보가 있을 때만(11/30 교차 검증)
   const h = off.holdout, cand = !off.ok && !!off.best;
-  const note = cand ? [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? "뒤 절반에서 나아지지 않음" : ""].filter(Boolean).join(" · ") : "";
+  const note = cand ? [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? `최근 ${h.testN}건에선 효과 없음` : ""].filter(Boolean).join(" · ") : "";
   return { short: off.ok ? s(off.best) : cand ? `${s(off.best)} 후보` : "지금 수준", sub: cand ? `확정 전${off.n < off.min ? ` · 개찰 ${off.n} / ${off.min}건` : ""}` : "",
     head: "", rows: [["지금", z], ...(down ? [[`${s(down.d)} 낮추기`, down]] : []), ...(up ? [[`${s(up.d)} 높이기`, up]] : [])],
     worse: worse ? `${s(worse.d)}부터는 1순위 ${worse.wins}건` : "", note, facts, n: off.n };

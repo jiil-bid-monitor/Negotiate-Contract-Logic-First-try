@@ -107,7 +107,7 @@ class OffsetLinesTest(unittest.TestCase):
     def off(self, **kw):
         grid = [{"d": d, "wins": w, "top5": t, "pass": p, "n": 24} for d, (w, t, p) in sorted(self.GRID.items())]
         return {"n": 24, "min": 30, "best": 0.25, "grid": grid, "ok": False,
-                "holdout": {"pick": 0.2, "better": False}, **kw}
+                "holdout": {"pick": 0.2, "trainN": 12, "testN": 12, "better": False}, **kw}
 
     def test_lines_show_numbers_not_guess(self):
         from webapp.bidnightly import offset_lines
@@ -116,7 +116,7 @@ class OffsetLinesTest(unittest.TestCase):
         self.assertIn("−0.20%p 낮추기: 1순위 2 · 5위 안 2 · 하한선 통과 16", text)
         self.assertIn("+0.25%p 높이기: 1순위 2 · 5위 안 3 · 하한선 통과 21", text)
         self.assertIn("−0.25%p부터는 1순위 0건", text)
-        self.assertIn("→ +0.25%p 후보, 확정 전 (개찰 24 / 30건 · 뒤 절반에서 나아지지 않음)", text)
+        self.assertIn("→ +0.25%p 후보, 확정 전 (개찰 24 / 30건 · 최근 12건에선 효과 없음)", text)
         self.assertEqual(offset_lines(None), [])
         self.assertIn("기준 사정률 +0.25%p 제안", offset_lines(self.off(ok=True, n=30))[-1])
         self.assertIn("지금 수준 유지", offset_lines(self.off(best=0.0))[-1])   # 후보는 rate_offsets가 고른 폭 하나로(화면과 같게)

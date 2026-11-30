@@ -517,11 +517,11 @@ def offset_lines(off: dict[str, Any] | None) -> list[str]:
         lines.append(f"  {pct(worse['d'])}부터는 1순위 {worse['wins']}건")
     best = off.get("best")   # 후보 = rate_offsets가 고른 폭(1순위 → 5위 안 → 통과) — 개발자 탭 요약 칸·표 줄과 같은 값(11/30 교차 검증)
     if off.get("ok"):
-        lines.append(f"→ 기준 사정률 {pct(best)} 제안 (뒤 절반에서도 나아짐)")
+        lines.append(f"→ 기준 사정률 {pct(best)} 제안 (최근 자료에서도 효과 있음)")
     elif best:
         h = off.get("holdout") or {}
         why = " · ".join(x for x in (f"개찰 {off['n']} / {off['min']}건" if off["n"] < off["min"] else "",
-                                     "뒤 절반에서 나아지지 않음" if h and not h.get("better") else "") if x)
+                                     f"최근 {h.get('testN')}건에선 효과 없음" if h and not h.get("better") else "") if x)
         lines.append(f"→ {pct(best)} 후보, 확정 전" + (f" ({why})" if why else ""))
     else:
         lines.append("→ 지금 수준 유지: 폭을 옮겨도 나아지지 않음")

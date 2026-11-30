@@ -1,0 +1,248 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-11-30",
+ "reportedAt": "2026-11-29T23:59:33+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01859973",
+   "title": "평택아트센터 포토존 제작설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경기도 평택시",
+    "budgetAmount": 49550000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "안내판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 56,
+    "deadline": "2026-11-30T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01859973&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01863025",
+   "title": "*영세율적용*경강선 부발-여주간 52.200km등 14개소 방호울타리 개량 등 기타공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국철도공사수도권동부본부",
+    "budgetAmount": 309370000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 58,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01863025&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01862964",
+   "title": "국도21호선 봉황터널 제연설비 설치공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "국토교통부 대전지방국토관리청 논산국토관리사무소",
+    "budgetAmount": 2012100000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 48,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01862964&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860316",
+   "title": "상용SW 제3자단가(유지관리)(IDENTITY SHIELD V3.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 175409091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 41,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860316&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860308",
+   "title": "상용SW 제3자단가(유지관리)(U-PRIVACY SAFER V4.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 263636364.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 20,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860308&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860326",
+   "title": "상용SW 제3자단가(유지관리)(UBI SAFER-IMS V3.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 1120454545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 20,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860326&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860302",
+   "title": "상용SW 제3자단가(유지관리)(UBI SAFER-PSM AGENT V3.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 106727273.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 41,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860302&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860282",
+   "title": "상용SW 제3자단가(유지관리)(UBI SAFER-PSM MANAGER V3.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 344045455.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 41,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860282&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860248",
+   "title": "상용SW 제3자단가(유지관리)(UBI SAFER-PSM MASTER V3.0_주식회사 이지서티)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 237272727.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 41,
+    "deadline": "2026-12-02T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860248&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860338",
+   "title": "태백마루자율상권  LED전광판 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "태백마루자율상권조합",
+    "budgetAmount": 108000000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 59,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860338&bidPbancOrd=001"
+   }
+  }
+ ]
+}

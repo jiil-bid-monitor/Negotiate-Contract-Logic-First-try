@@ -72,7 +72,7 @@ def project_folders(root: Path | None = None) -> list[tuple[int, Path, bool]]:
     bid = root / BID_DIR  # 연도와 상관없이 진행 중인 낙찰 공고 한 곳 — 사업 연도는 공고번호(R26…)에서
     for p in sorted(bid.iterdir()) if bid.is_dir() else ():
         m = re.match(r"R(\d{2})[A-Z]{2}\d{8}", p.name)
-        if p.is_dir() and m:
+        if p.is_dir() and m and (p / "1_계약").is_dir():  # 적격심사 단계(낙찰 전)도 '입찰'에 있어 계약까지 온 것만(11/30)
             out.append((max(FIRST_YEAR, 2000 + int(m.group(1))), p, False))
     return out
 

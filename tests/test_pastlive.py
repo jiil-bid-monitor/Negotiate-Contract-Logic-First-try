@@ -44,6 +44,15 @@ class PastLiveTest(unittest.TestCase):
                 self.assertEqual(_TP.calls, n)  # 문서가 같으면 다시 안 읽음
             self.assertTrue(json.loads((Path(d) / pastlive.LIVE_FILE).read_text(encoding="utf-8")))
 
+    def test_bid_folder_only_contracted(self):
+        """'입찰' 폴더엔 적격심사 단계(낙찰 전)도 생김(11/30) — 계약까지 온 것(1_계약)만 진행 중 사업."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "입찰" / "R26BK00000001-000_A" / "1_계약").mkdir(parents=True)
+            (root / "입찰" / "R26BK00000002-000_B" / "0_적격심사").mkdir(parents=True)
+            (root / "입찰" / "_탈락" / "R26BK00000003-000_C" / "0_적격심사").mkdir(parents=True)
+            self.assertEqual([p.name for _, p, _ in pastlive.project_folders(root)], ["R26BK00000001-000_A"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -282,7 +282,7 @@
   "id": "b2-040",
   "tab": "award",
   "q": "낙찰서류만들기 회색이라 안눌림",
-  "expect": "'낙찰 서류 만들기'가 눌리지 않습니다",
+  "expect": "'계약 후 서류 만들기'가 눌리지 않습니다",
   "type": "nospace"
  },
  {
@@ -1179,5 +1179,34 @@
   "expect": "어떤 순서로 하나요?",
   "expectTab": "calc",
   "type": "typo"
+ },
+ {
+  "id": "b2-t3",
+  "tab": "award",
+  "q": "수의 공고 어떻게 해요",
+  "expect": "수의계약도 적격심사가 있나요?",
+  "type": "tabname-near"
+ },
+ {
+  "id": "b2-t4",
+  "tab": "log",
+  "q": "수정공고 어떻게 해",
+  "expect": null,
+  "type": "tabname-near"
+ },
+ {
+  "id": "b2-t5",
+  "tab": "award",
+  "q": "모집공고 어떻게 봐",
+  "expect": null,
+  "type": "tabname-near"
+ },
+ {
+  "id": "b2-t6",
+  "tab": "award",
+  "q": "수집 공고 탭 어떻게 써",
+  "expect": "어떤 순서로 하나요?",
+  "expectTab": "live",
+  "type": "tabname"
  }
 ]

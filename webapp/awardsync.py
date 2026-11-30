@@ -3,9 +3,10 @@
 NAS 웹앱 컨테이너는 jiil-webapp 공유 폴더만 볼 수 있어 사내 공유 폴더에 직접 못 쓴다 → 두 공유 폴더를 다 여는 서버 PC가
 1분마다 맞춘다. 담당자는 사내 공유 폴더 쪽 파일을 고치고(기준), 웹앱 '서류 현황'은 NAS 쪽을 읽으므로 고친 내용이 1분 안에 반영된다.
 규칙: 한쪽에만 있는 파일은 다른 쪽으로 복사, 둘 다 있으면 수정 시각이 늦은 쪽이 이김(copy2로 시각을 같이 옮겨 되풀이 안 함), 지우지 않음.
-사업 폴더(11/25 사용자): .env POSTAWARD_PROJECT_ROOT(사내 공유 '002 진행프로젝트')가 있으면 계약까지 온 공고(폴더에 1_계약이 있음)만
-'입찰/번호_공고명'과 맞춤(끝나서 'YYYY 프로젝트/실행완료'로 옮긴 것은 그곳)(적격심사 단계 폴더는 NAS에만). 탈락한 공고 폴더는 NAS 웹앱이 탈락으로 옮기고(postaward.archive_lost)
-여기서 사내 공유 쪽 것도 탈락으로 옮김. NAS의 탈락 폴더는 30일 뒤 지움(postaward.purge_lost, 11/25 사용자).
+사업 폴더(11/25 사용자): .env POSTAWARD_PROJECT_ROOT(사내 공유 '002 진행프로젝트')가 있으면 적격심사 서류를 만든 공고부터(폴더에 0_적격심사나 1_계약 —
+11/30 사용자: NAS 웹앱 폴더는 개발자만 열 수 있음, 예전엔 1_계약부터) '입찰/번호_공고명'과 맞춤(끝나서 'YYYY 프로젝트/실행완료'로 옮긴 것은 그곳).
+탈락한 공고 폴더는 NAS 웹앱이 탈락으로 옮기고(postaward.archive_lost) 여기서 사업 폴더 사본도 '입찰/_탈락'으로 옮김(drop_lost_projects, 그리다는
+'[진행중]…/_탈락'). NAS의 탈락 폴더는 30일 뒤 지움(postaward.purge_lost, 11/25 사용자), 사업 폴더의 '_탈락'은 안 지움.
 그리다(11/26): NAS '낙찰후서류/그리다' → 그리다 서버 폴더(GRIDA_PROJECT_ROOT, .env POSTAWARD_GRIDA_PROJECT_ROOT로 바꿈)의 '[진행중]_연도_공사진행_그리다'(끝난 사업은 '[진행완료]'), 지일 사업 폴더를 맞출 때 같이.
 켜기: 서버 PC .env의 POSTAWARD_SHARE_DIR(사내 공유 폴더 쪽 '낙찰후서류' 위치). NAS 쪽은 POSTAWARD_NAS_DIR(기본 \\\\jiilserver\\jiil-webapp\\낙찰후서류).
 shortcut: 1분마다 전체 비교 — 공고 폴더가 수백 개로 늘어 느려지면 바뀐 폴더만 보게 바꿀 것. 리빌드로 NAS가 사내 공유 폴더를 직접 보게 되면 이 동기화는 끔.
@@ -26,6 +27,7 @@ GRIDA = "그리다"  # NAS 낙찰후서류 안 그리다 폴더(webapp App.award
 GROUPS = ("공사", "물품·용역")  # postaward.GROUPS의 폴더 이름(표준틀 폴더 _표준틀은 안 맞춤)
 LOST_DIR = "탈락"
 BID_DIR = "입찰"
+PROJECT_LOST_DIR = "_탈락"  # 사업 폴더 쪽 탈락 — '입찰\_탈락'(11/30 사용자)
 SLACK = 2.0  # 초 — 공유 폴더마다 시각 정밀도가 달라 이만큼은 같은 시각으로 봄
 
 
@@ -57,6 +59,8 @@ def _sync_dir(a_root: Path, b_root: Path, done: dict) -> None:
                 src, dst, key = (b, a, "to_nas") if tb > ta else (a, b, "to_share")
             else:
                 src, dst, key = (a, b, "to_share") if a.exists() else (b, a, "to_nas")
+            if key == "to_nas" and not a_root.is_dir():  # 맞추는 도중 NAS가 폴더를 탈락으로 옮김 — 되살리지 않음(11/30 교차 검증)
+                return
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
             done[key] += 1
@@ -81,7 +85,7 @@ def drop_lost(nas: Path, share: Path) -> None:
             if f.is_dir() and (share / group / f.name).is_dir() and not (nas / group / f.name).exists():
                 try:
                     (share / LOST_DIR).mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(share / group / f.name), str(free_path(share / LOST_DIR / f.name)))
+                    (share / group / f.name).rename(free_path(share / LOST_DIR / f.name))  # 열린 파일이 있으면 통째로 실패(사본 안 생김)
                 except OSError as err:  # 엑셀에서 열려 있음 — 다음 차례에
                     logging.debug("탈락 폴더 옮기기 건너뜀 %s: %s", f.name, err)
 
@@ -108,14 +112,46 @@ def grida_target(project_root: Path, name: str) -> Path:
     return (active[-1] if active else project_root / f"[진행중]_{date.today().year}_공사진행_그리다") / name
 
 
+def in_project(folder: Path) -> bool:
+    """사업 폴더에 맞출 공고 — 적격심사 서류(0_적격심사)부터(11/30 사용자: NAS 웹앱 폴더는 개발자만 열 수 있어서). 예전엔 1_계약부터."""
+    return (folder / "1_계약").is_dir() or (folder / "0_적격심사").is_dir()
+
+
 def sync_projects(nas: Path, project_root: Path, target=project_target) -> dict:
-    """계약까지 온 공고 폴더 ↔ 사업 폴더."""
+    """적격심사 서류를 만든 공고 폴더 ↔ 사업 폴더."""
     done = {"to_share": 0, "to_nas": 0, "errors": 0}
     for group in GROUPS:
         for f in (nas / group).iterdir() if (nas / group).is_dir() else ():
-            if (f / "1_계약").is_dir():  # 적격심사 단계(0_적격심사·공고문서만)는 NAS에만
-                _sync_dir(f, target(project_root, f.name), done)
+            if in_project(f):
+                t = target(project_root, f.name)
+                back = t.parent / PROJECT_LOST_DIR / t.name
+                if not t.exists() and back.is_dir():  # 탈락했다가 되살아난 공고 — 담당자가 고친 사본을 제자리로(11/30 교차 검증)
+                    try:
+                        back.rename(t)
+                    except OSError as err:
+                        logging.debug("탈락 사본 되돌리기 건너뜀 %s: %s", back, err)
+                        continue
+                _sync_dir(f, t, done)
     return done
+
+
+def drop_lost_projects(nas: Path, project_root: Path, target=project_target) -> int:
+    """NAS에서 탈락으로 옮긴 공고(postaward.archive_lost)의 사업 폴더 사본을 그 옆 '_탈락'으로(11/30 사용자 — 지일 '입찰\\_탈락',
+    그리다 '[진행중]_연도_공사진행_그리다\\_탈락'). 담당자가 '실행완료'·'[진행완료]'로 옮긴 사업은 안 건드림. 옮긴 수."""
+    moved, lost = 0, nas / LOST_DIR
+    for f in lost.iterdir() if lost.is_dir() else ():
+        if not f.is_dir() or any((nas / group / f.name).exists() for group in GROUPS):
+            continue
+        t = target(project_root, f.name)
+        if not t.is_dir() or not (t.parent.name == BID_DIR or t.parent.name.startswith("[진행중]")):
+            continue
+        try:
+            (t.parent / PROJECT_LOST_DIR).mkdir(exist_ok=True)
+            t.rename(free_path(t.parent / PROJECT_LOST_DIR / t.name))  # shutil.move는 열린 파일이 있으면 사본만 쌓였음(11/30 교차 검증)
+            moved += 1
+        except OSError as err:  # 엑셀에서 열려 있음 — 다음 차례에
+            logging.debug("사업 폴더 탈락 옮기기 건너뜀 %s: %s", t, err)
+    return moved
 
 
 class AwardShareSync(threading.Thread):
@@ -138,21 +174,29 @@ class AwardShareSync(threading.Thread):
 
     def run(self) -> None:
         while not self.stop.is_set():
-            if self.nas.is_dir():
-                d = {"to_share": 0, "to_nas": 0, "errors": 0}
-                if self.project is not None:  # 사업 폴더를 쓰면 예전 시험 폴더(POSTAWARD_SHARE_DIR)는 안 맞춤
-                    if self.project.is_dir():
-                        d = sync_projects(self.nas, self.project)
-                    if self.grida is not None and self.grida.is_dir():  # 그리다는 그리다 서버 폴더로
-                        g = sync_projects(self.nas / GRIDA, self.grida, grida_target)
-                        d = {k: d[k] + g[k] for k in d}
-                else:
-                    self.share.mkdir(parents=True, exist_ok=True)
-                    d = sync_once(self.nas, self.share)
-                if d["to_share"] or d["to_nas"]:
-                    logging.info("낙찰후서류 맞춤: 사내 공유로 %d · NAS로 %d · 건너뜀 %d", d["to_share"], d["to_nas"], d["errors"])
+            try:
+                self._once()
+            except Exception:  # noqa: BLE001 — 공유 폴더가 잠깐 끊겨도(WinError 64 등) 다음 차례에 다시
+                logging.exception("낙찰후서류 맞추기 실패 — 1분 뒤 다시")
             self.stop.wait(self.every)
 
+    def _once(self) -> None:
+        if not self.nas.is_dir():
+            return
+        d = {"to_share": 0, "to_nas": 0, "errors": 0}
+        if self.project is not None:  # 사업 폴더를 쓰면 예전 시험 폴더(POSTAWARD_SHARE_DIR)는 안 맞춤
+            if self.project.is_dir():
+                drop_lost_projects(self.nas, self.project)
+                d = sync_projects(self.nas, self.project)
+            if self.grida is not None and self.grida.is_dir():  # 그리다는 그리다 서버 폴더로
+                drop_lost_projects(self.nas / GRIDA, self.grida, grida_target)
+                g = sync_projects(self.nas / GRIDA, self.grida, grida_target)
+                d = {k: d[k] + g[k] for k in d}
+        else:
+            self.share.mkdir(parents=True, exist_ok=True)
+            d = sync_once(self.nas, self.share)
+        if d["to_share"] or d["to_nas"]:
+            logging.info("낙찰후서류 맞춤: 사내 공유로 %d · NAS로 %d · 건너뜀 %d", d["to_share"], d["to_nas"], d["errors"])
 
 def selfcheck() -> None:
     import tempfile
@@ -187,11 +231,30 @@ def selfcheck() -> None:
         root, r2 = Path(d) / "002", nas / "공사" / "R2_B"
         (r2 / "0_적격심사").mkdir(parents=True)
         (r2 / "0_적격심사" / "q.xlsx").write_text("q", encoding="utf-8")
-        assert sync_projects(nas, root)["to_share"] == 0  # 적격심사 단계
-        (r2 / "1_계약").mkdir()
-        assert sync_projects(nas, root)["to_share"] == 1
+        assert sync_projects(nas, root)["to_share"] == 1  # 적격심사 단계부터(11/30)
         bid = root / BID_DIR / "R2_B"
         assert (bid / "0_적격심사" / "q.xlsx").is_file()
+        (r2 / "1_계약").mkdir()
+        (r2 / "1_계약" / "c.xlsx").write_text("c", encoding="utf-8")
+        assert sync_projects(nas, root)["to_share"] == 1 and (bid / "1_계약" / "c.xlsx").is_file()
+        # 적격심사에서 떨어짐: NAS가 탈락으로 옮기면 사업 폴더 사본은 '입찰/_탈락'으로, 다시 안 생김
+        r5 = nas / "물품·용역" / "R5_E"
+        (r5 / "0_적격심사").mkdir(parents=True)
+        (r5 / "0_적격심사" / "q.xlsx").write_text("q", encoding="utf-8")
+        assert sync_projects(nas, root)["to_share"] == 1 and (root / BID_DIR / "R5_E").is_dir()
+        shutil.move(str(r5), str(nas / LOST_DIR / "R5_E"))
+        assert drop_lost_projects(nas, root) == 1 and drop_lost_projects(nas, root) == 0
+        assert not (root / BID_DIR / "R5_E").exists() and (root / BID_DIR / PROJECT_LOST_DIR / "R5_E" / "0_적격심사" / "q.xlsx").is_file()
+        assert sync_projects(nas, root)["to_share"] == 0 and not (root / BID_DIR / "R5_E").exists()
+        # NAS 폴더가 없으면(맞추는 도중 탈락으로 옮김) 공유 폴더 쪽 파일로 되살리지 않음
+        ghost, done = nas / "물품·용역" / "R5_E", {"to_share": 0, "to_nas": 0, "errors": 0}
+        _sync_dir(ghost, root / BID_DIR / PROJECT_LOST_DIR / "R5_E", done)
+        assert not ghost.exists() and done["to_nas"] == 0
+        # 탈락했다가 되살아남(판정이 뒤집혀 낙찰): '_탈락'의 사본(담당자가 고친 것 포함)을 제자리로
+        (root / BID_DIR / PROJECT_LOST_DIR / "R5_E" / "담당.txt").write_text("담당자", encoding="utf-8")
+        shutil.move(str(nas / LOST_DIR / "R5_E"), str(r5))
+        assert sync_projects(nas, root)["to_nas"] == 1 and (r5 / "담당.txt").is_file()
+        assert (root / BID_DIR / "R5_E" / "담당.txt").is_file() and not (root / BID_DIR / PROJECT_LOST_DIR / "R5_E").exists()
         (bid / "2.txt").write_text("담당자", encoding="utf-8")
         assert sync_projects(nas, root)["to_nas"] == 1 and (r2 / "2.txt").is_file()
         moved = root / "2027 프로젝트" / "실행완료" / "R2_B"  # 끝나서 담당자가 옮김 — 따라가고 '입찰'에 되살리지 않음
@@ -214,6 +277,16 @@ def selfcheck() -> None:
         assert sync_projects(nas / GRIDA, groot, grida_target)["to_share"] == 1 and (groot / "[진행완료]" / "R3_C" / "4.txt").is_file()
         (groot / "[진행중]_2025_공사진행_그리다" / "R4_D").mkdir()  # 예전 연도 폴더에 있던 사업 — 새 연도로 옮겨 가지 않음
         assert grida_target(groot, "R4_D") == groot / "[진행중]_2025_공사진행_그리다" / "R4_D"
+        # 그리다 적격심사 단계·탈락: '[진행중]…/_탈락'으로, '[진행완료]'의 사업은 그대로
+        g6 = nas / GRIDA / "공사" / "R6_F"
+        (g6 / "0_적격심사").mkdir(parents=True)
+        (g6 / "0_적격심사" / "q.xlsx").write_text("q", encoding="utf-8")
+        assert sync_projects(nas / GRIDA, groot, grida_target)["to_share"] == 1
+        (nas / GRIDA / LOST_DIR).mkdir()
+        shutil.move(str(g6), str(nas / GRIDA / LOST_DIR / "R6_F"))
+        shutil.move(str(g), str(nas / GRIDA / LOST_DIR / "R3_C"))
+        assert drop_lost_projects(nas / GRIDA, groot, grida_target) == 1
+        assert (groot / "[진행중]_2026_공사진행_그리다" / PROJECT_LOST_DIR / "R6_F").is_dir() and (groot / "[진행완료]" / "R3_C").is_dir()
     print("ok")
 
 

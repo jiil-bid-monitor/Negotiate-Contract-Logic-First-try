@@ -637,12 +637,21 @@ def share_path(path: Path | str) -> str:
     return "\\\\jiilserver\\jiil-webapp\\" + s[len("/work/"):].replace("/", "\\") if s.startswith("/work/") else s
 
 
-def project_path(v: dict, folder: Path) -> str:
-    """계약까지 온 공고의 사업 폴더 주소(POSTAWARD_PROJECT_ROOT가 있을 때, 맞추는 일은 서버 PC awardsync). 없으면 ''."""
+def project_path(v: dict, folder: Path, company: str = "") -> str:
+    """적격심사 서류를 만든 공고부터 사업 폴더 주소(POSTAWARD_PROJECT_ROOT가 있을 때, 맞추는 일은 서버 PC awardsync — 11/30 사용자:
+    NAS 웹앱 폴더는 개발자만 열 수 있음). 그리다는 그리다 서버 폴더. 없으면 ''."""
+    from .awardsync import BID_DIR, GRIDA, GRIDA_PROJECT_ROOT, grida_target, in_project
+
     root = os.environ.get("POSTAWARD_PROJECT_ROOT", "").strip().rstrip("\\/")
-    if not root or not (folder / "1_계약").is_dir():
+    if not root or not in_project(folder):
         return ""
-    return "\\".join([root.replace("/", "\\"), "입찰", folder.name])
+    if company != GRIDA:
+        return "\\".join([root.replace("/", "\\"), BID_DIR, folder.name])
+    groot = Path(os.environ.get("POSTAWARD_GRIDA_PROJECT_ROOT", "").strip() or GRIDA_PROJECT_ROOT)
+    if groot.is_dir():
+        return str(grida_target(groot, folder.name))
+    # shortcut: NAS 웹앱은 그리다 서버 폴더를 못 봐서 올해 '[진행중]' 이름으로 어림 — 해를 넘긴 사업·'[진행완료]'로 옮긴 사업은 실제와 다름
+    return "\\".join([str(groot).replace("/", "\\").rstrip("\\"), f"[진행중]_{_now().year}_공사진행_그리다", folder.name])
 
 
 # 착수서류 인력 줄 이름(표준틀 build_v5 SWITCH와 같게 — 11/19, 조직도 칸 이름)
@@ -706,7 +715,7 @@ def first_read(work: str) -> str:
     return "\r\n".join([
         "[폴더 안내]", "", "낙찰된 공고의 서류를 보관하는 폴더입니다.", "",
         "1. 진행 순서",
-        "  ① 웹앱 '낙찰 후 서류'에서 '낙찰 서류 만들기'를 눌러 주시기 바랍니다.",
+        "  ① 웹앱 '낙찰 후 서류'에서 '계약 후 서류 만들기'를 눌러 주시기 바랍니다.",
         "  ② 만들어진 엑셀의 노란 칸을 작성해 주시기 바랍니다.",
         "  ③ 작성한 뒤 저장해 주시기 바랍니다.", "",
         "2. 폴더 구성",
@@ -875,7 +884,7 @@ class PostAward:
                 (folder / s).mkdir(parents=True, exist_ok=True)
             v["folder"] = str(folder)
             v.pop("wonOnly", None)
-            v["qualOnly"] = qual_only  # 화면: 낙찰되면 '낙찰 서류 만들기'를 다시 보임
+            v["qualOnly"] = qual_only  # 화면: 낙찰되면 '계약 후 서류 만들기'를 다시 보임
             self._write(items)
         return folder
 
@@ -922,7 +931,7 @@ class PostAward:
                 items[key]["private"] = private
                 self._write(items)
             if private and qual_only:
-                raise ValueError("수의계약 공고입니다 — 적격심사 없이 바로 계약하므로 낙찰이 확인되면 '낙찰 서류 만들기'를 쓰세요")
+                raise ValueError("수의계약 공고입니다. 적격심사 없이 바로 계약하므로 낙찰이 확인되면 '계약 후 서류 만들기'를 쓰세요")
             if nf.title:
                 with self._lock:
                     items = self._read()
@@ -946,7 +955,7 @@ class PostAward:
             with self._lock:  # 서류 현황에서 착공·착수 값을 준공·청구로 옮길 때 같은 표준틀을 씀(시험 폴더엔 _표준틀이 없음)
                 items = self._read(); items[key]["templates"] = str(tdir); self._write(items)
             basic = [] if private else self._fill_qual(key, folder, nf, tdir)
-            basic += (["[적격심사] 낙찰 전 — 0_적격심사·공고문서만 만듦(계약·착공 서류는 낙찰 뒤 '낙찰 서류 만들기')"] if qual_only
+            basic += (["[적격심사] 낙찰 전 — 0_적격심사·공고문서만 만듦(계약·착공 서류는 낙찰 뒤 '계약 후 서류 만들기')"] if qual_only
                       else self._fill_both(key, folder, nf, tdir, contract_lookup))
             reissue = reissue_needed(attachment_texts(nf.files), company_docs_dir(self.company)) if nf.title else []
             if reissue:  # 이번에 만든 엑셀(적격심사서류·착공/착수서류 등)마다 '⚠새로발급' 탭 — 담당자가 고친 예전 파일은 안 건드림
@@ -1042,7 +1051,7 @@ class PostAward:
             stages.append(stage)
         notice = folder / "공고문서"
         attach = sorted(f.name for f in notice.iterdir() if f.is_file()) if notice.is_dir() else []
-        return {"folder": project_path(v, folder) or share_path(folder), "stages": stages, "attach": attach,
+        return {"folder": project_path(v, folder, self.company) or share_path(folder), "stages": stages, "attach": attach,
                 "docList": v.get("docList") or [], "notes": v.get("notes") or [], "reissue": v.get("reissue") or []}
 
     def file(self, key: str, rel: str) -> Path:
@@ -1399,7 +1408,7 @@ class PostAward:
 
     def open_won(self) -> int:
         """낙찰된 공고의 폴더를 바로 만듦(11/25 사용자 '낙찰이 됐을 때 폴더가 생기도록') — 1_계약 + 폴더_안내.txt. 사업 폴더로는
-        1_계약이 있는 폴더만 맞추므로(awardsync) 이때 사내 공유에도 생김. 서류는 '낙찰 서류 만들기' 때. 만든 수."""
+        적격심사 서류(0_적격심사)부터 맞추므로(awardsync) 이때 사내 공유에도 생김. 서류는 '계약 후 서류 만들기' 때. 만든 수."""
         made = 0
         for key, v in self._read().items():
             if self.root is None or v.get("status") != "낙찰" or v.get("hidden") or v.get("wonAt") or v.get("work") not in WORKS:
@@ -1419,7 +1428,7 @@ class PostAward:
                 if key not in items:
                     continue
                 x = items[key]
-                if not x.get("folder"):  # 서류를 아직 안 만든 폴더 — '낙찰 서류 만들기'를 그대로 보임
+                if not x.get("folder"):  # 서류를 아직 안 만든 폴더 — '계약 후 서류 만들기'를 그대로 보임
                     x["qualOnly"] = True
                     x["wonOnly"] = True
                 x.update(folder=str(folder), wonAt=self.now().isoformat(timespec="seconds"))
@@ -1792,7 +1801,7 @@ def selfcheck() -> None:
         assert lost.purge_lost() == 1 and not (Path(d) / "lroot" / "탈락" / "R9_q").exists() and keep.is_dir()  # 웹앱이 옮긴 것만
         assert lost.purge_lost() == 0 and lost.archive_lost() == 0
         lost.now = real_now
-        # 낙찰: 폴더·메모가 바로 생기고 '낙찰 서류 만들기'는 그대로, 두 번 안 만듦
+        # 낙찰: 폴더·메모가 바로 생기고 '계약 후 서류 만들기'는 그대로, 두 번 안 만듦
         won = PostAward(Path(d) / "won"); won.root = Path(d) / "wroot"
         won._write({"R5-000": {"no": "R5", "ord": "000", "status": "낙찰", "work": "공사", "title": "시험"},
                     "R6-000": {"no": "R6", "ord": "000", "status": "대기", "work": "공사", "title": "대기"}})

@@ -383,7 +383,8 @@ class Nightly:
         return now.weekday() == 0 or now.date() - date.fromisoformat(last) >= timedelta(days=7)
 
     def weekly_report(self, state: dict[str, Any], now: datetime) -> Path:
-        text = build_report(self.bidlog.entries(), read_live(self.history_dir, self.live_file), state, now, self.own_bizno)
+        text = build_report(self.bidlog.entries(), read_live(self.history_dir, self.live_file), state, now, self.own_bizno,
+                            getattr(self.bidlog, "bidders", None))
         folder = self.archive_dir / "성적표"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"성적표_{now:%Y-%m-%d}.txt"
@@ -494,8 +495,41 @@ def direction(entries: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def offset_lines(off: dict[str, Any] | None) -> list[str]:
+    """기준 사정률 폭별 다시 순위(devanalysis.rate_offsets) — 개발자 탭 투찰 방향 표와 같은 숫자(11/30 사용자 '조금 낮추라는 게 어느 정도야').
+    낮추기·높이기에서 가장 나은 폭(1순위 → 5위 안 → 하한선 통과 → 덜 옮긴 쪽), 더 낮추면 1순위가 줄어드는 첫 폭."""
+    grid = (off or {}).get("grid") or []
+    z = next((g for g in grid if g["d"] == 0), None)
+    if not z:
+        return []
+    def key(g):
+        return (g["wins"], g["top5"], g["pass"], -abs(g["d"]))
+    def pct(v):
+        return f"{'+' if v > 0 else '−'}{abs(v):.2f}%p"
+    def row(g):
+        return f"1순위 {g['wins']} · 5위 안 {g['top5']} · 하한선 통과 {g['pass']}"
+    down = max((g for g in grid if g["d"] < 0), key=key, default=None)
+    up = max((g for g in grid if g["d"] > 0), key=key, default=None)
+    lines = [f"기준 사정률 폭별 다시 순위 (업체 목록 있는 개찰 {off['n']}건)", f"  지금: {row(z)}"]
+    lines += [f"  {pct(g['d'])} {lab}: {row(g)}" for g, lab in ((down, "낮추기"), (up, "높이기")) if g]
+    worse = max((g for g in grid if down and g["d"] < down["d"] and g["wins"] < z["wins"]), key=lambda g: g["d"], default=None)
+    if worse:
+        lines.append(f"  {pct(worse['d'])}부터는 1순위 {worse['wins']}건")
+    gain = max((g for g in (down, up) if g and g["wins"] > z["wins"]), key=key, default=None)
+    if off.get("ok"):
+        lines.append(f"→ 기준 사정률 {pct(off['best'])} 제안 (뒤 절반에서도 나아짐)")
+    elif gain:
+        h = off.get("holdout") or {}
+        why = " · ".join(x for x in (f"개찰 {off['n']} / {off['min']}건" if off["n"] < off["min"] else "",
+                                     "뒤 절반에서 나아지지 않음" if h and not h.get("better") else "") if x)
+        lines.append(f"→ {pct(gain['d'])} 후보, 확정 전" + (f" ({why})" if why else ""))
+    else:
+        lines.append("→ 지금 수준 유지: 폭을 옮겨도 1순위가 늘지 않음")
+    return lines
+
+
 def build_report(entries: list[dict[str, Any]], live: list[dict[str, Any]], state: dict[str, Any], now: datetime,
-                 own_bizno: str = "") -> str:
+                 own_bizno: str = "", bidders_of=None) -> str:
     week = [e for e in entries if (_parse_dt(e.get("recordedAt")) or now) >= now - timedelta(days=7)]
     lines = [f"투찰 성적표 — {now:%Y-%m-%d}", "",
              f"■ 총 투찰 {len(entries)}건 (이번 주 {len(week)}건)", "", "■ 투찰건별 등수"]
@@ -503,6 +537,12 @@ def build_report(entries: list[dict[str, Any]], live: list[dict[str, Any]], stat
         lines.append(f"  · {str(e.get('recordedAt') or '')[:10]}  {(e.get('title') or e.get('noticeNo') or '')[:30]}  —  {_rank_text(e)}")
     if not entries:
         lines.append("  (없음)")
-    lines += ["", "■ 투찰 경향 보정 방향", *[f"  {x}" for x in direction(entries)],
+    dirs = direction(entries)
+    if bidders_of:
+        from .devanalysis import rate_offsets  # devanalysis가 이 모듈을 가져와서 여기서
+        nums = offset_lines(rate_offsets(entries, bidders_of))
+        if nums:  # 다시 순위 매긴 숫자가 있으면 어림 결론('→ …쪽') 대신 그 숫자 — 결론 뒤 사실(1위와 차이 등)은 남김
+            dirs = [x if not x.startswith("→") else x.split(": ", 1)[1] for x in dirs if not x.startswith("→") or ": " in x] + nums
+    lines += ["", "■ 투찰 경향 보정 방향", *[f"  {x}" for x in dirs],
               f"  ※ 추천 칸은 모은 개찰 결과 {len(live)}건을 다음 계산부터 자동으로 씀(규칙은 그대로)"]
     return "\n".join(lines) + "\n"

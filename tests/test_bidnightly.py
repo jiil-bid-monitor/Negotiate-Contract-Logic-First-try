@@ -99,5 +99,39 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / "out" / LIVE_FILE).read_text(encoding="utf-8"))["source"], "투찰")
 
 
+class OffsetLinesTest(unittest.TestCase):
+    """11/30 사용자 '조금 낮추라는 게 어느 정도야': 성적표 투찰 방향은 폭별 다시 순위 숫자(11/30 NAS 자료 모양)."""
+    GRID = {-0.5: (0, 0, 12), -0.25: (0, 1, 14), -0.2: (2, 2, 16), -0.15: (1, 2, 16), -0.1: (1, 3, 17), 0.0: (1, 2, 17),
+            0.2: (2, 3, 20), 0.25: (2, 3, 21), 0.3: (1, 2, 21)}
+
+    def off(self, **kw):
+        grid = [{"d": d, "wins": w, "top5": t, "pass": p, "n": 24} for d, (w, t, p) in sorted(self.GRID.items())]
+        return {"n": 24, "min": 30, "best": 0.25, "grid": grid, "ok": False,
+                "holdout": {"pick": 0.2, "better": False}, **kw}
+
+    def test_lines_show_numbers_not_guess(self):
+        from webapp.bidnightly import offset_lines
+        text = "\n".join(offset_lines(self.off()))
+        self.assertIn("지금: 1순위 1 · 5위 안 2 · 하한선 통과 17", text)
+        self.assertIn("−0.20%p 낮추기: 1순위 2 · 5위 안 2 · 하한선 통과 16", text)
+        self.assertIn("+0.25%p 높이기: 1순위 2 · 5위 안 3 · 하한선 통과 21", text)
+        self.assertIn("−0.25%p부터는 1순위 0건", text)
+        self.assertIn("→ +0.25%p 후보, 확정 전 (개찰 24 / 30건 · 뒤 절반에서 나아지지 않음)", text)
+        self.assertEqual(offset_lines(None), [])
+        self.assertIn("기준 사정률 +0.25%p 제안", offset_lines(self.off(ok=True, n=30))[-1])
+
+    def test_report_replaces_guess_keeps_fact(self):
+        from unittest import mock
+
+        from webapp import bidnightly
+        with mock.patch("webapp.devanalysis.rate_offsets", return_value=self.off()), \
+             mock.patch.object(bidnightly, "direction", return_value=["개찰 24건 중 하한선 통과 17건",
+                                                                     "→ 기준 사정률을 조금 낮추는 쪽: 통과한 투찰 대부분이 1위보다 비쌈"]):
+            text = bidnightly.build_report([], [], {}, datetime(2026, 11, 30, 22, 0, tzinfo=KST), bidders_of=lambda _id: [])
+        self.assertNotIn("조금 낮추는 쪽", text)
+        self.assertIn("통과한 투찰 대부분이 1위보다 비쌈", text)
+        self.assertIn("+0.25%p 높이기", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4993,9 +4993,10 @@ function devBidDir() {
   const off = DEV_LAST.off, g = off?.grid || [], z = g.find((x) => x.d === 0);
   if (!z) return { short: head ? head.replace(/^기준 사정률을\s*/, "") : "판단 전", sub: "", head, rows: [], worse: "", note: "", facts };
   const s = (v) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%p`;
-  const pick = (side) => side.sort((a, b) => b.wins - a.wins || b.pass - a.pass || Math.abs(a.d) - Math.abs(b.d))[0];
+  const order = (a, b) => b.wins - a.wins || b.top5 - a.top5 || b.pass - a.pass || Math.abs(a.d) - Math.abs(b.d);   // 성적표(bidnightly.offset_lines)와 같은 순서
+  const pick = (side) => side.sort(order)[0];
   const down = pick(g.filter((x) => x.d < 0)), up = pick(g.filter((x) => x.d > 0));
-  const gain = [down, up].filter((x) => x && x.wins > z.wins).sort((a, b) => b.wins - a.wins || b.pass - a.pass)[0];
+  const gain = [down, up].filter((x) => x && x.wins > z.wins).sort(order)[0];
   const worse = down && g.filter((x) => x.d < down.d && x.wins < z.wins).sort((a, b) => b.d - a.d)[0];   // 더 낮추면 1순위가 줄어드는 첫 폭
   const h = off.holdout;
   const note = off.ok ? "" : [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? "뒤 절반에서 나아지지 않음" : ""].filter(Boolean).join(" · ");

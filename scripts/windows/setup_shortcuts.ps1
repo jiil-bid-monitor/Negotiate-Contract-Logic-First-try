@@ -5,7 +5,9 @@
 #
 # 만드는 것
 #   바탕화면  '지일 입찰 공고'           — 최신 코드 받기 + 웹앱 다시 켜기(예전에 Git Bash에 치던 한 줄) + 브라우저로 열기
-#   바탕화면  '지일 입찰 공고 (팀원용)'   — 사내 주소로 여는 아이콘. 팀원에게 이 파일을 보내 각자 바탕화면에 둠
+#   바탕화면  '지일 입찰 공고 (팀원용)'   — 사내 주소로 여는 아이콘(이 PC용)
+#   바탕화면  '지일 입찰 공고 (팀원용 설치).cmd' — 팀원에게 보내는 파일. 팀원이 두 번 누르면 그 PC에 아이콘 그림을 풀어 놓고
+#             바탕화면 '지일 입찰 공고'를 만듦(Windows는 NAS·인터넷 위치의 아이콘 그림을 바탕화면에 안 그려서 — 그림을 파일 안에 담음)
 #   시작프로그램 '지일 웹앱 서버'         — Windows에 로그인하면 웹앱을 최소화한 창으로 켬
 # .env(PORT·APP_TOKEN)는 읽기만 한다. 토큰은 아이콘 파일에만 들어가고 저장소엔 안 올라감.
 
@@ -19,10 +21,11 @@ $siteLnk   = Join-Path $desktop '지일 입찰 공고.lnk'
 $oldSite   = Join-Path $desktop '지일 입찰 공고.url'
 $teamUrl   = Join-Path $desktop '지일 입찰 공고 (팀원용).url'
 $oldUpdate = Join-Path $desktop '지일 웹앱 업데이트.lnk'
+$teamCmd   = Join-Path $desktop '지일 입찰 공고 (팀원용 설치).cmd'
 $autoLnk   = Join-Path $startup '지일 웹앱 서버.lnk'
 
 if ($Remove) {
-    foreach ($f in @($siteLnk, $oldSite, $teamUrl, $oldUpdate, $autoLnk)) {
+    foreach ($f in @($siteLnk, $oldSite, $teamUrl, $teamCmd, $oldUpdate, $autoLnk)) {
         if (Test-Path $f) { Remove-Item $f; Write-Host "지움: $f" }
     }
     Write-Host '자동 실행과 바탕화면 아이콘을 지웠습니다.'
@@ -117,20 +120,27 @@ function Write-Lnk($path, $arguments, $minimized) {
 
 foreach ($f in @($oldSite, $oldUpdate)) { if (Test-Path $f) { Remove-Item $f } }   # 예전 판 아이콘
 Write-Lnk $siteLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh --open`"" $false
-# 팀원 PC엔 이 저장소가 없음 — Windows는 인터넷 주소(http)의 아이콘 그림을 안 읽어서, 팀원도 열 수 있는
-# NAS 공유 폴더의 저장소 사본(NAS가 main을 받아 둠) 그림을 씀. 위치는 .env TEAM_ICON, 없으면 DOC_STATES_FILE
-# (NAS 저장소/data/…)에서 저장소 자리를 알아냄. 못 찾으면 그림 없이(브라우저 그림).
-$teamIcon = $conf['TEAM_ICON']
-if (-not $teamIcon -and $conf['DOC_STATES_FILE']) {
-    $nasRepo = ($conf['DOC_STATES_FILE'] -replace '/', '\') -replace '\\data\\[^\\]*$', ''
-    if ($nasRepo -like '\\*') { $teamIcon = Join-Path $nasRepo 'webapp\static\icons\jiil.ico' }
+# 이 PC의 팀원용 아이콘은 이 PC 안 그림으로(NAS 위치의 그림은 바탕화면에 안 그려짐 — 11/30 확인)
+if ($lanIp) {
+    $teamLink = "http://${lanIp}:$port/?t=$token"
+    Write-UrlFile $teamUrl $teamLink $icon
+    # 팀원용 설치 파일: 앞 두 줄은 cmd가 읽고, '#PS#' 뒤는 PowerShell이 자기 파일을 읽어 실행함. 아이콘 그림은 base64로 안에 담음
+    $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($icon))
+    $ps = @"
+`$dir = Join-Path `$env:LOCALAPPDATA 'JiilBid'
+New-Item -ItemType Directory -Force -Path `$dir | Out-Null
+`$ico = Join-Path `$dir 'jiil.ico'
+[IO.File]::WriteAllBytes(`$ico, [Convert]::FromBase64String('$b64'))
+`$link = Join-Path ([Environment]::GetFolderPath('Desktop')) '지일 입찰 공고.url'
+[IO.File]::WriteAllText(`$link, "[InternetShortcut]``r``nURL=$teamLink``r``nIconFile=`$ico``r``nIconIndex=0``r``n", [Text.Encoding]::Default)
+try { ie4uinit.exe -show } catch { }
+Write-Host '만듦: ' `$link
+Start-Sleep -Seconds 3
+"@
+    $cmd = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -Command `"`$t=[IO.File]::ReadAllText('%~f0',[Text.Encoding]::UTF8); iex `$t.Substring(`$t.LastIndexOf('#PS#')+4)`"`r`nexit /b`r`n#PS#`r`n" + ($ps -replace "`r?`n", "`r`n")
+    [IO.File]::WriteAllText($teamCmd, $cmd, (New-Object System.Text.UTF8Encoding $false))
+    Write-Host "만듦: $teamCmd"
 }
-if ($teamIcon) { $teamIcon = $teamIcon -replace '/', '\' }
-if ($teamIcon -and -not (Test-Path $teamIcon)) {
-    Write-Host "!! 팀원용 아이콘 그림을 찾지 못함: $teamIcon"
-    $teamIcon = $null
-}
-if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" $teamIcon }
 else { Write-Host '!! 이 PC의 사내 주소를 찾지 못해 팀원용 아이콘은 만들지 않았습니다.' }
 Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
 
@@ -138,4 +148,4 @@ Write-Host ''
 Write-Host '끝났습니다.'
 Write-Host ' - 다음에 Windows에 로그인하면 웹앱이 최소화한 창으로 저절로 켜집니다(그 창은 닫지 마세요).'
 Write-Host ' - 바탕화면 ''지일 입찰 공고''를 누르면 최신 코드를 받아 웹앱을 다시 켜고 브라우저로 엽니다.'
-if ($lanIp) { Write-Host " - 팀원용 아이콘 주소: http://${lanIp}:$port/  (파일을 팀원에게 보내 바탕화면에 두면 됨)" }
+if ($lanIp) { Write-Host " - 팀원에게는 '지일 입찰 공고 (팀원용 설치).cmd'를 보내 두 번 누르게 하면 됨 (주소 http://${lanIp}:$port/)" }

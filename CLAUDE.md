@@ -28,6 +28,12 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-11-30 — 피드백 구글 시트 기능 없앰 (브랜치 `claude/remove-feedback-sheet`, 사용자 결정 '시트는 이제 필요없어')
+
+- 지운 것: `nego/feedback_sheet.py`(보고 공고 A~R열 적재)·`webapp/sheetsync.py`(판단 S~V열 옮겨 쓰기)·`cli._append_feedback_sheet`·`TeamStore.version/snapshot`(시트만 썼음)·
+  daily.yml의 `GOOGLE_SERVICE_ACCOUNT_JSON`·`FEEDBACK_SHEET_ID` 환경변수·`docs/server_pc_sheet_setup.md`·시험. 아래 10/20·10/21·11/24 시트 절은 기록으로만 남김.
+- 사용자가 할 일(선택): GitHub Secrets 둘, 서버 PC `.env`의 `FEEDBACK_SHEET_ID`·`GOOGLE_SERVICE_ACCOUNT_FILE/JSON` 줄, 구글 서비스 계정 키는 지워도 됨. 시트 파일 자체는 그대로(지우지 않음).
+
 ## 2026-11-30 — 주간 메일·첨부 리포트에서 참고용·강력추천 칩 뺌 (브랜치 `claude/report-no-confidence`, 사용자 요청)
 
 - 웹앱은 11/26에 뺐는데 메일 본문 카드(`email_html._card`)·첨부 HTML 리포트 표(`report.py`)엔 남아 있었음 → 둘 다 뺌(업무 칩은 그대로). 콘솔·CSV '신뢰도' 칸은 그대로.

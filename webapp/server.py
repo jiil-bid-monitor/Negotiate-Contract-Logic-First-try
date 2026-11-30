@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import functools
 import hashlib
 import hmac
 import json
@@ -28,7 +27,7 @@ from typing import Any
 from datetime import datetime
 from urllib.parse import parse_qs, quote, urlparse
 
-from nego import bidcalc, bidrecommend, feedback_sheet, scope
+from nego import bidcalc, bidrecommend, scope
 from nego.config import ConfigError, list_companies, load_config, redact
 from nego.http_client import ApiError
 from nego.nodash import no_dash
@@ -47,7 +46,6 @@ from .resultpush import ResultPush
 from .exclusionsync import ExclusionSync
 from .reportsync import ReportSync
 from .telegrambot import TelegramBot
-from .sheetsync import SheetSync
 from .store import DECISION_REASONS, DECISION_SUMMARY_MIN, STATUSES, Store
 from .sync import BORDER, HIGH, PastIndex
 
@@ -1150,17 +1148,6 @@ def main(argv: list[str] | None = None) -> int:
     award_sync = AwardShareSync.from_env()
     if award_sync is not None:
         award_sync.start()
-    # 판단 기록 → 피드백 구글 시트 S~V열 (FEEDBACK_SHEET_ID + 서비스 계정 키가 있을 때만, webapp/sheetsync.py)
-    try:
-        sheet_cfg = feedback_sheet.settings()
-    except feedback_sheet.SheetsError as err:
-        sheet_cfg = None
-        logging.warning("피드백 시트: %s", err)
-    if sheet_cfg is not None and app.push is None:  # 서버 PC의 오래된 판단으로 시트를 덮어쓰지 않게
-        # 회사마다 — 지일은 '피드백' 탭, 그리다 등은 같은 시트의 '피드백_그리다' 탭(2026-11-24)
-        for co in app.companies.values():
-            cid = None if co.default else co.id
-            SheetSync(co.team.snapshot, write=functools.partial(feedback_sheet.write_verdicts, company=cid or "jiil")).start()
     # NAS에서만 — 수집이 끝나면 다시 켜 메모리를 비운다 (webapp/autorestart.py)
     restart_file = os.environ.get("WEBAPP_RESTART_FILE", "").strip()
     if restart_file:
@@ -1186,9 +1173,7 @@ def main(argv: list[str] | None = None) -> int:
     if app.viewer:
         print("  결과 보기 전용: 수집 버튼 없음, 서버 PC가 보낸 결과를 받습니다")
     if app.push is not None:
-        print("  수집 결과 보내기: 켜짐 — 판단 기록은 NAS에서 받으므로 이 PC의 시트 쓰기는 끕니다")
-    print("  피드백 시트에 판단 쓰기: " + ("꺼짐 (NAS가 씁니다)" if app.push is not None else "켜짐" if sheet_cfg is not None else
-          "꺼져 있음 (.env에 FEEDBACK_SHEET_ID·GOOGLE_SERVICE_ACCOUNT_FILE을 적으면 켜집니다 — docs/decision_log.md 9절)"))
+        print("  수집 결과 보내기: 켜짐")
     print("  종료: Ctrl+C\n")
     try:
         httpd.serve_forever()

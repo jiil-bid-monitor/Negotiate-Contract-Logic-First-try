@@ -19,7 +19,6 @@
 | 수집·판정 엔진 | 나라장터 API 수집 → 범위·키워드·예산·면허·지역 필터 → 첨부 읽기 → 자격 판정 | `nego/` |
 | 정기 보고 | 평일 09:00 입찰 / 월 09:10 협상·규격가격·사전규격을 텔레그램(+HTML 첨부)·메일로 | `.github/workflows/daily.yml`, `nego/telegram.py`, `nego/email_html.py` |
 | 사내 웹앱 | 회사 PC 한 대에서 띄워 팀원이 사내망으로 접속 — 공고 카드·자격 팝업·싱크로율·참가여부 기록·투찰 계산기 | `webapp/` |
-| 피드백 시트 | 보고된 공고(A~R열)와 웹앱 판단(S~V열)을 팀 구글 시트에 | `nego/feedback_sheet.py`, `webapp/sheetsync.py` |
 | 투찰 도구 | 투찰 계산기(예비가격 15개 생성), 과거 개찰결과 수집기 | `nego/bidcalc.py`, `nego/bidprice.py` |
 
 기능 하나하나의 규칙·함정·코드 위치는 [docs/FEATURE_CATALOG.md](FEATURE_CATALOG.md), 세부 판정 규칙은 [docs/LOGIC_DETAILS.md](LOGIC_DETAILS.md).
@@ -41,7 +40,7 @@
                   ↓  실적·기술인력 "확인 필요" 칩, 첨부 마감·사업 범위·개최 장소
 ⑥ 마감 정리    기준 마감 = 자격등록·입찰·의견등록 중 가장 이른 것 → 지난 공고 제외
                   ↓
-⑦ 보고·표시    텔레그램(간결 2줄 + HTML 첨부) / 주간 메일 / 웹앱 카드 / 피드백 시트
+⑦ 보고·표시    텔레그램(간결 2줄 + HTML 첨부) / 주간 메일 / 웹앱 카드
 ```
 
 **②의 순서가 중요합니다.** 최신 차수를 먼저 고르고 취소 여부를 봅니다. 반대로 하면 "000 등록 → 001 취소"인 사업에서
@@ -87,7 +86,7 @@
 - 텔레그램은 공고마다 2줄(공고명 링크 / 금액 · D-N · 자격), 마감 임박순, 본공고는 [협상]·[규격가격]·[입찰] 표시, 사전규격은 따로 구역,
   0건이어도 "새 공고 없음". 마감 10일 이내는 🔴. 자세한 판정은 첨부 HTML(관심/세부품명 구역, 자격 팝업)에서.
 - 수집이 실패하면 60분 뒤 재시도(최대 5회). 실패·회복 알림은 **개발자 방에만**(`TELEGRAM_DEV_CHAT_ID`).
-- 보낸 공고는 `bot-state` 브랜치에 기록되어 웹앱 판단 기록에 '미판단'으로 쌓이고(판단 없이 마감되면 '놓침'), 피드백 구글 시트에도 한 줄씩 쌓입니다.
+- 보낸 공고는 `bot-state` 브랜치에 기록되어 웹앱 판단 기록에 '미판단'으로 쌓이고(판단 없이 마감되면 '놓침').
 
 ---
 
@@ -99,7 +98,7 @@
 - **나라장터에서 불러오기**: 기간(최근 N일 또는 직접 지정, 최대 92일)을 골라 위 흐름 그대로 수집. 실제 공고(관심·세부품명·사전규격·검토 필요) / 제외된 공고 탭.
 - **카드**: 마감(커서 → 전체 일정), 자격 팝업(필수 보유 / N개 중 1개 이상 / 조합 중 하나, ✓·✗·–), 지역·공동수급, 확인 필요 칩, 싱크로율.
 - **싱크로율**: 과거 실적(비공개 `jiil-past-contracts`, 암호화 묶음 `python -m nego.corpus`)과 과업 유사도. 지금은 표시만 — 판단 기록이 쌓이면 검증.
-- **참가여부·사유 기록**: `data/participation.json`, 판단 기록 탭·CSV, 피드백 시트 S~V열 자동 반영, `BACKUP_DIR`(구글 드라이브) 백업.
+- **참가여부·사유 기록**: `data/participation.json`, 판단 기록 탭·CSV, `BACKUP_DIR`(구글 드라이브) 백업.
 - **제외 공고 되살리기**: "실제 공고로 올리기", '세부품명 미달' 공고, 공고문 세부품명으로 찾은 용역 공고.
 - **투찰 계산기**: 공고번호로 기초금액·하한율·A값을 불러와 행자부·조달청 방식으로 예비가격 15개 생성, 예정가격·투찰금액 계산.
 
@@ -143,7 +142,6 @@ bash webapp/start.sh
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | 보고 | 담당자 방 발송(쉼표로 여러 곳). 없으면 발송만 건너뜀 |
 | `TELEGRAM_DEV_CHAT_ID` | 보고 | 개발자 방 — 실패·회복 알림(선택) |
 | `SMTP_HOST`·`SMTP_PORT`·`SMTP_USER`·`SMTP_PASS`·`SMTP_FROM`·`SMTP_SECURE` | 주간 메일 | 받는 사람은 `config/recipients.json` |
-| `GOOGLE_SERVICE_ACCOUNT_JSON`(또는 `_FILE`), `FEEDBACK_SHEET_ID` | 피드백 시트 | 없으면 건너뜀. 설정법 `docs/server_pc_sheet_setup.md` |
 | `CORPUS_PASSPHRASE` | 싱크로율 | 과거 실적 암호화 묶음 풀기 |
 | `HOST`·`PORT`·`APP_TOKEN`·`BACKUP_DIR`·`JIIL_REPO` | 웹앱 | 서버 PC 설정(`webapp/start.sh`가 기본값을 채움) |
 | `ANTHROPIC_API_KEY` | 선택 | LLM 유사도·AI 판단 |
@@ -191,7 +189,7 @@ bash webapp/start.sh
 | [docs/FEATURE_CATALOG.md](FEATURE_CATALOG.md) · [docs/LOGIC_DETAILS.md](LOGIC_DETAILS.md) | 기능 목록 / 세부 판정 규칙 |
 | [docs/decision_log.md](decision_log.md) | 결정 기록(보고 기록·백업·시트 등) |
 | [docs/telegram.md](telegram.md) | 텔레그램·외부 예약·Secrets 설정 |
-| [docs/server_pc_sheet_setup.md](server_pc_sheet_setup.md) · [docs/backup_setup.md](backup_setup.md) | 서버 PC 시트·백업 설정 |
+| [docs/backup_setup.md](backup_setup.md) | 서버 PC 백업 설정 |
 | [docs/filter_cases.md](filter_cases.md) | 필터 판단 사례(키워드 조정 때 참고) |
 | [docs/user_guide.md](user_guide.md) | 담당자용 웹앱 사용 안내 |
 | [SETUP.md](../SETUP.md) | 처음 설정(봇 만들기 등) |
@@ -200,7 +198,7 @@ bash webapp/start.sh
 
 ## 남은 과제
 
-- 실측 확인: 피드백 시트 실제 쓰기(서버 PC), 외부 예약 정시 호출·12:00 백업 skip, d2b 연계 공고
+- 실측 확인: 외부 예약 정시 호출·12:00 백업 skip, d2b 연계 공고
 - 제외된 공고도 첨부 읽기(범위는 그때 결정 — 일정이 빈 제외 공고부터 권장)
 - 싱크로율 검증(판단 기록 30건쯤 쌓이면), 추천 사정률(과거 예비가격 분포)
 - `docs/user_guide.*`를 새 화면으로 고치기

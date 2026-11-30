@@ -99,5 +99,58 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / "out" / LIVE_FILE).read_text(encoding="utf-8"))["source"], "투찰")
 
 
+class OffsetLinesTest(unittest.TestCase):
+    """11/30 사용자 '조금 낮추라는 게 어느 정도야': 성적표 투찰 방향은 폭별 다시 순위 숫자(11/30 NAS 자료 모양)."""
+    GRID = {-0.5: (0, 0, 12), -0.25: (0, 1, 14), -0.2: (2, 2, 16), -0.15: (1, 2, 16), -0.1: (1, 3, 17), 0.0: (1, 2, 17),
+            0.2: (2, 3, 20), 0.25: (2, 3, 21), 0.3: (1, 2, 21)}
+
+    def off(self, **kw):
+        grid = [{"d": d, "wins": w, "top5": t, "pass": p, "n": 24} for d, (w, t, p) in sorted(self.GRID.items())]
+        return {"n": 24, "min": 30, "best": 0.25, "grid": grid, "ok": False,
+                "holdout": {"pick": 0.2, "trainN": 12, "testN": 12, "better": False}, **kw}
+
+    def test_lines_show_numbers_not_guess(self):
+        from webapp.bidnightly import offset_lines
+        text = "\n".join(offset_lines(self.off()))
+        self.assertIn("지금: 1순위 1 · 5위 안 2 · 하한선 통과 17", text)
+        self.assertIn("−0.20%p 낮추기: 1순위 2 · 5위 안 2 · 하한선 통과 16", text)
+        self.assertIn("+0.25%p 높이기: 1순위 2 · 5위 안 3 · 하한선 통과 21", text)
+        self.assertIn("−0.25%p부터는 1순위 0건", text)
+        self.assertIn("→ +0.25%p 후보, 확정 전 (개찰 24 / 30건 · 최근 12건에선 효과 없음)", text)
+        self.assertEqual(offset_lines(None), [])
+        self.assertIn("기준 사정률 +0.25%p 제안", offset_lines(self.off(ok=True, n=30))[-1])
+        self.assertIn("지금 수준 유지", offset_lines(self.off(best=0.0))[-1])   # 후보는 rate_offsets가 고른 폭 하나로(화면과 같게)
+
+    def test_weekly_report_uses_saved_bidder_lists(self):
+        """연결 경로: Nightly.weekly_report → 기록의 업체 목록 → rate_offsets → 성적표 글(가짜 없이)."""
+        tmp = Path(tempfile.mkdtemp())
+        log = BidLog(tmp / "data")
+        e = log.add({"noticeNo": "R26BK00000001", "bid": 89_550_000, "basis": 100_000_000, "rate": 100.0, "lowerRate": 90.0})
+        log.set_result(e["id"], {"status": "완료", "plannedPrice": 99_500_000, "aValue": 0, "own": None,
+                                 "bidders": [{"rank": 1, "amount": 89_000_000, "remark": ""}, {"rank": 2, "amount": 91_000_000, "remark": ""}]})
+        night = Nightly(tmp / "data", log, lambda: run_with(), lambda: (object(), "http://x"), OWN,
+                        history_dir=tmp / "out", archive_dir=tmp / "arch")
+        text = night.weekly_report({}, datetime(2026, 11, 30, 22, 0, tzinfo=KST)).read_text(encoding="utf-8-sig")
+        self.assertIn("기준 사정률 폭별 다시 순위 (업체 목록 있는 개찰 1건)", text)
+        self.assertIn("지금: 1순위", text)
+
+    def test_report_replaces_guess_keeps_fact(self):
+        from unittest import mock
+
+        from webapp import bidnightly
+        with mock.patch("webapp.devanalysis.rate_offsets", return_value=self.off()), \
+             mock.patch.object(bidnightly, "direction", return_value=["개찰 24건 중 하한선 통과 17건",
+                                                                     "→ 기준 사정률을 조금 낮추는 쪽: 통과한 투찰 대부분이 1위보다 비쌈"]):
+            text = bidnightly.build_report([], [], {}, datetime(2026, 11, 30, 22, 0, tzinfo=KST), bidders_of=lambda _id: [])
+        self.assertNotIn("조금 낮추는 쪽", text)
+        self.assertIn("통과한 투찰 대부분이 1위보다 비쌈", text)
+        self.assertIn("+0.25%p 높이기", text)
+        # 폭별 다시 순위가 실패해도 성적표는 예전 글로(실패하면 매시간 다시 실패하던 것 — 11/30 교차 검증)
+        with mock.patch("webapp.devanalysis.rate_offsets", side_effect=ValueError("이상한 기록")), \
+             self.assertLogs("webapp.bidnightly", level="ERROR"):
+            text = bidnightly.build_report([], [], {}, datetime(2026, 11, 30, 22, 0, tzinfo=KST), bidders_of=lambda _id: [])
+        self.assertIn("■ 투찰 경향 보정 방향", text)
+
+
 if __name__ == "__main__":
     unittest.main()

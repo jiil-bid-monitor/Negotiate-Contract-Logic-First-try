@@ -447,7 +447,6 @@ _HTML_HEAD = """<meta charset="utf-8">
   .badge { font-size:0.68rem; padding:2px 8px; border-radius:6px; font-weight:600;
            border:1px solid var(--line); background:#f6f5f2; color:var(--muted);
            display:inline-block; white-space:nowrap; line-height:1.3; }
-  .badge.confidence-strong { border-color:#bfd8c4; background:#eef6f0; color:#2f6b45; }
   .badge.category { border-color:#c9d4e6; background:#eef2f9; color:#34507a; }
   .badge.overseas { border-color:#e6b8ae; background:#fdeeea; color:#9a3412; cursor:help;
                     position:relative; margin-left:4px; }
@@ -628,7 +627,6 @@ def _table_html(candidates: list[Candidate], esc) -> list[str]:
             # 마우스오버 시 그대로 보여준다.
             title = f'<div class="title-text" title="{title_text}">{title}</div>'
 
-            confidence_cls = " confidence-strong" if c.screen_result.confidence == "강력추천" else ""
             re_badge = '<span class="rebadge">재공고</span>' if c.is_re_notice else ""
             linked = c.notice.linked_system
             if linked:
@@ -696,7 +694,6 @@ def _table_html(candidates: list[Candidate], esc) -> list[str]:
                 "<tr>"
                 '<td><div class="badges">'
                 f'<span class="badge category">{_category_html(c.category, esc)}</span>'
-                f'<span class="badge{confidence_cls}">{esc(c.screen_result.confidence)}</span>'
                 f'<span class="badge">{esc(c.notice.work_type)}</span></div></td>'
                 f'<td><div>{esc(c.notice.contract_method) or "-"}</div></td>'
                 f'<td class="notice-title">'

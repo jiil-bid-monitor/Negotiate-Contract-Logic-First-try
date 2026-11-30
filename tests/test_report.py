@@ -116,11 +116,15 @@ class TestRenderHtml(unittest.TestCase):
         out = render_html(candidates, stats, NOW)
         self.assertNotIn('<div class="subsection">', out)
 
-    def test_row_shows_confidence_and_worktype_badges(self):
+    def test_row_shows_worktype_badge_without_confidence(self):
+        """참고용·강력추천 칩은 안 씀(11/30 사용자) — 첨부 리포트·주간 메일 본문 둘 다."""
+        from nego.email_html import _card
         candidates, stats = self._candidates()
         out = render_html(candidates, stats, NOW)
         self.assertIn('<span class="badge">공사</span>', out)
-        self.assertIn(candidates[0].screen_result.confidence, out)
+        for text in (out, _card(candidates[0])):
+            self.assertNotIn("참고용", text)
+            self.assertNotIn("강력추천", text)
 
     def test_row_shows_qualification_verdict_and_keyword_tag(self):
         candidates, stats = self._candidates()

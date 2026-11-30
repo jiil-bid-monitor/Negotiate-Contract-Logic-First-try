@@ -112,6 +112,19 @@ check_up() {
   return 1
 }
 
+# 이미 켜 둔 이 스크립트 창(자동 실행·바탕화면 아이콘으로 켠 것)이 있으면 먼저 닫는다 —
+# 두 창이 서로 상대 서버를 '예전 서버'로 보고 끄며 번갈아 다시 켜는 일을 막는다.
+PID_FILE=".webapp_start.pid"
+if [ -f "$PID_FILE" ]; then
+  old_pid="$(cat "$PID_FILE" 2>/dev/null)"
+  if [ -n "$old_pid" ] && [ "$old_pid" != "$$" ] && kill -0 "$old_pid" 2>/dev/null; then
+    echo "먼저 켜 둔 웹앱 창을 닫습니다."
+    kill "$old_pid" 2>/dev/null
+    sleep 2
+  fi
+fi
+echo "$$" > "$PID_FILE"
+
 STOPPING=0
 on_stop() {
   STOPPING=1
@@ -119,9 +132,10 @@ on_stop() {
   echo "서버를 끕니다."
   kill "$SERVER_PID" 2>/dev/null
   stop_old
+  [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"
   exit 0
 }
-trap on_stop INT TERM
+trap on_stop INT TERM HUP
 
 stop_old
 IP="$(lan_ip)"
@@ -135,6 +149,14 @@ while true; do
     echo "  이 창은 닫지 말고 최소화해 두세요. 끝낼 때는 Ctrl+C."
     echo "=================================================================="
     echo
+    # 바탕화면 '지일 입찰 공고' 아이콘으로 켰으면 처음 한 번 브라우저로 엶
+    if [ "${OPEN_BROWSER:-}" = 1 ]; then
+      OPEN_BROWSER=0
+      url="http://localhost:$PORT/?t=$APP_TOKEN"
+      if command -v cmd.exe >/dev/null 2>&1; then cmd.exe //c start "" "$url" >/dev/null 2>&1
+      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+      fi
+    fi
   else
     echo "!! 서버가 응답하지 않습니다 — 위의 오류 메시지를 확인하세요."
     echo "   ('Address already in use' / '액세스 권한' 오류면 8765 포트를 다른 프로그램이 쓰는 중입니다.)"

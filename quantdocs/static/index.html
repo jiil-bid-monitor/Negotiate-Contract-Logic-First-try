@@ -328,10 +328,7 @@ function revealFold(d) {
   let w = window, off = 0;
   try { if (window.frameElement && parent !== window) { off = window.frameElement.getBoundingClientRect().top; w = parent; } } catch (e) {}
   const r = d.getBoundingClientRect(), top = r.top + off, bottom = r.bottom + off, vh = w.innerHeight;
-  let dy = 0;
-  if (bottom - top > vh - 16) dy = top - 8;
-  else if (bottom > vh - 8) dy = bottom - vh + 8;
-  else if (top < 0) dy = top - 8;
+  const dy = (bottom > vh - 8 || top < 0) ? top - 8 : 0;
   if (Math.abs(dy) > 2) w.scrollBy({ top: dy, behavior: "smooth" });
 }
 document.querySelectorAll("details.fold > summary").forEach(sm => sm.addEventListener("click", () => {

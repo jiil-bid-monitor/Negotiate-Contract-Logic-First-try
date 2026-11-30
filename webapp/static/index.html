@@ -2498,7 +2498,7 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
         <tr><th>키워드·경로 조정</th><td>판단 30건</td><td>오차가 ±18%p로 줄어 불참 80%와 60%를 가를 수 있음</td></tr>
         <tr><th class="sub">항목마다</th><td>10건</td><td>10건 모두 불참이어야 불참 70% 이상이라고 확실히 말할 수 있음(1건만 달라도 60% 아래)</td></tr>
         <tr><th>기준 사정률 보정</th><td>개찰 50건</td><td>오차가 보정 단위 0.25%p보다 작아지는 건수<span id="devNeed"></span></td></tr>
-        <tr><th class="sub">폭 제안</th><td>30건</td><td>업체 목록이 있는 개찰, 앞 15건으로 고르고 뒤 15건으로 확인</td></tr>
+        <tr><th class="sub">폭 제안</th><td>30건</td><td>업체 목록이 있는 개찰, 옛 15건으로 고르고 최근 15건으로 확인</td></tr>
         <tr><th>웹앱 vs 외주</th><td>비교 20건</td><td>20건 중 15건이 한쪽이면 우연일 확률 4%(12건이면 9건이 한쪽이어도 15%)</td></tr>
         <tr><th>도우미 말투 보강</th><td>질문 50건</td><td>통계 기준 아님, 정해 둔 목표</td></tr></tbody></table>
         <p>오차는 95% 범위: 비율 ±98%p/√건수, 가운데값 ±1.96 × 1.25 × 흩어짐/√건수. '항목마다'는 윌슨 하한(10건 중 10건 = 72%).</p></details>
@@ -4853,9 +4853,10 @@ function renderDev(force = false) {
   const pctErr = (n) => (n ? Math.round(98 / Math.sqrt(n)) : null);
   const topItem = Math.max(0, ...paths.map((r) => r.n), ...kws.map((r) => r.n));
   // 30건을 넘으면 다음 단계 = 항목마다 10건(키워드는 계속 생겨 분모 없이 — 11/30 사용자)
-  const items = [...paths, ...kws].filter((r) => !String(r.k).startsWith("("));
+  // 차트용 paths·kws는 8개로 잘려 있어 전체 목록으로 셈(11/30 교차 검증)
+  const items = [...groupCount(forAgg, (x) => x.meta?.paths || [], (x) => x.status), ...groupCount(forAgg, (x) => x.meta?.keywords || [], (x) => x.status)];
   const over = items.filter((r) => r.n >= AGG_REVIEW_N).length, nextItem = items.filter((r) => r.n < AGG_REVIEW_N).sort((a, b) => b.n - a.n)[0];
-  const itemWhy = `${AGG_REVIEW_N}건 넘은 항목 ${over}개${nextItem ? ` · 다음 후보 '${nextItem.k}' ${nextItem.n}건` : ""}`;
+  const itemWhy = `${AGG_REVIEW_N}건 이상 항목 ${over}개${nextItem ? ` · 다음 후보 '${nextItem.k}' ${nextItem.n}건` : ""}`;
   // [이름, 지금 건수, 권장 건수, 단위, 지금 상태] — 권장 건수의 근거는 아래 접힌 표(11/27 사용자 '근거 문장 가독성')
   const webBetter = cmp.filter((c) => c > 0).length;
   const enough = [
@@ -4889,6 +4890,7 @@ async function devAnalyze() {
   const btn = $("devAnalyze"), out = $("devAnalysis"), since = devSince();
   btn.disabled = true;
   out.innerHTML = '<div class="sub">분석 중…</div>';
+  $("devAnalysisCopy").hidden = true;   // 실패하면 지난 결과를 복사하지 않게(성공하면 renderDevAnalysis가 다시 보임)
   try {
     const judged = logEntriesOf().map((e) => e.p).filter((x) => devIn(x.decidedAt || x.updatedAt, since))
       .filter((x) => !(x.status !== "참가" && (x.tags || []).length && x.tags.every((tg) => NON_FILTER_TAGS.includes(tg))));  // 필터와 무관한 사유만 고른 판단은 뺌
@@ -4933,9 +4935,11 @@ async function devAnalyze() {
         : `최근 수집에서 ${pv.drop.length}건 빠짐 (참가로 판단 ${joinedDrop}건)${pv.moved?.length ? ` · ${pv.moved.length}건 검토필요로 (참가 ${joinedMoved}건)` : ""}${pv.add ? ` · ${pv.add}건 새로 들어옴` : ""}`;
       // 한 줄 표의 '지금'·'제안 기준' 칸(11/30 사용자 '한눈에') — 긴 근거는 항목을 눌러 펼침
       // 건수는 '지금' 칸 막대(판단 n / 10건 — 10건 모두 불참이어야 하한 70%를 넘음), 제안 기준 칸엔 나머지 조건만
-      const now = x.done ? "설정에 들어가 있음" : `판단 ${r.n} / ${AGG_REVIEW_N}건 · 불참률 하한 ${Math.round(lb * 100)}%${joinedDrop ? ` · 참가 공고 ${joinedDrop}건 빠짐` : ""}`;
+      // 제외 낱말은 10건 조건 없이 하한 70%만 봄(9건 모두 불참이면 이미 제안) — 막대·'/ 10건'은 키워드·경로 줄에만(11/30 교차 검증)
+      const need10 = !x.done && x.kind !== "ex";
+      const now = x.done ? "설정에 들어가 있음" : `판단 ${r.n}${need10 ? ` / ${AGG_REVIEW_N}` : ""}건 · 불참률 하한 ${Math.round(lb * 100)}%${joinedDrop ? ` · 참가 공고 ${joinedDrop}건 빠짐` : ""}`;
       const goal = x.done ? "" : "불참률 하한 70% · 참가 공고 안 빠짐";
-      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, now, goal, prog: x.done ? null : [r.n, AGG_REVIEW_N], evidence, effect,
+      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, now, goal, prog: need10 ? [r.n, AGG_REVIEW_N] : null, evidence, effect,
         examples: !x.done && pv?.dropTitles?.length ? `빠지는 공고: ${pv.dropTitles.slice(0, 3).join(" · ")}${pv.drop.length > 3 ? " …" : ""}` : "", text: `${title} (${evidence})` });
     });
     // 기준 사정률 폭 — 업체 목록이 있는 개찰로 다시 셈(앞 절반으로 고르고 뒤 절반으로 확인)
@@ -4945,12 +4949,13 @@ async function devAnalyze() {
       const z = g(0), b = g(off.best);
       const evidence = off.n ? `업체 목록 있는 개찰 ${off.n}건: 지금 → ${s(off.best ?? 0)} 1순위 ${z.wins}→${b.wins} · 5위 안 ${z.top5}→${b.top5} · 통과 ${z.pass}→${b.pass}` : "업체 목록 있는 개찰 없음";
       const h = off.holdout;
-      const check = h ? `뒤 ${h.testN}건 확인(앞 ${h.trainN}건으로 고른 ${s(h.pick)}): 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 나아지지 않음"}` : "";
+      // '뒤 절반' 대신 '최근 N건'(11/30 사용자 '뒤 절반 개선 없음이 이해가 안 돼')
+      const check = h ? `옛 ${h.trainN}건으로 고른 ${s(h.pick)}를 최근 ${h.testN}건에 적용: 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 효과 없음"}` : "";
       const miss = off.missing ? `업체 목록 없는 개찰 ${off.missing}건은 다음 결과 받기 때 채워짐` : "";
       props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
         title: off.ok ? `기준 사정률 ${s(off.best)}` : off.best ? `기준 사정률 ${s(off.best)} 후보` : "기준 사정률 폭",
-        now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 뒤 절반 ${h.better ? "나아짐" : "개선 없음"}` : ""}` : "업체 목록 있는 개찰 없음",
-        goal: off.ok ? "" : "뒤 절반에서도 나아짐", prog: off.ok ? null : [off.n, off.min], evidence,
+        now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 최근 ${h.testN}건에선 효과 ${h.better ? "있음" : "없음"}` : ""}` : "업체 목록 있는 개찰 없음",
+        goal: off.ok ? "" : "최근 자료에서도 효과", prog: off.ok ? null : [off.n, off.min], evidence,
         effect: [check, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
     }
     // 웹앱 vs 외주 — 부호 검정
@@ -4996,11 +5001,11 @@ function devBidDir() {
   const order = (a, b) => b.wins - a.wins || b.top5 - a.top5 || b.pass - a.pass || Math.abs(a.d) - Math.abs(b.d);   // 성적표(bidnightly.offset_lines)와 같은 순서
   const pick = (side) => side.sort(order)[0];
   const down = pick(g.filter((x) => x.d < 0)), up = pick(g.filter((x) => x.d > 0));
-  const gain = [down, up].filter((x) => x && x.wins > z.wins).sort(order)[0];
   const worse = down && g.filter((x) => x.d < down.d && x.wins < z.wins).sort((a, b) => b.d - a.d)[0];   // 더 낮추면 1순위가 줄어드는 첫 폭
-  const h = off.holdout;
-  const note = off.ok ? "" : [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? "뒤 절반에서 나아지지 않음" : ""].filter(Boolean).join(" · ");
-  return { short: off.ok ? s(off.best) : gain ? `${s(gain.d)} 후보` : "지금 수준", sub: off.ok ? "" : `확정 전${off.n < off.min ? ` · 개찰 ${off.n} / ${off.min}건` : ""}`,
+  // 후보 = 서버가 고른 폭(off.best) 하나 — 표 줄 제목·월요일 성적표와 같은 값, '확정 전'은 후보가 있을 때만(11/30 교차 검증)
+  const h = off.holdout, cand = !off.ok && !!off.best;
+  const note = cand ? [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? `최근 ${h.testN}건에선 효과 없음` : ""].filter(Boolean).join(" · ") : "";
+  return { short: off.ok ? s(off.best) : cand ? `${s(off.best)} 후보` : "지금 수준", sub: cand ? `확정 전${off.n < off.min ? ` · 개찰 ${off.n} / ${off.min}건` : ""}` : "",
     head: "", rows: [["지금", z], ...(down ? [[`${s(down.d)} 낮추기`, down]] : []), ...(up ? [[`${s(up.d)} 높이기`, up]] : [])],
     worse: worse ? `${s(worse.d)}부터는 1순위 ${worse.wins}건` : "", note, facts, n: off.n };
 }
@@ -5053,7 +5058,7 @@ function devAnalysisText() {
     lines.push(`[${p.level}] ${p.title}${p.now ? ` — 지금: ${p.now}` : ""}${p.goal ? ` · 제안 기준: ${p.goal}` : ""}`);
     for (const m of [p.evidence, p.effect, p.examples].filter(Boolean)) lines.push(`    ${m}`);
   }
-  lines.push("", `투찰 방향: ${dir.short}${dir.sub ? ` (${dir.sub})` : ""}`,
+  lines.push("", `투찰 방향: ${dir.short}${dir.note ? ` (확정 전: ${dir.note})` : ""}`,
     ...dir.rows.map(([lab, x]) => `    ${lab}: 1순위 ${x.wins} · 5위 안 ${x.top5} · 하한선 통과 ${x.pass}`),
     ...[dir.worse, dir.note, dir.facts].filter(Boolean).map((t) => `    ${t}`));
   if (DEV_LAST.reqs.length) lines.push("", "요청", ...DEV_LAST.reqs.map((r) => `    ${r.q}${r.who ? ` (${r.who})` : ""}`));

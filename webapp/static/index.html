@@ -7840,10 +7840,10 @@ function renderCalendar() {
   const now = new Date(), today = ymd(now);
   const month = CAL.month || today.slice(0, 7);
   const [y, m] = month.split("-").map(Number);
-  const first = new Date(y, m - 1, 1), start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7));  // 월요일부터
+  const first = new Date(y, m - 1, 1), start = new Date(y, m - 1, 1 - first.getDay());  // 일요일부터(2026-11-30 사용자 — 월~일은 헷갈림)
   const byDay = new Map();
   for (const e of CAL.events) { if (!byDay.has(e.d)) byDay.set(e.d, []); byDay.get(e.d).push(e); }
-  let cells = ["월", "화", "수", "목", "금", "토", "일"].map((w) => `<span class="wd">${w}</span>`).join("");
+  let cells = ["일", "월", "화", "수", "목", "금", "토"].map((w) => `<span class="wd">${w}</span>`).join("");
   for (let i = 0; i < 42; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), key = ymd(d);
     if (i % 7 === 0 && i >= 28 && d.getMonth() !== m - 1) break;  // 다음 달로 넘어간 줄은 안 그림

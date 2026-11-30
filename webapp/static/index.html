@@ -5111,7 +5111,7 @@ function logAggHtml(all) {
 
 /** 판단 기록 CSV — 엑셀에서 한글이 깨지지 않게 BOM을 붙인다 */
 function downloadLogCsv() {
-  const head = ["판단일시", "판단", "주된 사유", "사유", "판단자", "담당", "공고번호", "공고명", "구분", "업무", "수요기관", "사업금액(원)", "추천등급", "낙찰방법", "관심 키워드", "등록 품목", "수집 경로", "보유 면허(경로)", "계약방법", "싱크로율(%)", "마감", "링크", "보고일", "보고"];
+  const head = ["판단일시", "판단", "주된 사유", "사유", "판단자", "담당", "공고번호", "공고명", "구분", "업무", "수요기관", "사업금액(원)", "낙찰방법", "관심 키워드", "등록 품목", "수집 경로", "보유 면허(경로)", "계약방법", "싱크로율(%)", "마감", "링크", "보고일", "보고"];
   const cell = (v) => {
     const s = v == null ? "" : String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -5119,7 +5119,7 @@ function downloadLogCsv() {
   const rows = logFiltered(logEntriesOf()).map(({ p, st }) => {
     const m = p.meta || {};
     const d = !UNDECIDED.includes(st);
-    return [d && p.decidedAt ? fmtDT(p.decidedAt) : "", st, d ? (p.tags || []).join(", ") : "", d ? p.reason || "" : "", d ? p.decidedBy || "" : "", p.owner || "", p.noticeNo, p.title, m.sourceType, m.businessType, m.institution, m.budgetAmount, m.confidence, m.bidMethod, (m.keywords || []).join(", "), (m.products || []).join(", "), (m.paths || []).join(" + "), (m.licenses || []).join(", "), m.contractMethod, m.score, m.deadline, m.detailUrl, [...new Set((p.reports || []).map((r) => r.date))].join(", "), [...new Set((p.reports || []).map((r) => REPORT_KIND[r.kind]))].join(", ")];
+    return [d && p.decidedAt ? fmtDT(p.decidedAt) : "", st, d ? (p.tags || []).join(", ") : "", d ? p.reason || "" : "", d ? p.decidedBy || "" : "", p.owner || "", p.noticeNo, p.title, m.sourceType, m.businessType, m.institution, m.budgetAmount, m.bidMethod, (m.keywords || []).join(", "), (m.products || []).join(", "), (m.paths || []).join(" + "), (m.licenses || []).join(", "), m.contractMethod, m.score, m.deadline, m.detailUrl, [...new Set((p.reports || []).map((r) => r.date))].join(", "), [...new Set((p.reports || []).map((r) => REPORT_KIND[r.kind]))].join(", ")];
   });
   const csv = "\ufeff" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
   const a = document.createElement("a");

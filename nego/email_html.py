@@ -153,8 +153,7 @@ def _info_table(rows: list[tuple[str, str]]) -> str:
 
 def _card(c: Candidate) -> str:
     n, sr = c.notice, c.screen_result
-    pills = f'<span style="{PILL}background:#e5e7eb;color:#374151;font-weight:700;">{_esc(sr.confidence)}</span>'
-    pills += f'<span style="{PILL}background:#f3f4f6;color:{DIM};">{_esc(n.work_type)}</span>'
+    pills = f'<span style="{PILL}background:#f3f4f6;color:{DIM};">{_esc(n.work_type)}</span>'  # 참고용·강력추천 칩은 안 씀(11/30 사용자)
     for flag, text in ((c.is_re_notice, "재공고"), (sr.overseas_flag, "해외의심")):
         if flag:
             pills += f'<span style="{PILL}background:#fef3c7;color:#b45309;">{text}</span>'

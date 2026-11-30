@@ -637,12 +637,21 @@ def share_path(path: Path | str) -> str:
     return "\\\\jiilserver\\jiil-webapp\\" + s[len("/work/"):].replace("/", "\\") if s.startswith("/work/") else s
 
 
-def project_path(v: dict, folder: Path) -> str:
-    """계약까지 온 공고의 사업 폴더 주소(POSTAWARD_PROJECT_ROOT가 있을 때, 맞추는 일은 서버 PC awardsync). 없으면 ''."""
+def project_path(v: dict, folder: Path, company: str = "") -> str:
+    """적격심사 서류를 만든 공고부터 사업 폴더 주소(POSTAWARD_PROJECT_ROOT가 있을 때, 맞추는 일은 서버 PC awardsync — 11/30 사용자:
+    NAS 웹앱 폴더는 개발자만 열 수 있음). 그리다는 그리다 서버 폴더. 없으면 ''."""
+    from .awardsync import BID_DIR, GRIDA, GRIDA_PROJECT_ROOT, grida_target, in_project
+
     root = os.environ.get("POSTAWARD_PROJECT_ROOT", "").strip().rstrip("\\/")
-    if not root or not (folder / "1_계약").is_dir():
+    if not root or not in_project(folder):
         return ""
-    return "\\".join([root.replace("/", "\\"), "입찰", folder.name])
+    if company != GRIDA:
+        return "\\".join([root.replace("/", "\\"), BID_DIR, folder.name])
+    groot = Path(os.environ.get("POSTAWARD_GRIDA_PROJECT_ROOT", "").strip() or GRIDA_PROJECT_ROOT)
+    if groot.is_dir():
+        return str(grida_target(groot, folder.name))
+    # shortcut: NAS 웹앱은 그리다 서버 폴더를 못 봐서 올해 '[진행중]' 이름으로 어림 — 해를 넘긴 사업·'[진행완료]'로 옮긴 사업은 실제와 다름
+    return "\\".join([str(groot).replace("/", "\\").rstrip("\\"), f"[진행중]_{_now().year}_공사진행_그리다", folder.name])
 
 
 # 착수서류 인력 줄 이름(표준틀 build_v5 SWITCH와 같게 — 11/19, 조직도 칸 이름)
@@ -1042,7 +1051,7 @@ class PostAward:
             stages.append(stage)
         notice = folder / "공고문서"
         attach = sorted(f.name for f in notice.iterdir() if f.is_file()) if notice.is_dir() else []
-        return {"folder": project_path(v, folder) or share_path(folder), "stages": stages, "attach": attach,
+        return {"folder": project_path(v, folder, self.company) or share_path(folder), "stages": stages, "attach": attach,
                 "docList": v.get("docList") or [], "notes": v.get("notes") or [], "reissue": v.get("reissue") or []}
 
     def file(self, key: str, rel: str) -> Path:

@@ -328,6 +328,17 @@ class App:
         return self.companies["jiil"].held_raw()
 
 
+class QuietServer(ThreadingHTTPServer):
+    """브라우저가 받는 도중 연결을 끊은 것(새로 고침·창 닫기·탭 이동)은 오류 기록을 남기지 않는다 — 서버 쪽 문제가 아님."""
+
+    def handle_error(self, request, client_address):  # noqa: ANN001
+        import sys
+        err = sys.exc_info()[1]
+        if isinstance(err, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def make_handler(app: App):
     class Handler(BaseHTTPRequestHandler):
         server_version = "SyncExplorer/1"
@@ -1161,7 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
     if not os.environ.get("NARA_SERVICE_KEY"):
         logging.warning("NARA_SERVICE_KEY 없음 — 화면은 뜨지만 '나라장터에서 불러오기'는 실패합니다")
 
-    httpd = ThreadingHTTPServer((args.host, args.port), make_handler(app))
+    httpd = QuietServer((args.host, args.port), make_handler(app))
     shown = "localhost" if local_only else args.host
     print(f"\n  입찰 공고 싱크로율 탐색기: http://{shown}:{args.port}/" + (f"?t={token}" if token else ""))
     if not local_only:

@@ -131,8 +131,15 @@ if ($lanIp) {
 New-Item -ItemType Directory -Force -Path `$dir | Out-Null
 `$ico = Join-Path `$dir 'jiil.ico'
 [IO.File]::WriteAllBytes(`$ico, [Convert]::FromBase64String('$b64'))
-`$link = Join-Path ([Environment]::GetFolderPath('Desktop')) '지일 입찰 공고.url'
-[IO.File]::WriteAllText(`$link, "[InternetShortcut]``r``nURL=$teamLink``r``nIconFile=`$ico``r``nIconIndex=0``r``n", [Text.Encoding]::Default)
+`$desk = [Environment]::GetFolderPath('Desktop')
+`$old = Join-Path `$desk '지일 입찰 공고.url'
+if (Test-Path `$old) { Remove-Item `$old }
+`$link = Join-Path `$desk '지일 입찰 공고.lnk'
+`$s = (New-Object -ComObject WScript.Shell).CreateShortcut(`$link)
+`$s.TargetPath = Join-Path `$env:SystemRoot 'System32\rundll32.exe'
+`$s.Arguments = 'url.dll,FileProtocolHandler $teamLink'
+`$s.IconLocation = "`$ico,0"
+`$s.Save()
 try { ie4uinit.exe -show } catch { }
 Write-Host '만듦: ' `$link
 Start-Sleep -Seconds 3

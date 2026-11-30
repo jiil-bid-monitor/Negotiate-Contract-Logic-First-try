@@ -158,6 +158,7 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         "overseas_mongolia": getattr(candidate, "mongolia", None),
         "review_exclude": candidate.screen_result.review_exclude,
         "arch_design": getattr(candidate.screen_result, "arch_design", False),
+        "arch_facility": getattr(candidate, "arch_facility", None),  # 건축 설계 탭 근거 — 설계 대상 시설 낱말
         "is_candidate": candidate.is_candidate,
         "excluded_reason": candidate.excluded_reason,
         # 키워드·세부품명 하나만 안 맞은 공고 — 제외 탭 '세부품명 미달'에 싣는다(2026-10-20 팀원 레포 이식)
@@ -341,7 +342,7 @@ class Collector:
 
     def _run_nego(self, config: AppConfig, days: int | None, attachments: bool, cats, prespec: bool = True,
                   period: tuple[datetime, datetime] | None = None):
-        from nego.pipeline import drop_expired, drop_region_unmet, run
+        from nego.pipeline import drop_arch_unfit, drop_expired, drop_region_unmet, run
 
         if days:
             config.lookback_days = days
@@ -375,6 +376,7 @@ class Collector:
         # 지역 제한 미달은 제외(2026-10-14) — 첨부 공고문 판정이 API보다 우선이라 첨부를 읽은 뒤에
         candidates = drop_expired(candidates, datetime.now(), stats)
         candidates = drop_region_unmet(candidates, stats)
+        candidates = drop_arch_unfit(candidates, stats, config.screen.arch_facility_words)
         return candidates, stats
 
     def _work(self, job: Job, days: int | None, attachments: bool, ai: bool, cats, prespec: bool = True,

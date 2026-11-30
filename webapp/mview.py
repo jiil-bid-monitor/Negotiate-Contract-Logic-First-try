@@ -186,7 +186,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     for c in cands:
         no = c.get("notice_no")
         if c.get("arch_design"):  # 건축 설계용역 — '건축 설계' 탭에만(2026-11-30)
-            arch.append(item(c, names, promoted.get(no)))
+            arch.append({**item(c, names, promoted.get(no)), "archFacility": c.get("arch_facility") or ""})
             continue
         if c.get("confidence") == "검토필요" and no not in promoted:
             review.append({**item(c, names), "excludeKeyword": c.get("review_exclude") or ""})

@@ -245,7 +245,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
 def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any]) -> dict[str, Any]:
     """`/api/excluded` — 우리 분야 후보였다가 빠진 공고(미매칭·마감 지난 공고는 뺌)."""
     if not run:
-        return {"error": "먼저 '실제 공고' 탭에서 나라장터 공고를 불러오세요."}
+        return {"error": "먼저 '수집 공고' 탭에서 나라장터 공고를 불러오세요."}
     names = {p["code"]: p["name"] for p in held_products(held_raw)}
     payload = run
     # 키워드·품목 단계는 다른 조건은 모두 통과한 공고(only_keyword_miss)만 '세부품명 미달'로 싣는다 — 다른 조건에도 걸린

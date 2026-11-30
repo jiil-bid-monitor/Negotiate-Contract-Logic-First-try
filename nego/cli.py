@@ -206,23 +206,6 @@ def _save_report_log(kind: str, candidates, config, now) -> None:
         logging.warning("보고 기록을 남기지 못했습니다 — 사내 웹앱 판단 기록에 이번 보고가 쌓이지 않습니다: %s", err)
 
 
-def _append_feedback_sheet(candidates, now) -> None:
-    """피드백 시트 적재(nego/feedback_sheet.py). 실패해도 보고는 이미 나갔으니 종료코드는 그대로 — Actions에 오류 표시만."""
-    from .feedback_sheet import SheetsError, append_candidates
-
-    try:
-        result = append_candidates(candidates, now)
-    except (SheetsError, OSError, KeyError, ValueError) as err:
-        logging.error("피드백 시트 기록 실패: %s", err)
-        if os.environ.get("GITHUB_ACTIONS"):
-            print(f"::error::피드백 시트 기록 실패 {err}")
-        return
-    if result is None:
-        logging.info("피드백 시트 설정이 없어 건너뜀 (GOOGLE_SERVICE_ACCOUNT_JSON·FEEDBACK_SHEET_ID)")
-    else:
-        print(f"피드백 시트 기록: 추가 {result['appended']}건 · 이미 있음 {result['skipped']}건")
-
-
 def own_rows(candidates, shared: set[str]) -> list:
     """메일 본문 공고 중 다른 회사(지일) 메일에 없던 것."""
     from .email_html import split_body
@@ -495,12 +478,10 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.sent_mark).parent.mkdir(parents=True, exist_ok=True)
         Path(args.sent_mark).touch()
 
-    # 주간 보고는 메일로만 나가므로(2026-11-16) 보고 기록·시트는 텔레그램·메일 어느 쪽이든 보낸 실행에서 남긴다
+    # 주간 보고는 메일로만 나가므로(2026-11-16) 보고 기록은 텔레그램·메일 어느 쪽이든 보낸 실행에서 남긴다
     if args.report_log and candidates and (args.telegram or args.email):
         if delivered:
             _save_report_log(args.report_log, candidates, config, now)
-        # 정기 보고(매일·주간)면 보고된 공고를 피드백 구글 시트에도 쌓는다 — 사무실 밖에서 시트로 보게(2026-10-20)
-        _append_feedback_sheet(candidates, now)
 
     # 일부 조회가 실패했으면 종료코드 2로 구분한다 (CI에서 성공/부분성공 구분).
     return 2 if stats.failed_operations else 0

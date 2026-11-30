@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from nego import cli, feedback_sheet, report_log
+from nego import cli, report_log
 from nego.config import company_tag
 from nego.telegram import report_title
 from webapp.bidlog import BidLog
@@ -36,13 +36,6 @@ class CompanyReportTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TELEGRAM_JUDGE_URL": "http://h:1/?t=abc#live"}):
             cli._judge_url_for("grida")
             self.assertEqual(os.environ["TELEGRAM_JUDGE_URL"], "http://h:1/?t=abc&co=grida#live")
-
-    def test_feedback_tab_per_company(self):
-        env = {"FEEDBACK_SHEET_ID": "s", "GOOGLE_SERVICE_ACCOUNT_JSON": "{}", "FEEDBACK_SHEET_NAME": "", "NEGO_COMPANY": ""}
-        with mock.patch.dict(os.environ, env):
-            self.assertEqual(feedback_sheet.settings()[2], "피드백")
-            self.assertEqual(feedback_sheet.settings("grida")[2], "피드백_그리다")
-            self.assertEqual(feedback_sheet.settings("jiil")[2], "피드백")
 
 
 class GridaNightlyTest(unittest.TestCase):

@@ -72,12 +72,24 @@ class ArchDesignKeepTest(unittest.TestCase):
         self.assertEqual([x["noticeNo"] for x in out["archItems"]], ["R1"])
         self.assertEqual([x["noticeNo"] for x in out["items"]], ["R2"])
 
-    def test_arch_tab_hides_low_sync(self):
-        run = {"candidates": [{"notice_no": "R1", "arch_design": True, "title": "a", "sync": {"score": 0.72}},
-                              {"notice_no": "R2", "arch_design": True, "title": "b", "sync": {"score": 0.41}},
-                              {"notice_no": "R3", "arch_design": True, "title": "c"}], "params": {"days": 7}}
-        out = mview.notices(run, {}, {})
-        self.assertEqual([x["noticeNo"] for x in out["archItems"]], ["R1", "R3"])
+    def test_unfit_facility_dropped_fit_kept(self):
+        from nego.pipeline import drop_arch_unfit
+        words = load_config().screen.arch_facility_words
+
+        def cand(title, text=""):
+            return SimpleNamespace(notice=SimpleNamespace(title=title), screen_result=SimpleNamespace(arch_design=True),
+                                   task_text=text, attachment_text="", is_candidate=True, excluded_reason=None)
+        museum = cand("○○박물관 건립 건축설계용역")
+        by_doc = cand("○○복합개발사업 건축설계용역", "1. 사업개요\n- 시설 용도: 어린이 실내놀이 체험관")
+        apt = cand("통영시 도동항 어촌신활력증진사업 건축설계용역", "1. 사업개요\n- 용도: 공동주택")
+        other = SimpleNamespace(notice=SimpleNamespace(title="x"), screen_result=SimpleNamespace(arch_design=False))
+        stats = RunStats(screened_in=4)
+        kept = drop_arch_unfit([museum, by_doc, apt, other], stats, words)
+        self.assertEqual(kept, [museum, by_doc, other])
+        self.assertEqual(museum.arch_facility, "박물관")
+        self.assertEqual(by_doc.arch_facility, "체험관")
+        self.assertEqual(apt.excluded_reason, "제외키워드 (건축)")
+        self.assertEqual(stats.rejected, [apt])
 
 
 if __name__ == "__main__":

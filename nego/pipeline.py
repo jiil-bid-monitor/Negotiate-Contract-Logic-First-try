@@ -410,6 +410,32 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     return kept
 
 
+def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[str]) -> list[Candidate]:
+    """건축 설계용역 중 설계 대상 시설이 지일 분야가 아닌 공고는 예전처럼 '제외 키워드 건축'으로(2026-11-30 사용자 결정).
+    첨부를 읽은 뒤에 부름 — 공고명에 시설 이름이 없으면 첨부 앞부분(사업 개요)에서 찾는다. 찾은 낱말은 `arch_facility`."""
+    from nego.screen import arch_facility
+
+    kept = []
+    for c in candidates:
+        sr = getattr(c, "screen_result", None)
+        if not getattr(sr, "arch_design", False):
+            kept.append(c)
+            continue
+        text = getattr(c, "task_text", "") or getattr(c, "attachment_text", "") or ""
+        hit = arch_facility(c.notice.title, text, words)
+        if hit:
+            c.arch_facility = hit
+            kept.append(c)
+            continue
+        stats.screened_out["제외키워드"] = stats.screened_out.get("제외키워드", 0) + 1
+        stats.screened_in -= 1
+        c.is_candidate = False
+        c.excluded_reason = "제외키워드 (건축)"
+        stats.rejected.append(c)
+    stats.candidates = len(kept)
+    return kept
+
+
 def run(
     config: AppConfig,
     now: datetime | None = None,

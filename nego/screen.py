@@ -67,6 +67,8 @@ class ScreenConfig:
     # 위 업무 한정의 예외 — 공고명에 이 낱말이 있으면 그 밖 업무(물품·용역)도 보유 면허 경로로 받음(2026-11-23 미리 보기: 옛 전남도청 미디어파사드
     # 제작·설치, 예술의전당 전시연출 설계·제작·설치 용역이 같이 빠졌음 — 지일 일)
     license_keep_words: list[str] = field(default_factory=list)
+    # 건축 설계 탭에 넣을 설계 대상 시설 낱말(keywords.json archFacilityWords, 2026-11-30)
+    arch_facility_words: list[str] = field(default_factory=list)
     product_codes: list[dict[str, str]] = field(default_factory=list)
     industry_codes: list[dict[str, str]] = field(default_factory=list)
     # 키워드 없이 받는 그 회사 소재지 기관의 입찰 공고 — 지일 '정선'(기본). 빈 글자면 이 경로 끔(그리다, 2026-11-24)
@@ -318,6 +320,18 @@ def is_arch_design(notice: Notice, config: ScreenConfig) -> bool:
     title = _squash(notice.title)
     return ("설계" in title and "용역" in title
             and _match_exclude(notice, [ARCH_WORD], config.exclude_exceptions) is not None)
+
+
+ARCH_TEXT_HEAD = 4000  # 첨부는 앞부분(사업 개요·시설 용도)만 본다 — 뒤쪽 참고 문장에 걸리지 않게
+
+
+def arch_facility(title: str, text: str, words: list[str]) -> str | None:
+    """건축 설계용역의 설계 대상 시설이 지일 분야인가 — 공고명, 없으면 첨부 앞부분에서 처음 찾은 시설 낱말(띄어쓰기 무시)."""
+    for hay in (_squash(title), _squash((text or "")[:ARCH_TEXT_HEAD])):
+        for w in words:
+            if _squash(w) and _squash(w) in hay:
+                return w
+    return None
 
 
 def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:

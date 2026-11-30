@@ -167,9 +167,6 @@ def held_products(held_raw: dict[str, Any]) -> list[dict[str, str]]:
             for p in (held_raw or {}).get("heldProducts", []) or [] if p.get("code")]
 
 
-ARCH_MIN_SYNC = 0.60  # 건축 설계 탭 — 싱크로율 이 값 미만은 안 보임(2026-11-30 사용자 결정)
-
-
 def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any],
             doc_products: dict[str, list[str]] | None = None) -> dict[str, Any]:
     """`/api/notices` — 목록(items) · 검토필요(titleExcludedItems) · 세부품명 공고 탭의 목록 밖 공고(heldItems).
@@ -189,9 +186,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     for c in cands:
         no = c.get("notice_no")
         if c.get("arch_design"):  # 건축 설계용역 — '건축 설계' 탭에만(2026-11-30)
-            score = (c.get("sync") or {}).get("score")
-            if score is None or score >= ARCH_MIN_SYNC:  # 지일 사업과 닮은 것만(못 구한 공고는 보임)
-                arch.append(item(c, names, promoted.get(no)))
+            arch.append({**item(c, names, promoted.get(no)), "archFacility": c.get("arch_facility") or ""})
             continue
         if c.get("confidence") == "검토필요" and no not in promoted:
             review.append({**item(c, names), "excludeKeyword": c.get("review_exclude") or ""})

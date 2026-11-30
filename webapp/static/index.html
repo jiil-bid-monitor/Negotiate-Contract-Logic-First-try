@@ -236,6 +236,9 @@ body.picking { overflow: hidden; }
 .viz-enough .meter span { display: block; height: 100%; background: var(--viz-1); }
 .viz-enough .n { color: var(--ink-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .viz-enough .why { color: var(--muted); }
+.viz-enough .meter.done span { background: var(--brand); }
+.viz-enough .n .ok { color: var(--brand); }
+.viz-enough .n small { font-size: 11.5px; color: var(--muted); font-weight: 400; }
 .viz-basis { margin: -4px 0 12px; font-size: 12px; color: var(--muted); }
 .viz-basis summary { cursor: pointer; width: max-content; }
 .viz-basis table { border-collapse: collapse; margin: 6px 0 4px; width: auto; }
@@ -275,6 +278,9 @@ body.picking { overflow: hidden; }
 #devAnalysis .ana-row.lv-3 .t, #devAnalysis .ana-row.lv-3 .now { color: var(--muted); font-weight: 400; }
 #devAnalysis .ana-row .now { color: var(--ink); font-variant-numeric: tabular-nums; }
 #devAnalysis .ana-row .goal { color: var(--muted); font-size: 12px; }
+#devAnalysis .ana-row .pbar { display: block; width: min(100%, 140px); height: 4px; margin-top: 5px; border-radius: 2px; background: var(--viz-track); overflow: hidden; }
+#devAnalysis .ana-row .pbar i { display: block; height: 100%; background: var(--viz-1); }
+#devAnalysis .ana-row .pbar.done i { background: var(--brand); }
 #devAnalysis .ana-row .acts { justify-self: end; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 #devAnalysis .ana-row .acts button { font-size: 12px; padding: 2px 9px; }
 #devAnalysis .ana-row .acts button.go { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
@@ -4838,17 +4844,22 @@ function renderDev(force = false) {
   const needFor = (err) => (sigma ? Math.ceil((1.96 * 1.2533 * sigma / err) ** 2) : null);   // 오차가 err 안으로 들어오는 건수
   const pctErr = (n) => (n ? Math.round(98 / Math.sqrt(n)) : null);
   const topItem = Math.max(0, ...paths.map((r) => r.n), ...kws.map((r) => r.n));
+  // 30건을 넘으면 다음 단계 = 항목마다 10건(키워드는 계속 생겨 분모 없이 — 11/30 사용자)
+  const items = [...paths, ...kws].filter((r) => !String(r.k).startsWith("("));
+  const over = items.filter((r) => r.n >= AGG_REVIEW_N).length, nextItem = items.filter((r) => r.n < AGG_REVIEW_N).sort((a, b) => b.n - a.n)[0];
+  const itemWhy = `${AGG_REVIEW_N}건 넘은 항목 ${over}개${nextItem ? ` · 다음 후보 '${nextItem.k}' ${nextItem.n}건` : ""}`;
   // [이름, 지금 건수, 권장 건수, 단위, 지금 상태] — 권장 건수의 근거는 아래 접힌 표(11/27 사용자 '근거 문장 가독성')
   const webBetter = cmp.filter((c) => c > 0).length;
   const enough = [
-    ["키워드·경로 조정", judged.length, 30, "판단", `${judged.length ? `비율 오차 ±${pctErr(judged.length)}%p` : "판단 없음"} · 가장 많이 쌓인 항목 ${topItem}건`],
+    ["키워드·경로 조정", judged.length, 30, "판단", judged.length >= 30 ? itemWhy : `${judged.length ? `비율 오차 ±${pctErr(judged.length)}%p` : "판단 없음"} · 가장 많이 쌓인 항목 ${topItem}건`],
     ["기준 사정률 보정", diffs.length, 50, "개찰", sigma ? `가운데값 오차 약 ±${seMed(diffs.length).toFixed(2)}%p` : "5건부터 오차 계산"],
     ["웹앱 vs 외주", cmp.length, 20, "비교", cmp.length ? `웹앱이 더 좋은 등수 ${webBetter} · 외주 ${outBetter}` : "비교 없음"],
     ["도우미 말투 보강", help.length, 50, "질문", `답 없는 질문 ${none} · 요청 ${reqs}`],
   ];
+  // 기준을 넘으면 '충분 ✓'(지금 건수는 작게) — 계속 쌓여도 줄 모양은 그대로(11/30 사용자)
   $("devEnough").innerHTML = enough.map(([k, n, goal, unit, why]) => `<span class="k">${esc(k)}</span>
-    <span class="meter" role="meter" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(n, goal)}" aria-label="${esc(k)}"><span style="width:${Math.min(100, (n / goal) * 100)}%"></span></span>
-    <span class="n">${esc(`${unit} ${num(n)} / ${goal}건${n >= goal ? " 충분" : ""}`)}</span><span class="why">${esc(why)}</span>`).join("");
+    <span class="meter${n >= goal ? " done" : ""}" role="meter" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(n, goal)}" aria-label="${esc(k)}"><span style="width:${Math.min(100, (n / goal) * 100)}%"></span></span>
+    <span class="n">${n >= goal ? `<b class="ok">충분 ✓</b> <small>${esc(`${unit} ${num(n)}건`)}</small>` : esc(`${unit} ${num(n)} / ${goal}건`)}</span><span class="why">${esc(why)}</span>`).join("");
   $("devNeed").textContent = sigma ? ` (지금 자료로는 약 ${needFor(0.25)}건)` : "";
 }
 /** '분석하기'(11/27) — 외부 AI 없이: 화면이 판단·투찰·질문 기록으로 후보를 고르고, 서버가 최근 수집 결과 미리 보기·기준 사정률 폭·투찰 방향을 계산.
@@ -4913,9 +4924,10 @@ async function devAnalyze() {
       const effect = x.done ? "" : !pv ? "최근 수집 결과 없음"
         : `최근 수집에서 ${pv.drop.length}건 빠짐 (참가로 판단 ${joinedDrop}건)${pv.moved?.length ? ` · ${pv.moved.length}건 검토필요로 (참가 ${joinedMoved}건)` : ""}${pv.add ? ` · ${pv.add}건 새로 들어옴` : ""}`;
       // 한 줄 표의 '지금'·'제안 기준' 칸(11/30 사용자 '한눈에') — 긴 근거는 항목을 눌러 펼침
-      const now = x.done ? "설정에 들어가 있음" : `판단 ${r.n}건 · 불참률 하한 ${Math.round(lb * 100)}%${joinedDrop ? ` · 참가 공고 ${joinedDrop}건 빠짐` : ""}`;
-      const goal = x.done ? "" : `${x.kind === "ex" ? "" : `판단 ${AGG_REVIEW_N}건 · `}불참률 하한 70% · 참가 공고 안 빠짐`;
-      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, now, goal, evidence, effect,
+      // 건수는 '지금' 칸 막대(판단 n / 10건 — 10건 모두 불참이어야 하한 70%를 넘음), 제안 기준 칸엔 나머지 조건만
+      const now = x.done ? "설정에 들어가 있음" : `판단 ${r.n} / ${AGG_REVIEW_N}건 · 불참률 하한 ${Math.round(lb * 100)}%${joinedDrop ? ` · 참가 공고 ${joinedDrop}건 빠짐` : ""}`;
+      const goal = x.done ? "" : "불참률 하한 70% · 참가 공고 안 빠짐";
+      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, now, goal, prog: x.done ? null : [r.n, AGG_REVIEW_N], evidence, effect,
         examples: !x.done && pv?.dropTitles?.length ? `빠지는 공고: ${pv.dropTitles.slice(0, 3).join(" · ")}${pv.drop.length > 3 ? " …" : ""}` : "", text: `${title} (${evidence})` });
     });
     // 기준 사정률 폭 — 업체 목록이 있는 개찰로 다시 셈(앞 절반으로 고르고 뒤 절반으로 확인)
@@ -4929,8 +4941,8 @@ async function devAnalyze() {
       const miss = off.missing ? `업체 목록 없는 개찰 ${off.missing}건은 다음 결과 받기 때 채워짐` : "";
       props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
         title: off.ok ? `기준 사정률 ${s(off.best)}` : off.best ? `기준 사정률 ${s(off.best)} 후보` : "기준 사정률 폭",
-        now: off.n ? `개찰 ${off.n}건${h ? ` · 뒤 절반 ${h.better ? "나아짐" : "개선 없음"}` : ""}` : "업체 목록 있는 개찰 없음",
-        goal: off.ok ? "" : `개찰 ${off.min}건 · 뒤 절반에서도 나아짐`, evidence,
+        now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 뒤 절반 ${h.better ? "나아짐" : "개선 없음"}` : ""}` : "업체 목록 있는 개찰 없음",
+        goal: off.ok ? "" : "뒤 절반에서도 나아짐", prog: off.ok ? null : [off.n, off.min], evidence,
         effect: [check, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
     }
     // 웹앱 vs 외주 — 부호 검정
@@ -4940,7 +4952,7 @@ async function devAnalyze() {
       const pval = devSignP(web, nn), ok = nn >= 20 && pval < 0.05;
       const evidence = `비교 ${cmps.length}건: 웹앱이 더 좋은 등수 ${web} · 외주 ${outN} · 같음 ${cmps.length - nn} (p=${pval.toFixed(2)})`;
       props.push({ id: "out:sign", step: 5, n: cmps.length, level: ok ? "제안" : "참고", title: ok ? (web > outN ? "웹앱 금액으로 투찰해도 됨" : "외주 금액 유지") : "웹앱 vs 외주 금액",
-        now: `${nn}건 · 웹앱 ${web} : 외주 ${outN} · p=${pval.toFixed(2)}`, goal: ok ? "" : "같음 뺀 20건 · p<0.05", evidence, effect: "", text: evidence });
+        now: `같음 뺀 ${nn} / 20건 · 웹앱 ${web} : 외주 ${outN} · p=${pval.toFixed(2)}`, goal: ok ? "" : "p<0.05", prog: ok ? null : [nn, 20], evidence, effect: "", text: evidence });
     }
     // 도우미 — 같은 말을 3번 이상 바로 답하지 못했으면(답 없음·후보만 보임) 어느 질문에 붙일지
     const hq = DEV_HELP.filter((r) => devIn(r.at, since) && (r.result === "모름" || r.result === "고르기"));
@@ -4985,7 +4997,8 @@ function renderDevAnalysis() {
     const more = [p.evidence, p.effect, p.examples].filter(Boolean);
     return `<li class="ana-row lv-${DEV_LEVEL[p.level]}"><span class="lv">${esc(p.level)}</span>`
       + `<button type="button" class="t" data-more="${esc(p.id)}" aria-expanded="${open}">${esc(p.title)}</button>`
-      + `<span class="now">${esc(p.now || "")}</span><span class="goal">${esc(p.goal || "")}</span><span class="acts">${acts}</span>`
+      + `<span class="now">${esc(p.now || "")}${p.prog ? `<span class="pbar${p.prog[0] >= p.prog[1] ? " done" : ""}" role="meter" aria-valuemin="0" aria-valuemax="${p.prog[1]}" aria-valuenow="${Math.min(...p.prog)}" aria-label="${esc(p.title)}"><i style="width:${Math.min(100, (p.prog[0] / p.prog[1]) * 100)}%"></i></span>` : ""}</span>`
+      + `<span class="goal">${esc(p.goal || "")}</span><span class="acts">${acts}</span>`
       + `<div class="more"${open ? "" : " hidden"}>${more.map((m) => `<div>${esc(m)}</div>`).join("")}</div></li>`;
   };
   $("devAnalysis").innerHTML = `<div class="ana-tiles">`

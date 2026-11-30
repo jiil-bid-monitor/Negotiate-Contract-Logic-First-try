@@ -136,8 +136,8 @@ New-Item -ItemType Directory -Force -Path `$dir | Out-Null
 if (Test-Path `$old) { Remove-Item `$old }
 `$link = Join-Path `$desk '지일 입찰 공고.lnk'
 `$s = (New-Object -ComObject WScript.Shell).CreateShortcut(`$link)
-`$s.TargetPath = Join-Path `$env:SystemRoot 'explorer.exe'
-`$s.Arguments = '$teamLink'
+`$s.TargetPath = Join-Path `$env:SystemRoot 'System32\rundll32.exe'
+`$s.Arguments = 'url.dll,FileProtocolHandler $teamLink'
 `$s.IconLocation = "`$ico,0"
 `$s.Save()
 try { ie4uinit.exe -show } catch { }

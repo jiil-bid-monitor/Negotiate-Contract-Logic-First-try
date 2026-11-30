@@ -250,10 +250,48 @@ body.picking { overflow: hidden; }
 #devAnalysis ul { margin: 0; padding-left: 18px; }
 #devAnalysis li { margin: 6px 0; }
 #devAnalysis .sub { color: var(--muted); font-size: 12px; }
-#devAnalysis .prop-lv { display: inline-block; font-size: 11.5px; padding: 0 6px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--muted); }
-#devAnalysis .prop-lv.on { border-color: var(--brand); color: var(--brand); background: var(--brand-tint); }
-#devAnalysis .prop-acts { margin-top: 4px; }
-#devAnalysis .prop-acts button { font-size: 12px; }
+/* 분석 결과: 요약 칸 + 한 줄 표 (11/30 사용자 '한눈에') */
+#devAnalysis .ana-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 2px 0 8px; }
+#devAnalysis .ana-tiles > div { border: 1px solid var(--line); background: var(--panel); padding: 10px 12px; min-width: 0; }
+#devAnalysis .ana-tiles .lab { display: block; font-size: 12px; color: var(--muted); }
+#devAnalysis .ana-tiles b { display: block; font-size: 20px; line-height: 1.35; color: var(--ink-strong); overflow-wrap: anywhere; }
+#devAnalysis .ana-tiles .on { border-color: var(--brand); }
+#devAnalysis .ana-tiles .on b { color: var(--brand); }
+#devAnalysis .ana-tiles .sub2 { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#devAnalysis .ana-meta { font-size: 12px; color: var(--muted); }
+#devAnalysis .ana-list { list-style: none; margin: 12px 0 6px; padding: 0; }
+#devAnalysis .ana-head, #devAnalysis .ana-row { display: grid; grid-template-columns: 62px minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; column-gap: 16px; align-items: center; margin: 0; }
+#devAnalysis .ana-head { font-size: 11.5px; color: var(--muted); padding: 0 6px 6px; border-bottom: 1px solid var(--line-strong); }
+#devAnalysis .ana-row { padding: 10px 6px; border-bottom: 1px solid var(--line); }
+#devAnalysis .ana-row .lv { justify-self: start; font-size: 11.5px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--muted); white-space: nowrap; }
+#devAnalysis .ana-row.lv-0 .lv { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 700; }
+#devAnalysis .ana-row.lv-1 .lv { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
+#devAnalysis .ana-row.lv-3 .lv { background: var(--brand-tint); border-color: transparent; color: var(--brand); }
+#devAnalysis .ana-row .t { font: inherit; font-weight: 600; color: var(--ink-strong); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+#devAnalysis .ana-row .t::before { content: "▸"; display: inline-block; width: 14px; color: var(--muted); transition: transform .12s; }
+#devAnalysis .ana-row .t[aria-expanded="true"]::before { transform: rotate(90deg); }
+#devAnalysis .ana-row .t:hover { color: var(--brand); }
+#devAnalysis .ana-row .t:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+#devAnalysis .ana-row.lv-3 .t, #devAnalysis .ana-row.lv-3 .now { color: var(--muted); font-weight: 400; }
+#devAnalysis .ana-row .now { color: var(--ink); font-variant-numeric: tabular-nums; }
+#devAnalysis .ana-row .goal { color: var(--muted); font-size: 12px; }
+#devAnalysis .ana-row .acts { justify-self: end; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#devAnalysis .ana-row .acts button { font-size: 12px; padding: 2px 9px; }
+#devAnalysis .ana-row .acts button.go { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+#devAnalysis .ana-row .acts button:not(.go) { background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; border-radius: 4px; }
+#devAnalysis .ana-row .acts button:not(.go):hover { color: var(--ink-strong); border-color: var(--line-strong); }
+#devAnalysis .ana-row .more { grid-column: 2 / -1; margin-top: 6px; font-size: 12px; line-height: 1.65; color: var(--muted); }
+#devAnalysis .ana-bid { border-left: 3px solid var(--brand); padding: 2px 0 2px 12px; }
+#devAnalysis .ana-bid b { color: var(--ink-strong); }
+#devAnalysis .ana-req { list-style: none; padding: 0; }
+@media (max-width: 640px) {
+  #devAnalysis .ana-head { display: none; }
+  #devAnalysis .ana-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; column-gap: 10px; }
+  #devAnalysis .ana-row .now, #devAnalysis .ana-row .goal, #devAnalysis .ana-row .acts, #devAnalysis .ana-row .more { grid-column: 1 / -1; justify-self: start; }
+  #devAnalysis .ana-row .acts { order: 1; }   /* 펼친 근거 아래로 */
+  #devAnalysis .ana-row .now:not(:empty)::before { content: "지금 "; color: var(--muted); }
+  #devAnalysis .ana-row .goal:not(:empty)::before { content: "제안 기준 "; }
+}
 #vizTip { position: fixed; z-index: 60; pointer-events: none; background: var(--panel); border: 1px solid var(--line-strong);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .12); padding: 8px 10px; font-size: 12.5px; color: var(--ink); min-width: 130px; }
 #vizTip .t { color: var(--muted); margin-bottom: 4px; }
@@ -4874,8 +4912,10 @@ async function devAnalyze() {
         + ` · 실제 불참률 ${Math.round(lb * 100)}% 이상`;
       const effect = x.done ? "" : !pv ? "최근 수집 결과 없음"
         : `최근 수집에서 ${pv.drop.length}건 빠짐 (참가로 판단 ${joinedDrop}건)${pv.moved?.length ? ` · ${pv.moved.length}건 검토필요로 (참가 ${joinedMoved}건)` : ""}${pv.add ? ` · ${pv.add}건 새로 들어옴` : ""}`;
-      const why = level === "보류" ? "참가로 판단한 공고가 빠짐" : level === "참고" && pv ? (x.kind !== "ex" && r.n < AGG_REVIEW_N ? `판단 ${r.n}건: ${AGG_REVIEW_N}건부터 제안` : "실제 불참률 하한 70%부터 제안") : "";
-      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, evidence, effect: [effect, why].filter(Boolean).join(" · "),
+      // 한 줄 표의 '지금'·'제안 기준' 칸(11/30 사용자 '한눈에') — 긴 근거는 항목을 눌러 펼침
+      const now = x.done ? "설정에 들어가 있음" : `판단 ${r.n}건 · 불참률 하한 ${Math.round(lb * 100)}%${joinedDrop ? ` · 참가 공고 ${joinedDrop}건 빠짐` : ""}`;
+      const goal = x.done ? "" : `${x.kind === "ex" ? "" : `판단 ${AGG_REVIEW_N}건 · `}불참률 하한 70% · 참가 공고 안 빠짐`;
+      props.push({ id: `${x.kind}:${r.k}`, step: 10, n: r.n, level, title, now, goal, evidence, effect,
         examples: !x.done && pv?.dropTitles?.length ? `빠지는 공고: ${pv.dropTitles.slice(0, 3).join(" · ")}${pv.drop.length > 3 ? " …" : ""}` : "", text: `${title} (${evidence})` });
     });
     // 기준 사정률 폭 — 업체 목록이 있는 개찰로 다시 셈(앞 절반으로 고르고 뒤 절반으로 확인)
@@ -4886,10 +4926,12 @@ async function devAnalyze() {
       const evidence = off.n ? `업체 목록 있는 개찰 ${off.n}건: 지금 → ${s(off.best ?? 0)} 1순위 ${z.wins}→${b.wins} · 5위 안 ${z.top5}→${b.top5} · 통과 ${z.pass}→${b.pass}` : "업체 목록 있는 개찰 없음";
       const h = off.holdout;
       const check = h ? `뒤 ${h.testN}건 확인(앞 ${h.trainN}건으로 고른 ${s(h.pick)}): 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 나아지지 않음"}` : "";
-      const need = off.n < off.min ? `개찰 ${off.n}/${off.min}건: ${off.min}건부터 제안` : "";
       const miss = off.missing ? `업체 목록 없는 개찰 ${off.missing}건은 다음 결과 받기 때 채워짐` : "";
-      props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고", title: off.ok ? `기준 사정률 ${s(off.best)}` : "기준 사정률 폭", evidence,
-        effect: [check, need, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
+      props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
+        title: off.ok ? `기준 사정률 ${s(off.best)}` : off.best ? `기준 사정률 ${s(off.best)} 후보` : "기준 사정률 폭",
+        now: off.n ? `개찰 ${off.n}건${h ? ` · 뒤 절반 ${h.better ? "나아짐" : "개선 없음"}` : ""}` : "업체 목록 있는 개찰 없음",
+        goal: off.ok ? "" : `개찰 ${off.min}건 · 뒤 절반에서도 나아짐`, evidence,
+        effect: [check, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
     }
     // 웹앱 vs 외주 — 부호 검정
     const bids = DEV_BIDS.filter((r) => devIn(r.openingAt || r.recordedAt, since) && r.result?.status === "완료" && devWeb(r.result) && r.result.outsource);
@@ -4897,15 +4939,15 @@ async function devAnalyze() {
     if (cmps.length) {
       const pval = devSignP(web, nn), ok = nn >= 20 && pval < 0.05;
       const evidence = `비교 ${cmps.length}건: 웹앱이 더 좋은 등수 ${web} · 외주 ${outN} · 같음 ${cmps.length - nn} (p=${pval.toFixed(2)})`;
-      props.push({ id: "out:sign", step: 5, n: cmps.length, level: ok ? "제안" : "참고", title: ok ? (web > outN ? "웹앱 금액으로 투찰해도 됨" : "외주 금액 유지") : "웹앱 vs 외주 금액", evidence,
-        effect: ok ? "" : "같음을 뺀 20건 이상 · p<0.05부터 제안", text: evidence });
+      props.push({ id: "out:sign", step: 5, n: cmps.length, level: ok ? "제안" : "참고", title: ok ? (web > outN ? "웹앱 금액으로 투찰해도 됨" : "외주 금액 유지") : "웹앱 vs 외주 금액",
+        now: `${nn}건 · 웹앱 ${web} : 외주 ${outN} · p=${pval.toFixed(2)}`, goal: ok ? "" : "같음 뺀 20건 · p<0.05", evidence, effect: "", text: evidence });
     }
     // 도우미 — 같은 말을 3번 이상 바로 답하지 못했으면(답 없음·후보만 보임) 어느 질문에 붙일지
     const hq = DEV_HELP.filter((r) => devIn(r.at, since) && (r.result === "모름" || r.result === "고르기"));
     for (const [q, c] of countBy(hq, (r) => r.q.trim()).filter(([, c]) => c >= 3).slice(0, 5)) {
       const tab = hq.find((r) => r.q.trim() === q)?.tab || "live", d = helpDecide(q, HELP_SETS[tab] ? tab : "live"), to = d.list[0]?.h[1];
       props.push({ id: `help:${q.slice(0, 60)}`, step: 3, n: c, level: "제안", title: to ? `'${q}' → '${to}' 질문 낱말에` : `'${q}' 새 질문 후보`,
-        evidence: `${HELP_SETS[tab]?.name || tab} 탭에서 ${c}번 바로 답하지 못함`, effect: "", text: `도우미: '${q}' ${to ? `→ '${to}'` : "새 질문"} (${c}번)` });
+        now: `${c}번 바로 답 못 함`, goal: "", evidence: `${HELP_SETS[tab]?.name || tab} 탭에서 ${c}번 바로 답하지 못함`, effect: "", text: `도우미: '${q}' ${to ? `→ '${to}'` : "새 질문"} (${c}번)` });
     }
     DEV_LAST = { props, head: `판단 ${judged.length}건 기준${judged.length < LOG_AGG_MIN ? ` (${LOG_AGG_MIN}건 미만: 비율이 흔들릴 수 있음)` : ""}${res.runAt ? ` · 최근 수집 ${fmtDT(res.runAt)}` : ""} · 외부 AI 없이 계산`,
       bid: first.bid || [], reqs: DEV_HELP.filter((r) => devIn(r.at, since) && r.result === "요청").slice(-5).reverse() };
@@ -4916,29 +4958,70 @@ async function devAnalyze() {
     btn.disabled = false;
   }
 }
-function renderDevAnalysis() {
-  if (!DEV_LAST) return;
+const DEV_OPEN = new Set();   // 펼친 항목(다시 그려도 그대로)
+function devShown() {
   const hidden = (p) => DEV_SAVED[p.id]?.status === "dismissed" && p.n < (DEV_SAVED[p.id].n || 0) + p.step;  // 숨긴 뒤 자료가 더 쌓이면 다시 보임
   const list = DEV_LAST.props.slice().sort((a, b) => DEV_LEVEL[a.level] - DEV_LEVEL[b.level]);
-  const shown = list.filter((p) => DEV_SHOW_HIDDEN || !hidden(p)), nHidden = list.length - list.filter((p) => !hidden(p)).length;
-  const strong = shown.filter((p) => p.level === "제안" || p.level === "보류"), weak = shown.filter((p) => p.level === "참고" || p.level === "적용됨");
-  const li = (p) => {
-    const st = DEV_SAVED[p.id], ida = `data-id="${esc(p.id)}" data-n="${p.n}" data-text="${esc(p.text)}"`;
-    const acts = st?.status === "requested" ? `<span class="sub">적용 요청함 ${esc(fmtDT(st.at))}</span> <button type="button" data-prop="undo" ${ida}>요청 취소</button>`
+  return { shown: list.filter((p) => DEV_SHOW_HIDDEN || !hidden(p)), nHidden: list.filter(hidden).length };
+}
+/** 투찰 방향 — 서버 줄('→ 결론: 이유', 통계 줄)을 결론·이유·통계로 */
+function devBidDir() {
+  const lines = DEV_LAST.bid || [], arrow = lines.find((s) => s.startsWith("→"));
+  if (!arrow) return { short: "판단 전", head: "", why: "", stats: lines.join(" · ") };
+  const [head, ...rest] = arrow.replace(/^→\s*/, "").split(": ");
+  return { short: head.replace(/^기준 사정률을\s*/, ""), head, why: rest.join(": "), stats: lines.filter((s) => s !== arrow).join(" · ") };
+}
+// 분석 결과 = 요약 칸 + 한 줄 표(단계 · 항목 · 지금 · 제안 기준) + 투찰 방향 · 요청 (11/30 사용자 '한눈에 알아볼 수 있게')
+function renderDevAnalysis() {
+  if (!DEV_LAST) return;
+  const { shown, nHidden } = devShown(), cnt = (lv) => shown.filter((p) => p.level === lv).length;
+  const dir = devBidDir(), reqs = DEV_LAST.reqs;
+  const tile = (lab, val, sub, on) => `<div${on ? ' class="on"' : ""}><span class="lab">${esc(lab)}</span><b>${esc(val)}</b>${sub ? `<span class="sub2">${esc(sub)}</span>` : ""}</div>`;
+  const row = (p) => {
+    const st = DEV_SAVED[p.id], ida = `data-id="${esc(p.id)}" data-n="${p.n}" data-text="${esc(p.text)}"`, open = DEV_OPEN.has(p.id);
+    const acts = st?.status === "requested" ? `<span class="sub">적용 요청함 ${esc(fmtDT(st.at))}</span><button type="button" data-prop="undo" ${ida}>요청 취소</button>`
       : st?.status === "dismissed" ? `<button type="button" data-prop="undo" ${ida}>다시 보이기</button>`
-      : `${p.level === "제안" ? `<button type="button" data-prop="request" ${ida}>적용 요청</button> ` : ""}<button type="button" data-prop="dismiss" ${ida}>숨기기</button>`;
-    return `<li><span class="prop-lv${p.level === "제안" ? " on" : ""}">${esc(p.level)}</span><b>${esc(p.title)}</b><div class="sub">${esc(p.evidence)}</div>${p.effect ? `<div>${esc(p.effect)}</div>` : ""}${p.examples ? `<div class="sub">${esc(p.examples)}</div>` : ""}<div class="prop-acts">${acts}</div></li>`;
+      : `${p.level === "제안" ? `<button type="button" class="go" data-prop="request" ${ida}>적용 요청</button>` : ""}<button type="button" data-prop="dismiss" ${ida}>숨기기</button>`;
+    const more = [p.evidence, p.effect, p.examples].filter(Boolean);
+    return `<li class="ana-row lv-${DEV_LEVEL[p.level]}"><span class="lv">${esc(p.level)}</span>`
+      + `<button type="button" class="t" data-more="${esc(p.id)}" aria-expanded="${open}">${esc(p.title)}</button>`
+      + `<span class="now">${esc(p.now || "")}</span><span class="goal">${esc(p.goal || "")}</span><span class="acts">${acts}</span>`
+      + `<div class="more"${open ? "" : " hidden"}>${more.map((m) => `<div>${esc(m)}</div>`).join("")}</div></li>`;
   };
-  const reqs = DEV_LAST.reqs;
-  $("devAnalysis").innerHTML = `<div class="sub">${esc(DEV_LAST.head)}</div>
-    <h5>제안</h5>${strong.length ? `<ul>${strong.map(li).join("")}</ul>` : '<div class="sub">없습니다.</div>'}
-    <h5>참고</h5>${weak.length ? `<ul>${weak.map(li).join("")}</ul>` : '<div class="sub">없습니다.</div>'}${nHidden ? `<button type="button" class="linkish" data-prop-toggle>${DEV_SHOW_HIDDEN ? "숨긴 것 가리기" : `숨긴 것 ${nHidden}건 보기`}</button>` : ""}
-    <h5>투찰 방향</h5><ul>${DEV_LAST.bid.map((s) => `<li>${esc(s.replace(/^→\s*/, ""))}</li>`).join("")}</ul>
-    <h5>요청</h5>${reqs.length ? `<ul>${reqs.map((r) => `<li>${esc(r.q)}${r.who ? ` (${esc(r.who)})` : ""}</li>`).join("")}</ul>` : '<div class="sub">없습니다.</div>'}`;
+  $("devAnalysis").innerHTML = `<div class="ana-tiles">`
+      + tile("제안", String(cnt("제안")), cnt("보류") ? `보류 ${cnt("보류")}` : "", cnt("제안") > 0)
+      + tile("참고", String(cnt("참고")), [cnt("적용됨") ? `적용됨 ${cnt("적용됨")}` : "", nHidden ? `숨김 ${nHidden}` : ""].filter(Boolean).join(" · "))
+      + tile("투찰 방향", dir.short, "")
+      + tile("요청", String(reqs.length), reqs[0]?.q || "")
+    + `</div><div class="ana-meta">${esc(DEV_LAST.head)}</div>`
+    + (shown.length ? `<ul class="ana-list"><li class="ana-head" aria-hidden="true"><span>단계</span><span>항목</span><span>지금</span><span>제안 기준</span><span></span></li>${shown.map(row).join("")}</ul>` : "")
+    + (nHidden ? `<button type="button" class="linkish" data-prop-toggle>${DEV_SHOW_HIDDEN ? "숨긴 것 가리기" : `숨긴 것 ${nHidden}건 보기`}</button>` : "")
+    + `<h5>투찰 방향</h5><div class="ana-bid">${dir.head ? `<b>${esc(dir.head)}</b>${dir.why ? `<div>${esc(dir.why)}</div>` : ""}` : ""}${dir.stats ? `<div class="sub">${esc(dir.stats)}</div>` : ""}</div>`
+    + (reqs.length ? `<h5>요청</h5><ul class="ana-req">${reqs.map((r) => `<li>${esc(r.q)}${r.who ? ` <span class="sub">${esc(r.who)}</span>` : ""}</li>`).join("")}</ul>` : "");
   $("devAnalysisCopy").hidden = false;
+}
+/** '결과 복사' — 접힌 근거까지 글로 */
+function devAnalysisText() {
+  if (!DEV_LAST) return "";
+  const dir = devBidDir(), lines = [DEV_LAST.head, ""];
+  for (const p of devShown().shown) {
+    lines.push(`[${p.level}] ${p.title}${p.now ? ` — 지금: ${p.now}` : ""}${p.goal ? ` · 제안 기준: ${p.goal}` : ""}`);
+    for (const m of [p.evidence, p.effect, p.examples].filter(Boolean)) lines.push(`    ${m}`);
+  }
+  lines.push("", `투찰 방향: ${dir.head || dir.short}${dir.why ? ` (${dir.why})` : ""}`, ...(dir.stats ? [`    ${dir.stats}`] : []));
+  if (DEV_LAST.reqs.length) lines.push("", "요청", ...DEV_LAST.reqs.map((r) => `    ${r.q}${r.who ? ` (${r.who})` : ""}`));
+  return lines.join("\n");
 }
 $("devAnalysis").addEventListener("click", async (e) => {
   if (e.target.closest("[data-prop-toggle]")) { DEV_SHOW_HIDDEN = !DEV_SHOW_HIDDEN; renderDevAnalysis(); return; }
+  const m = e.target.closest("[data-more]");
+  if (m) {
+    const open = !DEV_OPEN.delete(m.dataset.more);
+    if (open) DEV_OPEN.add(m.dataset.more);
+    m.setAttribute("aria-expanded", open);
+    m.parentElement.querySelector(".more").hidden = !open;
+    return;
+  }
   const b = e.target.closest("[data-prop]");
   if (!b) return;
   b.disabled = true;
@@ -4953,7 +5036,7 @@ $("devAnalysis").addEventListener("click", async (e) => {
 });
 $("devAnalyze").onclick = devAnalyze;
 $("devAnalysisCopy").onclick = () => {
-  const text = $("devAnalysis").innerText.trim();
+  const text = devAnalysisText();
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(() => copyByCommand(text));
 };
 // 차트 값 상자 — 커서·키보드 포커스에 같은 내용(글자는 textContent로만)

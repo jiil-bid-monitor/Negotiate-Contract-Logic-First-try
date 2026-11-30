@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 서버 PC: 최신 코드 받기 → (requirements.txt가 바뀌었으면 패키지 설치) → 웹앱 다시 켜기.
+# 바탕화면 '지일 웹앱 업데이트' 아이콘이 이 파일을 실행한다(scripts/windows/setup_shortcuts.ps1).
+# 이미 켜져 있던 웹앱 창은 webapp/start.sh가 알아서 닫는다.
+
+cd "$(dirname "$0")/../.." || exit 1
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  if command -v py >/dev/null 2>&1; then PY=py; else PY=python; fi
+fi
+
+fail() {
+  echo
+  echo "!! $1"
+  read -r -p "엔터를 누르면 창을 닫습니다."
+  exit 1
+}
+
+before="$(git rev-parse HEAD 2>/dev/null)"
+git checkout main || fail "main으로 바꾸지 못했습니다 — 고친 파일이 남아 있는지 확인하세요(git status)."
+git pull || fail "최신 코드를 받지 못했습니다 — 인터넷 연결이나 위 메시지를 확인하세요."
+if [ -n "$before" ] && ! git diff --quiet "$before" HEAD -- requirements.txt; then
+  echo "requirements.txt가 바뀌어 패키지를 설치합니다."
+  "$PY" -m pip install -r requirements.txt || fail "패키지 설치에 실패했습니다."
+fi
+exec bash webapp/start.sh

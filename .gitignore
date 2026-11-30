@@ -3,6 +3,7 @@ data/
 output/
 cache/
 .env
+.webapp_start.pid
 
 __pycache__/
 *.py[cod]

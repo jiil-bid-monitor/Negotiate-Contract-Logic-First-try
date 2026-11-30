@@ -28,6 +28,15 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-11-30 — 서버 PC 바탕화면 아이콘 + 로그인하면 웹앱 자동 실행 (브랜치 `claude/windows-autostart`, 사용자 요청)
+
+- **(사용자) 9/30 '상시 실행 되돌림·PC 켤 때마다 직접 켬' 결정을 바꿈** — 서버 PC Git Bash에서 한 번
+  `powershell -ExecutionPolicy Bypass -File scripts/windows/setup_shortcuts.ps1`(되돌리기 `-Remove`): 바탕화면 '지일 입찰 공고'(localhost + 토큰)·
+  '지일 입찰 공고 (팀원용)'(사내 IP — 팀원에게 파일로)·'지일 웹앱 업데이트'(`scripts/windows/update_and_start.sh` = checkout main·pull·requirements 바뀌면 pip·start.sh),
+  시작프로그램 '지일 웹앱 서버'(git-bash 최소화 창으로 start.sh). 토큰은 .env에서 읽어 아이콘 파일에만(저장소엔 안 올라감), 아이콘 `scripts/windows/jiil.ico`.
+- `webapp/start.sh`: `.webapp_start.pid`로 먼저 켠 창을 닫고 켬(두 창이 서로 서버를 끄고 다시 켜는 것 방지), 창을 닫아도(HUP) 서버를 끔.
+- 로그인해야 켜짐(재부팅 뒤 로그인 화면에 머물면 안 켜짐). 서버 PC 반영 안내는 이제 '지일 웹앱 업데이트' 아이콘 두 번 누르기로도 됨. 실제 Windows에서 미확인.
+
 ## 2026-11-30 — 투찰 계산기 '소규모 공고 기준 사정률 낮추기' 칸 + 분석하기 규모별 (브랜치 `claude/small-scale-offset`, 사용자 결정 2번)
 
 - 계기: 투찰내역 24건 분석 — 통과한 웹앱 금액 17건 중 16건이 1위보다 비쌈(가운데값 +165만 원 · +0.64%p). 대규모 공고는 1위가 하한선 +0.0024%p라

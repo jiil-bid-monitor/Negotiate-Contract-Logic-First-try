@@ -10,7 +10,8 @@ const a = html.indexOf("// HELP-PURE-BEGIN"), b = html.indexOf("// HELP-PURE-END
 if (a < 0 || b < a) throw new Error("index.html에서 HELP-PURE-BEGIN/END를 찾지 못함");
 const box = {};
 const GRIDA = process.argv.includes("--grida");  // 그리다 화면의 질문으로 재기
-vm.runInNewContext((GRIDA ? 'var CO = "grida";\n' : "") + html.slice(a, b) + "\n;Object.assign(out, { HELP_SETS, HS, helpDecide, helpExact, helpRank, HELP_DOCS, HELP_P, HELP_CHAT_ONLY, HELP_NEXT, helpListed });", { out: box });
+const topSrc0 = html.slice(html.indexOf("{", html.indexOf("const HELP_TOP = ")), html.indexOf("};", html.indexOf("const HELP_TOP = ")) + 1);
+vm.runInNewContext((GRIDA ? 'var CO = "grida";\n' : "") + "var HELP_TOP = " + topSrc0 + ";\n" + html.slice(a, b) + "\n;Object.assign(out, { HELP_SETS, HS, helpDecide, helpExact, helpRank, HELP_DOCS, HELP_P, HELP_CHAT_ONLY, HELP_NEXT, helpListed });", { out: box });
 if (process.env.HELP_P) Object.assign(box.HELP_P, JSON.parse(process.env.HELP_P));  // 문턱값을 바꿔 가며 잴 때
 const { HELP_SETS, HS, helpDecide } = box;
 const has = (tab, title) => !!HELP_SETS[tab] && HS(tab).qa.some((h) => h[1] === title);

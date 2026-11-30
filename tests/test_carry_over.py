@@ -1,4 +1,4 @@
-"""지난 수집 결과의 공고를 자격등록 마감 전까지 이어 붙이기 (2026-11-30 사용자 결정)."""
+"""지난 수집 결과의 공고를 마감 전까지 이어 붙이기 (2026-11-30 사용자 결정)."""
 import unittest
 from datetime import datetime
 
@@ -25,9 +25,9 @@ class CarryOverTest(unittest.TestCase):
         old = card("R1", deadline="2026-11-29T18:00:00", reg="2026-11-29T18:00:00")
         self.assertEqual(carry_over(self.prev(old), [], set(), NOW), [])
 
-    def test_registration_deadline_wins_over_card_deadline(self):
+    def test_card_deadline_is_the_cutoff(self):
         old = card("R1", deadline="2026-11-29T18:00:00", reg="2026-12-02T18:00:00")
-        self.assertEqual(carry_over(self.prev(old), [], set(), NOW), [old])
+        self.assertEqual(carry_over(self.prev(old), [], set(), NOW), [])
 
     def test_seen_or_already_present_or_no_deadline_skipped(self):
         prev = self.prev(card("R1", "2026-12-05T18:00:00"), card("R2", "2026-12-05T18:00:00"), card("R3"))

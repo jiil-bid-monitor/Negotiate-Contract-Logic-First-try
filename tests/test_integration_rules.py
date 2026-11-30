@@ -311,17 +311,6 @@ class TestExpired(unittest.TestCase):
         self.assertEqual(kept, [future, none])
         self.assertEqual(stats.screened_out.get("마감 지남"), 1)
 
-    def test_cutoff_is_registration_deadline(self):
-        """2026-11-30 — 자격등록 마감이 있으면 그것이 기준(다른 마감이 먼저 지나도 남김), 없으면 가장 이른 마감."""
-        reg_open = SimpleNamespace(schedule=screen.Schedule(datetime(2026, 12, 3), None, datetime(2026, 11, 1)),
-                                   is_candidate=True, excluded_reason=None)
-        no_reg = SimpleNamespace(schedule=screen.Schedule(None, None, datetime(2026, 11, 1)),
-                                 is_candidate=True, excluded_reason=None)
-        stats = RunStats(screened_in=2)
-        kept = drop_expired([reg_open, no_reg], datetime(2026, 11, 30), stats)
-        self.assertEqual(kept, [reg_open])
-        self.assertIn("입찰 마감", no_reg.excluded_reason)
-
 
 if __name__ == "__main__":
     unittest.main()

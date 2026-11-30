@@ -74,18 +74,10 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
     return {"docs_from": None, "docs": []}
 
 
-def _cutoff_iso(card: dict[str, Any]) -> str | None:
-    """저장된 카드의 뺄 기준 일시 — 자격등록 마감, 없으면 카드 마감(`Schedule.cutoff`와 같은 규칙)."""
-    for label, iso in card.get("deadlines") or []:
-        if label == "자격등록 마감" and iso:
-            return iso
-    return card.get("deadline")
-
-
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
                now: datetime) -> list[dict[str, Any]]:
-    """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 자격등록 마감이
-    안 지났으면 수집 기간과 상관없이 웹앱에 계속 보임). 이번에 받은 공고(`seen` — 범위 밖·취소·제외 포함)는 이번 판정을 따르고,
+    """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
+    (자격등록·입찰·의견등록 중 가장 이른 것 = 카드 마감)이 안 지났으면 수집 기간과 상관없이 웹앱에 계속 보임). 이번에 받은 공고(`seen` — 범위 밖·취소·제외 포함)는 이번 판정을 따르고,
     마감 정보가 없는 공고는 끝을 몰라 안 붙인다. 화면 모양이 다른 예전 결과에서는 안 가져온다."""
     if not prev or prev.get("format") != RESULT_FORMAT:
         return []
@@ -95,7 +87,7 @@ def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: s
         no = c.get("notice_no")
         if not no or no in seen or no in have:
             continue
-        cut = _cutoff_iso(c)
+        cut = c.get("deadline")
         try:
             if not cut or datetime.fromisoformat(cut) < now:
                 continue
@@ -435,7 +427,7 @@ class Collector:
                     payload["candidates"].sort(key=lambda c: (c.get("deadline") is None, (c.get("deadline") or "")[:10]))
                     payload["stats"]["candidates"] = len(payload["candidates"])
                     payload["stats"]["carried"] = len(kept)
-                    log.info("지난 수집에서 이어 받은 공고 %d건 (자격등록 마감 전)", len(kept))
+                    log.info("지난 수집에서 이어 받은 공고 %d건 (마감 전)", len(kept))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)
             job.pct, job.stage = 100, "완료"
             log.info("수집 완료: 후보 %d건 · 제외 %d건", len(payload["candidates"]), len(payload["rejected"]))

@@ -367,7 +367,7 @@ def build_candidates(
 
 
 def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) -> list[Candidate]:
-    """뺄 기준(자격등록 마감, 없으면 자격등록·입찰·의견등록 중 가장 이른 것 — `Schedule.cutoff`, 2026-11-30)이 지난 후보를 제외 목록으로 옮긴다
+    """기준 마감(자격등록·입찰·의견등록 중 가장 이른 것, `Schedule.earliest`)이 지난 후보를 제외 목록으로 옮긴다
     (2026-10-19 통합 결정 4번 — 마감 지난 공고는 화면·보고 어디에도 안 보임). 첨부 공고문의 제출기한으로 마감을
     채우는 공고가 있어 첨부를 읽은 **뒤에** 부른다. 마감 정보가 없으면 남긴다."""
     kept = []
@@ -375,7 +375,7 @@ def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) ->
         if not c.schedule.is_expired(now):
             kept.append(c)
             continue
-        label, dt = c.schedule.cutoff
+        label, dt = c.schedule.earliest
         reason = "마감 지남"
         stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1

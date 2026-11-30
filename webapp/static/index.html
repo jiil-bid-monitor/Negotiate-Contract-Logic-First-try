@@ -1845,6 +1845,18 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .helpbox .hform input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); }
 .helpbox .hform input:focus { outline: none; border-color: var(--brand); }
 .helpbox .hform button { font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; border: 0; border-radius: 18px; background: var(--brand); color: var(--on-brand); cursor: pointer; }
+/* 사진 붙이기(11/30) — 📎 버튼·붙일 사진·보낸 사진 */
+.helpbox .hform button.hclip { padding: 0 9px; background: none; color: var(--muted); border: 1px solid var(--line); display: grid; place-items: center; }
+.helpbox .hform button.hclip:hover { color: var(--brand); border-color: var(--brand); }
+.helpbox .hform button.hclip svg { width: 18px; height: 18px; }
+.helpbox .hpend { display: flex; align-items: flex-start; gap: 6px; padding: 10px 10px 0; border-top: 1px solid var(--line); background: var(--panel); }
+.helpbox .hpend + .hform { border-top: 0; }
+.helpbox .hpend img { max-height: 72px; max-width: 140px; border-radius: 8px; border: 1px solid var(--line); }
+.helpbox .hpend button { font: inherit; font-size: 12px; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--muted); cursor: pointer; }
+.helpbox .hb img.hshot { display: block; max-width: 100%; max-height: 200px; border-radius: 10px; }
+.helpbox .hb img.hshot:not(:last-child) { margin-bottom: 6px; }
+#devHelpList img.dev-shot { display: block; max-width: 180px; max-height: 110px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; }
+#devHelpList .dev-after { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .award-test-note { margin: 0 0 12px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; display: flex; align-items: center; gap: 10px; }
 .award-test-note[hidden] { display: none; }
 .award-act button.award-sim { display: block; border-style: dashed; margin-bottom: 6px; white-space: normal; max-width: 100%; text-align: left; }
@@ -4699,10 +4711,11 @@ function renderLog() {
 }
 
 /** 개발자 탭 — 도우미 질문 기록(11/27 사용자 '요청 기록 보는 거'). 이 웹앱(서버 PC·NAS 따로)에 모인 것, 최근 것부터 */
-let DEV_HELP = [], DEV_BIDS = [];
+let DEV_HELP = [], DEV_BIDS = [], DEV_HELP_NASFAIL = false;
 async function loadDev() {
   const [h, b] = await Promise.all([getJson("/api/help-questions").catch(() => null), getJson("/api/bidlog").catch(() => null)]);
   if (h?.items) DEV_HELP = h.items.filter((r) => r && typeof r.q === "string");  // 잠깐 실패하면 받아 둔 것 그대로
+  if (h) DEV_HELP_NASFAIL = !!h.nasFail;  // 서버 PC가 NAS 기록을 못 읽으면 이 PC 것만(11/30)
   if (b?.entries) DEV_BIDS = b.entries;
   renderDev(true);
 }
@@ -4715,13 +4728,15 @@ function renderDevHelp() {
   sel.value = counts.some(([k]) => k === pick) ? pick : "";
   const q = ($("devHelpQ").value || "").replace(/\s+/g, "").toLowerCase();
   const rows = base.filter((r) => (!sel.value || (r.result || "(없음)") === sel.value)
-    && (!q || [r.q, r.hit, r.who].join(" ").replace(/\s+/g, "").toLowerCase().includes(q))).slice().reverse();
+    && (!q || [r.q, r.hit, r.who, r.after].join(" ").replace(/\s+/g, "").toLowerCase().includes(q))).slice().reverse();
   const when = (s) => String(s || "").slice(5, 16).replace("T", " ").replace("-", "/");
-  $("devHelpHead").textContent = `도우미 질문 기록 ${num(rows.length)}건`;
+  // 같이 보낸 사진(11/30) — 누르면 크게, 읽은 오류 답 = 그 답을 보고 다시 적은 글
+  const shot = (r) => r.img ? `<a href="/api/help-image?f=${encodeURIComponent(r.img)}" target="_blank" rel="noopener"><img class="dev-shot" src="/api/help-image?f=${encodeURIComponent(r.img)}" loading="lazy" alt="보낸 사진"></a>` : "";
+  $("devHelpHead").textContent = `도우미 질문 기록 ${num(rows.length)}건` + (DEV_HELP_NASFAIL ? " · NAS 기록을 읽지 못함" : "");
   $("devHelpList").innerHTML = rows.length ? `<div class="scroll"><table>
     <thead><tr><th>때</th><th>회사</th><th>탭</th><th>적은 사람</th><th>질문</th><th>결과</th><th>알아들은 질문</th></tr></thead>
     <tbody>${rows.map((r) => `<tr${r.result === "요청" ? ' class="dev-req"' : ""}><td>${esc(when(r.at))}</td><td>${esc(r.co === "grida" ? "그리다" : r.co ? "지일" : "")}</td>
-      <td>${esc(r.tab === "dev" ? "개발자" : HELP_SETS[r.tab]?.name || r.tab || "")}</td><td>${esc(r.who || "")}</td><td>${esc(r.q)}</td><td>${esc(r.result || "")}</td><td>${esc(r.hit || "")}</td></tr>`).join("")}</tbody>
+      <td>${esc(r.tab === "dev" ? "개발자" : HELP_SETS[r.tab]?.name || r.tab || "")}</td><td>${esc(r.who || "")}</td><td>${esc(r.q)}${r.after ? `<div class="dev-after">읽은 답: ${esc(r.after)}</div>` : ""}${shot(r)}</td><td>${esc(r.result || "")}</td><td>${esc(r.hit || "")}</td></tr>`).join("")}</tbody>
   </table></div>` : '<div class="empty">질문 기록이 없습니다.</div>';
 }
 $("devHelpResult").onchange = renderDevHelp;
@@ -6449,6 +6464,7 @@ const HELP_COMMON = [
   [-1, "'서버에 연결하지 못했습니다'라고 나옵니다", "화면과 웹앱의 연결이 끊겼다는 뜻입니다.\n웹앱을 켠 PC가 꺼졌거나,\n웹앱이 잠깐 다시 켜지는 중일 수 있습니다.\n('Failed to fetch'·'응답을 읽지 못함'도 같습니다.)\n\n① 1분쯤 기다린 뒤 F5를 누릅니다.\n    정량평가서는 공고번호를 넣고\n    '불러오기'부터 다시 합니다.\n    낙찰 후 서류는 그 공고 줄이 바뀌었는지\n    (서류가 만들어졌는지) 먼저 봅니다.\n② 회사 서류 PDF를 올리다 나왔다면\n    파일이 너무 큰지 봅니다.\n    약 15MB를 넘으면 작게 다시 스캔해\n    올려 주세요. '요청이 너무 큽니다'도\n    같은 경우입니다.\n③ 서버 PC 웹앱이면 서버 PC가 켜져 있고\n    웹앱을 켜 둔 Git Bash 창이\n    열려 있는지 봅니다.\n④ 급하면 NAS 웹앱 주소로 열어 주세요.\n    공고 보기·참가 판단은 NAS에서도 됩니다.\n\n그래도 안 되면\n개발 담당에게 직접 알려 주세요.\n(웹앱이 꺼지면 이 대화창 글도 남지 않습니다)", "연결하지못했습니다 연결안됨 접속안됨 서버꺼짐 안열림 서버연결 연결끊김 연결안돼 꺼졌 안켜져 접속불가 먹통 웹앱꺼짐 Failed to fetch failed fetch 페치 영어오류 영어로나와 NetworkError 영어글 응답을읽지못함 응답 읽지못함 연결끊김", "NAS 웹앱과 연결이 끊겼다는 뜻입니다.\nNAS 웹앱은 서버 PC에서 수집 결과를 받은 뒤\n잠깐 다시 켜질 때가 있습니다.\n('Failed to fetch'·'응답을 읽지 못함'도 같습니다.)\n\n① 1분쯤 기다린 뒤 F5를 누릅니다.\n    낙찰 후 서류는 그 공고 줄이 바뀌었는지\n    (서류가 만들어졌는지) 먼저 봅니다.\n② 회사 서류 PDF를 올리다 나왔다면\n    파일이 너무 큰지 봅니다.\n    약 15MB를 넘으면 작게 다시 스캔해\n    올려 주세요. '요청이 너무 큽니다'도\n    같은 경우입니다.\n③ 급하면 서버 PC 웹앱으로 열어 주세요.\n    공고는 보이지만 판단 저장은\n    NAS가 다시 켜진 뒤에 됩니다.\n\n그래도 안 되면\n개발 담당에게 직접 알려 주세요.\n(웹앱이 꺼지면 이 대화창 글도 남지 않습니다)"],
   [-1, "'접근 권한이 없습니다'라고 나옵니다", "이 브라우저에 웹앱 접속 토큰이\n없다는 뜻입니다.\n'접속 토큰이 필요합니다'도 같은 뜻입니다.\n새 PC·새 브라우저에서\n주소만 쳐서 열면 나옵니다.\n\n① 처음 받은 웹앱 주소로 다시 엽니다.\n    (주소 끝에 ?t=… 가 있는 것)\n② 텔레그램 보고 끝 '판단하러 가기'를\n    눌러도 됩니다. 다만 그 링크가 여는\n    웹앱에서만 풀립니다.\n\n한 번 열면 그 브라우저는 1년 동안\n주소만으로 열립니다.\n\n그래도 안 되면\n개발 담당에게 새 주소를 받아 주세요.", "접근권한 권한없음 주소다시 막힘 401 접근 막혔어 접속토큰 토큰이필요 토큰 쿠키 주소끝 새브라우저 새PC 접속토큰이필요합니다"],
   [0, "도우미 창 크기를 바꾸고 싶습니다", "도우미 창 왼쪽 위 모서리 손잡이를\n끌어서 크기를 바꿔 주세요.\n손잡이를 두 번 누르면 처음 크기로 돌아갑니다.\n바꾼 크기는 이 브라우저에 기억됩니다.", "도우미크기 창크기 크게 작게 늘리 줄이"],
+  [0, "화면 캡처를 같이 보낼 수 있나요?", "네. 말로 설명하기 어려우면\n캡처를 같이 보내 주세요.\n\n① 입력칸에 캡처를 붙여넣거나(Ctrl+V)\n    왼쪽 클립 버튼으로 사진을 고릅니다.\n② 무슨 일이 있었는지 한 줄 적고\n    '보내기'를 누릅니다.\n\n글과 사진은 개발 담당에게 남고\n회사 밖으로는 나가지 않습니다.", "캡처 사진 스크린샷 붙여넣기 이미지 그림 화면캡처 캡쳐 클립"],
   [0, "바라는 점을 개발자에게 남기고 싶습니다", "대화창에 '…해 주세요'·'…면 좋겠습니다'처럼\n바라는 점을 적고\n'보내기'를 눌러 주세요.\n'남길까요?'가 나오면 '남기기'를 누릅니다.\n\n남긴 내용은 {개발이} 확인합니다.", "개발자 건의 의견 바라는 불편 개선 남기 요청"],
   [-1, "버튼을 눌러도 반응이 없습니다", "화면이 아직 일을 하는 중이거나\n화면이 멈춘 것일 수 있습니다.\n\n① 잠시 기다립니다.\n    공고 불러오기와 서류 만들기는\n    몇 분 걸릴 수 있습니다.\n② F5로 화면을 새로 고친 뒤 다시 누릅니다.\n③ 브라우저 창을 닫고 다시 엽니다.\n\n그래도 안 되면\n이 대화창에 공고번호와 함께\n어느 탭의 어느 버튼인지 적어 주세요.\n개발 담당이 확인합니다.", "안돼 오류 반응 에러 버튼 멈춤 반응없 무반응 먹통 아무일도 안일어나"],
   [0, "이 도우미는 외부 AI인가요?", "아닙니다.\n미리 정해 둔 답만 보여 드립니다.\n적은 질문은 회사 안에만 남고\n밖으로 나가지 않습니다.", "AI 외부 보안 챗봇 인공지능 밖으로 챗gpt gpt 지피티"],
@@ -6878,6 +6894,7 @@ async function helpSpot(raw) {
 // 카카오톡 같은 대화창(11/24 사용자 — stellaize ChatPanel 모양 참고). 왼쪽 = 도우미, 오른쪽 = 나, 대화는 창을 연 동안만.
 // 직접 적은 질문은 낱말로 맞는 답을 찾고, 없으면 없다고 솔직하게 말한다(사용자: 있다고 지어내지 말 것).
 const HELP_LOG = [];
+let HELP_IMG = null;  // 입력칸에 붙인 사진(data URL) — 보내면 비움
 // 도우미 말 앞 그림 = 오른쪽 아래 도우미 버튼과 같은 웃는 지구(2026-11-26 사용자) — 버튼의 그림을 그대로 씀(clipPath id만 바꿈)
 const HELP_LOGO = `<span class="hav earth" aria-hidden="true">${(document.querySelector("#helpFab .globe")?.outerHTML || "")
   .replace(/earth([A-Z][A-Za-z]*)/g, "earth$1Help")}</span>`;  // 그림 안 id(earthClip·earthSea…)를 모두 따로 — 버튼이 숨겨져 있어도 창 안 그림이 그려지게
@@ -7102,7 +7119,40 @@ async function helpAnswer(q, gen = HELP_GEN, asQuestion = false) {
   return ["모름"];
 }
 const helpLogQ = (row) => fetch("/api/help-question", { method: "POST", headers: { "content-type": "application/json" },
-  body: JSON.stringify({ ...row, who: ($("judge").value || "").trim(), co: CO }) }).catch(() => {});
+  body: JSON.stringify({ ...row, who: ($("judge").value || "").trim(), co: CO }) });
+// 바로 앞에 본 답이 '문제가 생겼을 때' 질문이면 그 제목 — 그 답을 읽고도 다시 적은 글은 개발자 방에 알림(11/30 사용자)
+const helpFixAfter = () => { const t = HELP_CTX.last === "faq" ? HELP_CTX.title : "", h = t && HS().qa.find((x) => x[1] === t); return h && helpFix(h) ? t : ""; };
+// 사진(11/30 사용자 '말로는 설명이 어려우니'): 붙여넣기(Ctrl+V)·📎로 붙이면 긴 쪽 1600px JPG로 줄여 보냄, 답은 찾지 않고 개발 담당에게 남김(붙인 사진 = HELP_IMG)
+async function helpShrink(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error("사진 파일만 붙일 수 있습니다");
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);  // 투명 PNG가 검게 나오지 않게
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+async function helpTakeShot(file) {
+  try { HELP_IMG = await helpShrink(file); } catch (err) { HELP_IMG = null; helpSay("bot", `사진을 붙이지 못했습니다: ${err.message}`, []); }
+  renderHelp();
+  $("helpQ")?.focus();
+}
+function helpSendShot(q) {
+  const img = HELP_IMG, after = helpFixAfter();
+  HELP_IMG = null;
+  helpSay("me", q);
+  HELP_LOG[HELP_LOG.length - 1].img = img;
+  helpReply(async () => {
+    const gen = HELP_GEN;
+    let msg = `남겼습니다.\n${helpDevs("이")} 확인합니다.`;
+    try {
+      const res = await helpLogQ({ q, img, result: "사진", tab: HELP_TAB, hit: "", after, alert: true });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    } catch (err) { msg = `남기지 못했습니다: ${err.message}`; }
+    if (gen === HELP_GEN) helpSay("bot", msg, []);
+  });
+}
 function helpAsk(q) {
   const yn = helpYesNo(q), lastBot = HELP_LOG[HELP_LOG.length - 1];
   if (yn && lastBot && lastBot.who === "bot") {
@@ -7116,11 +7166,12 @@ function helpAsk(q) {
       return;
     }
   }
+  const after = helpFixAfter();
   helpSay("me", q);
   helpReply(async () => {
     const gen = HELP_GEN, [result, hit] = await helpAnswer(q, gen);
     if (gen !== HELP_GEN || result === "요청 확인" || result === "인사") return;  // 인사는 질문 기록에 안 남김  // 남길지 물은 글은 답을 받은 뒤에 남김
-    helpLogQ({ q, result, tab: HELP_TAB, hit: hit || "" });
+    helpLogQ({ q, result, tab: HELP_TAB, hit: hit || "", ...(after ? { after, alert: true } : {}) }).catch(() => {});
   });
 }
 let HELP_VIEW = "chat";  // 대화 / 자주 묻는 질문(11/25 사용자 — FAQ를 대화와 나눔)
@@ -7219,7 +7270,7 @@ function renderHelp() {
     html += `<li class="hmsg ${m.who}${first ? " first" : ""}${k >= HELP_SHOWN ? " new" : ""}">`
       + (m.who === "bot" ? (first ? HELP_LOGO : `<span class="hav sp" aria-hidden="true"></span>`) : "")
       + `<div class="hcol">${m.who === "bot" && first ? `<span class="hname">${CO_NAME} 도우미</span>` : ""}`
-      + `<div class="hline"><div class="hb${lastOfGroup ? " tail" : ""}">${m.who === "bot" ? helpBody(m.text, m.full) : helpHtml(m.text)}</div>${lastOfGroup ? `<span class="ht">${m.at}</span>` : ""}</div>${picks}</div></li>`;
+      + `<div class="hline"><div class="hb${lastOfGroup ? " tail" : ""}">${m.who === "bot" ? helpBody(m.text, m.full) : (m.img ? `<img class="hshot" src="${escRaw(m.img)}" alt="보낸 사진">` : "") + helpHtml(m.text)}</div>${lastOfGroup ? `<span class="ht">${m.at}</span>` : ""}</div>${picks}</div></li>`;
     prev = m;
   });
   if (HELP_TYPING) html += `<li class="hmsg bot new${prev && prev.who === "bot" ? "" : " first"}">${prev && prev.who === "bot" ? `<span class="hav sp"></span>` : HELP_LOGO}`
@@ -7229,7 +7280,10 @@ function renderHelp() {
   $("helpBox").innerHTML = head
     + `<p class="hsafe">🔒 외부 AI를 쓰지 않습니다</p>`
     + `<ol class="hlog" role="log" aria-live="polite">${html}</ol>`
-    + `<form class="hform"><input id="helpQ" placeholder="궁금한 것이나 공고번호를 적어 주세요" autocomplete="off" aria-label="직접 물어보기"><button type="submit">보내기</button></form>`;
+    + (HELP_IMG ? `<div class="hpend"><img src="${escRaw(HELP_IMG)}" alt="붙인 사진"><button type="button" data-himg-clear aria-label="사진 빼기">✕</button></div>` : "")
+    + `<form class="hform"><button type="button" class="hclip" data-hclip aria-label="사진 붙이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>`
+    + `<input id="helpQ" placeholder="궁금한 것이나 공고번호를 적어 주세요" autocomplete="off" aria-label="직접 물어보기"><button type="submit">보내기</button>`
+    + `<input type="file" id="helpFile" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden></form>`;
   const log = $("helpBox").querySelector(".hlog");
   log.scrollTop = log.scrollHeight;
   $("helpQ").value = typed;
@@ -7342,6 +7396,8 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("filter-sheet") && !document.querySelector(".dd.open")) filterSheet(false); });
 $("helpBox").addEventListener("click", (e) => {
+  if (e.target.closest("[data-hclip]")) return $("helpFile").click();
+  if (e.target.closest("[data-himg-clear]")) { HELP_IMG = null; renderHelp(); $("helpQ").focus(); return; }
   const q = e.target.closest("[data-hq]");
   if (HELP_TYPING && e.target.closest("[data-hq], [data-hback], [data-hstart], [data-hspot], [data-hreq]")) return;
   const req = e.target.closest("[data-hreq]");
@@ -7351,11 +7407,11 @@ $("helpBox").addEventListener("click", (e) => {
     if (!text) return renderHelp();
     if (req.dataset.hreq === "yes") {
       if (!HELP_QUIET) helpSay("me", "남기기");
-      helpLogQ({ q: text, result: "요청", tab: HELP_TAB, hit: "" });
+      helpLogQ({ q: text, result: "요청", tab: HELP_TAB, hit: "", alert: true }).catch(() => {});
       helpReply(() => helpSay("bot", `남겼습니다.\n${helpDevs("이")} 확인합니다.`, []));
     } else {
       if (!HELP_QUIET) helpSay("me", "아니요, 질문입니다");
-      helpReply(async () => { const gen = HELP_GEN, [result, hit] = await helpAnswer(text, gen, true); if (gen === HELP_GEN) helpLogQ({ q: text, result, tab: HELP_TAB, hit: hit || "" }); });
+      helpReply(async () => { const gen = HELP_GEN, [result, hit] = await helpAnswer(text, gen, true); if (gen === HELP_GEN) helpLogQ({ q: text, result, tab: HELP_TAB, hit: hit || "" }).catch(() => {}); });
     }
     return;
   }
@@ -7405,10 +7461,17 @@ $("helpBox").addEventListener("input", (e) => { if (e.target.id === "helpFind") 
 $("helpBox").addEventListener("submit", (e) => {
   e.preventDefault();
   const v = $("helpQ").value.trim();
-  if (!v || HELP_TYPING) return;
+  if ((!v && !HELP_IMG) || HELP_TYPING) return;
   $("helpQ").value = "";
-  helpAsk(v);
+  if (HELP_IMG) helpSendShot(v); else helpAsk(v);
   $("helpQ").focus();
+});
+$("helpBox").addEventListener("change", (e) => { if (e.target.id === "helpFile" && e.target.files[0]) helpTakeShot(e.target.files[0]); });
+$("helpBox").addEventListener("paste", (e) => {  // 캡처를 입력칸에 붙여넣기(Ctrl+V)
+  const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
+  if (!f || HELP_VIEW !== "chat") return;
+  e.preventDefault();
+  helpTakeShot(f);
 });
 function showTab(tab) {
   $("helpFab").hidden = !HELP_SETS[tab];

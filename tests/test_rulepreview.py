@@ -129,6 +129,22 @@ class RulePreviewTest(unittest.TestCase):
         g = rate_offsets(entries[:1], lambda i: net)["grid"][10]
         self.assertEqual((g["wins"], g["pass"]), (0, 0))
 
+    def test_rate_offset_split_by_scale(self):
+        """규모별(11/30): 업체 목록이 100곳 미만인 개찰은 소규모, 이상은 대규모로 따로 셈."""
+        from webapp.devanalysis import rate_offsets
+        entries, lists = [], {}
+        for i in range(6):
+            eid = f"s{i}"
+            mine = 100_000_000 * 90 / 100
+            entries.append({"id": eid, "basis": 100_000_000, "rate": 100.0, "lowerRate": 90.0, "openingAt": f"2026-11-{i + 1:02d}",
+                            "result": {"status": "완료", "plannedPrice": 99_500_000, "aValue": 0, "own": None}})
+            many = 3 if i < 4 else 150
+            lists[eid] = [{"rank": 1, "amount": mine - 30_000, "remark": ""}] + [{"rank": k + 2, "amount": mine + 500_000 + k, "remark": ""} for k in range(many)]
+        out = rate_offsets(entries, lists.get)
+        self.assertEqual((out["n"], out["small"]["n"], out["large"]["n"]), (6, 4, 2))
+        self.assertFalse(out["small"]["ok"])   # 30건 전엔 제안 안 함
+        self.assertEqual(out["small"]["grid"][10]["d"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

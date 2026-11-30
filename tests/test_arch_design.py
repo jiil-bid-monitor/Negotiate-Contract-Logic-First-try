@@ -34,10 +34,15 @@ class ArchDesignScreenTest(unittest.TestCase):
     def test_spaced_title(self):
         self.assertTrue(screen.screen(_n("○○체험관 리모델링 건축 기본 및 실시 설계 용역"), self.web).arch_design)
 
-    def test_no_interest_keyword_stays_out(self):
-        r = screen.screen(_n("○○아파트 건축설계용역"), self.web)
+    def test_no_interest_keyword_also_in_arch_tab(self):
+        for title in ("통영시 도동항 어촌신활력증진사업 건축설계용역", "판소리고법 무형유산 전수관 건립사업 건축 설계 용역(제안공모)"):
+            r = screen.screen(_n(title), self.web)
+            self.assertTrue(r.matched, title)
+            self.assertTrue(r.arch_design, title)
+
+    def test_no_interest_keyword_cli_still_out(self):
+        r = screen.screen(_n("○○아파트 건축설계용역"), self.cli)
         self.assertFalse(r.matched)
-        self.assertEqual(r.excluded_by, "제외키워드")
 
     def test_other_exclude_word_still_applies(self):
         r = screen.screen(_n("○○박물관 건축설계용역 유지보수"), self.web)

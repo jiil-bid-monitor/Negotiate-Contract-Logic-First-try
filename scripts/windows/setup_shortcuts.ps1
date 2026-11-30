@@ -96,9 +96,9 @@ if (-not $lanIp) {
 $icon = Join-Path $PSScriptRoot 'jiil.ico'
 $ansi = [System.Text.Encoding]::Default   # .url 파일은 Windows 기본 인코딩으로 읽힘
 
-function Write-UrlFile($path, $url, $withIcon) {
+function Write-UrlFile($path, $url, $iconFile) {
     $text = "[InternetShortcut]`r`nURL=$url`r`n"
-    if ($withIcon) { $text += "IconFile=$icon`r`nIconIndex=0`r`n" }
+    if ($iconFile) { $text += "IconFile=$iconFile`r`nIconIndex=0`r`n" }
     [System.IO.File]::WriteAllText($path, $text, $ansi)
     Write-Host "만듦: $path"
 }
@@ -117,7 +117,8 @@ function Write-Lnk($path, $arguments, $minimized) {
 
 foreach ($f in @($oldSite, $oldUpdate)) { if (Test-Path $f) { Remove-Item $f } }   # 예전 판 아이콘
 Write-Lnk $siteLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh --open`"" $false
-if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" $false }
+# 팀원 PC엔 이 저장소가 없어 아이콘 그림은 웹앱이 내주는 주소로(webapp/static/icons/jiil.ico)
+if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" "http://${lanIp}:$port/icons/jiil.ico" }
 else { Write-Host '!! 이 PC의 사내 주소를 찾지 못해 팀원용 아이콘은 만들지 않았습니다.' }
 Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
 

@@ -117,8 +117,20 @@ function Write-Lnk($path, $arguments, $minimized) {
 
 foreach ($f in @($oldSite, $oldUpdate)) { if (Test-Path $f) { Remove-Item $f } }   # 예전 판 아이콘
 Write-Lnk $siteLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh --open`"" $false
-# 팀원 PC엔 이 저장소가 없어 아이콘 그림은 웹앱이 내주는 주소로(webapp/static/icons/jiil.ico)
-if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" "http://${lanIp}:$port/icons/jiil.ico" }
+# 팀원 PC엔 이 저장소가 없음 — Windows는 인터넷 주소(http)의 아이콘 그림을 안 읽어서, 팀원도 열 수 있는
+# NAS 공유 폴더의 저장소 사본(NAS가 main을 받아 둠) 그림을 씀. 위치는 .env TEAM_ICON, 없으면 DOC_STATES_FILE
+# (NAS 저장소/data/…)에서 저장소 자리를 알아냄. 못 찾으면 그림 없이(브라우저 그림).
+$teamIcon = $conf['TEAM_ICON']
+if (-not $teamIcon -and $conf['DOC_STATES_FILE']) {
+    $nasRepo = ($conf['DOC_STATES_FILE'] -replace '/', '\') -replace '\\data\\[^\\]*$', ''
+    if ($nasRepo -like '\\*') { $teamIcon = Join-Path $nasRepo 'webapp\static\icons\jiil.ico' }
+}
+if ($teamIcon) { $teamIcon = $teamIcon -replace '/', '\' }
+if ($teamIcon -and -not (Test-Path $teamIcon)) {
+    Write-Host "!! 팀원용 아이콘 그림을 찾지 못함: $teamIcon"
+    $teamIcon = $null
+}
+if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" $teamIcon }
 else { Write-Host '!! 이 PC의 사내 주소를 찾지 못해 팀원용 아이콘은 만들지 않았습니다.' }
 Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
 

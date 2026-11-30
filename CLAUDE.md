@@ -95,7 +95,7 @@
 - **(사용자) 9/30 '상시 실행 되돌림·PC 켤 때마다 직접 켬' 결정을 바꿈** — 서버 PC Git Bash에서 한 번
   `powershell -ExecutionPolicy Bypass -File scripts/windows/setup_shortcuts.ps1`(되돌리기 `-Remove`): 바탕화면 '지일 입찰 공고'(**(사용자) 업데이트 + 웹 열기를 한 아이콘으로** — `scripts/windows/update_and_start.sh --open` = checkout main·pull·requirements 바뀌면 pip·start.sh, 켜지면 브라우저 `OPEN_BROWSER`)·
   '지일 입찰 공고 (팀원용)'(사내 IP .url — 이 PC용, 그림은 이 PC 안 `scripts/windows/jiil.ico`)·**'지일 입찰 공고 (팀원용 설치).cmd'**(팀원에게 보내는 파일 —
-  두 번 누르면 그 PC `%LOCALAPPDATA%\JiilBid\jiil.ico`에 그림을 풀고 바탕화면 '지일 입찰 공고.url'을 만듦, 그림은 파일 안에 base64로 담음.
+  두 번 누르면 그 PC `%LOCALAPPDATA%\JiilBid\jiil.ico`에 그림을 풀고 바탕화면 '지일 입찰 공고' 바로 가기를 만듦 — **(11/30 팀원 PC에서 .url이 흰 문서 아이콘으로 보여) .lnk로 바꿈**(explorer.exe + 주소, 예전 '지일 입찰 공고.url'은 지움), 그림은 파일 안에 base64로 담음.
   **11/30 확인: Windows는 NAS(`\\jiilserver\…`)·http 위치의 아이콘 그림을 바탕화면에 안 그림**(파일은 열리는데 흰 종이) — 아이콘 그림은 늘 그 PC 안 경로로),
   시작프로그램 '지일 웹앱 서버'(git-bash 최소화 창으로 start.sh). 토큰은 .env에서 읽어 아이콘 파일에만(저장소엔 안 올라감), 아이콘 `scripts/windows/jiil.ico`.
 - `webapp/start.sh`: `.webapp_start.pid`로 먼저 켠 창을 닫고 켬(두 창이 서로 서버를 끄고 다시 켜는 것 방지), 창을 닫아도(HUP) 서버를 끔.

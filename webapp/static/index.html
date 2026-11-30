@@ -4476,19 +4476,19 @@ function logEntriesOf() {
     .filter((e) => DECISIONS.includes(e.st))
     .sort((a, b) => logKey(b).localeCompare(logKey(a)));
 }
-/** 그 날짜가 든 주(월~일) — 판단 기록을 주 단위로 묶어 보인다(2026-11-09 사용자 요청: 놓침이 쌓이면 보기 어려움) */
+/** 그 날짜가 든 주(일~토, 2026-11-30 사용자 — 예전 월~일) — 판단 기록을 주 단위로 묶어 보인다(2026-11-09 사용자 요청: 놓침이 쌓이면 보기 어려움) */
 function weekOf(dateText) {
   // 판단 시각은 UTC('…Z')로 저장돼 앞 10글자를 자르면 한국 시각 0~9시 판단이 전날로 감 — 시각이 있으면 현지 날짜로(11/27 교차 검증)
   const s = String(dateText || "");
   const d = s.length > 10 ? new Date(s.replace(" ", "T")) : new Date(s.slice(0, 10) + "T00:00:00");
   if (Number.isNaN(d.getTime())) return { key: "", label: "날짜 없음" };
   d.setHours(0, 0, 0, 0);
-  const mon = new Date(d);
-  mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  const sun = new Date(mon);
-  sun.setDate(mon.getDate() + 6);
+  const sun = new Date(d);
+  sun.setDate(d.getDate() - d.getDay());
+  const sat = new Date(sun);
+  sat.setDate(sun.getDate() + 6);
   const md = (t) => `${t.getMonth() + 1}/${t.getDate()}`;
-  return { key: `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`, label: `${md(mon)}(월) ~ ${md(sun)}(일)` };
+  return { key: `${sun.getFullYear()}-${String(sun.getMonth() + 1).padStart(2, "0")}-${String(sun.getDate()).padStart(2, "0")}`, label: `${md(sun)}(일) ~ ${md(sat)}(토)` };
 }
 const REPORT_KIND = { daily: "매일", weekly: "주간" };
 /** "10/20 매일 보고 · 10/20 주간 보고" — 이 공고가 나간 보고 */
@@ -5989,7 +5989,7 @@ const HELP_SETS = {
     [1, "특정 사유로 불참한 공고만 보고 싶습니다", "① 위쪽 판단 칸에서 '불참'을 고릅니다.\n② 찾기 칸에 사유 낱말을 적습니다.\n    (예: 금액 적음)", "사유별 금액적음 과업성격 이유별 사유로"],
     [1, "판단 기록 CSV에는 무엇이 들어 있나요?", "공고마다 한 줄씩 들어 있습니다.\n판단일시·판단·사유·판단자·담당,\n공고번호·공고명·수요기관·사업금액,\n관심 키워드·싱크로율·마감·링크·\n보고일 등입니다.", "CSV항목 엑셀내용 열 칸 들어있 판단기록"],
     [1, "판단 기록은 언제까지 남나요?", "판단한 기록은 지우지 않고 남습니다.\n기록을 지우는 버튼은 없습니다.\n카드에서 같은 판단 버튼을 다시 누르면\n그 공고는 이 탭에서 빠집니다.", "보관기간 언제까지 지워지 사라지 오래된 옛날 계속"],
-    [1, "주 묶음은 어느 날짜 기준인가요?", "판단한 날이 든 주(월~일)로 묶습니다.\n공고 마감일 기준이 아닙니다.\n접고 편 묶음은 화면을 연 동안 그대로입니다.", "주묶음 판단한날 주단위 월요일 날짜기준 주별 묶인"],
+    [1, "주 묶음은 어느 날짜 기준인가요?", "판단한 날이 든 주(일~토)로 묶습니다.\n공고 마감일 기준이 아닙니다.\n접고 편 묶음은 화면을 연 동안 그대로입니다.", "주묶음 판단한날 주단위 일요일 월요일 날짜기준 주별 묶인"],
     [1, "판단 기록에서 투찰 계산으로 바로 가고 싶습니다", "참가로 정한 줄 오른쪽 버튼을 눌러 주세요.\n• 입찰·수의계약: 투찰 계산 ›\n• 협상: 정량평가서 만들기 ›\n• 규격가격동시: 두 버튼 모두\n서버 PC 웹앱에서만 보입니다.", "판단기록에서 투찰계산 정량평가서만들기 다음일"],
   ] },
   corpus: { name: "과거사업 목록", cats: ["처음 사용하기", "사업 찾아보기", "문제가 생겼을 때"], qa: [
@@ -7840,10 +7840,10 @@ function renderCalendar() {
   const now = new Date(), today = ymd(now);
   const month = CAL.month || today.slice(0, 7);
   const [y, m] = month.split("-").map(Number);
-  const first = new Date(y, m - 1, 1), start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7));  // 월요일부터
+  const first = new Date(y, m - 1, 1), start = new Date(y, m - 1, 1 - first.getDay());  // 일요일부터(2026-11-30 사용자 — 월~일은 헷갈림)
   const byDay = new Map();
   for (const e of CAL.events) { if (!byDay.has(e.d)) byDay.set(e.d, []); byDay.get(e.d).push(e); }
-  let cells = ["월", "화", "수", "목", "금", "토", "일"].map((w) => `<span class="wd">${w}</span>`).join("");
+  let cells = ["일", "월", "화", "수", "목", "금", "토"].map((w) => `<span class="wd">${w}</span>`).join("");
   for (let i = 0; i < 42; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), key = ymd(d);
     if (i % 7 === 0 && i >= 28 && d.getMonth() !== m - 1) break;  // 다음 달로 넘어간 줄은 안 그림

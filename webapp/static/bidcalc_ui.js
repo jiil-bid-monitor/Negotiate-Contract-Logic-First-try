@@ -216,7 +216,7 @@
     // 추천이 없을 때만 난수표 투찰금액(모의 하한선)
     const pickBid = REC_PICK ? recBid(REC_PICK.rate) : null;
     CURRENT = REC_LOADING ? null
-      : pickBid != null ? { bid: pickBid, rate: REC_PICK.rate, method: label(REC_PICK.name), planned: planned || null }
+      : pickBid != null ? { bid: pickBid, rate: REC_PICK.rate, method: label(REC_PICK.name) + shiftTag(), planned: planned || null }
       : bid != null ? { bid, rate: null, method: "모의 추첨 하한선 금액", planned: planned || null } : null;
     fillRecordBid();
     const higher = bid != null && netBid != null && netBid > bid;
@@ -287,7 +287,7 @@
     $("#cNotes").innerHTML = "";
     SLOTS = []; SELECTED.clear(); AUTO = []; $("#cAuto").textContent = "-";
     LAST_NOTICE = null; REC_BID_EDITED = false; $("#cRecOut").value = ""; syncRecActual();
-    WORK = ""; REC_METHOD = ""; NET_RULE = null; REGION_LIMITED = null; REC_PICK = null; REC_OPTIONS = []; NEGO = null; $("#cRec").textContent = "";
+    WORK = ""; REC_METHOD = ""; NET_RULE = null; REGION_LIMITED = null; REC_PICK = null; REC_OPTIONS = []; REC_LAST = null; NEGO = null; $("#cRec").textContent = "";
     render();
   };
   async function lookup() {
@@ -427,6 +427,13 @@
   let REC_OPTIONS = [];  // 추천 칸 방식들 — 고른 방식이 모의 예정가격 하한선 아래면 order 순으로 다음 방식
   let REC_TICKET = 0;  // 추천 요청 번호 — 늦게 도착한 예전 요청 결과가 새 화면을 덮지 않게
   let REC_LOADING = false;  // 추천 계산 중 — 계산기 투찰금액 칸도 비워 둠
+  // 소규모 공고 기준 사정률 낮추기(2026-11-30 사용자 결정): 추천이 '100곳 미만' 공고끼리 비교했을 때만 모든 방식의 기준 사정률에서 뺌.
+  // 값은 이 브라우저에 기억(기본 0). 근거는 개발자 탭 '분석하기'의 기준 사정률 폭(소규모)
+  let REC_LAST = null, REC_SHIFT = 0;
+  const SMALL_KEY = "bidcalc-small-offset";
+  const smallOff = () => { const v = parseFloat($("#cSmallOff").value); return Number.isFinite(v) && v > 0 ? Math.min(2, v) : 0; };
+  try { const v = localStorage.getItem(SMALL_KEY); if (v != null) $("#cSmallOff").value = v; } catch (e) { /* 저장소 못 씀 */ }
+  const shiftTag = () => (REC_SHIFT ? ` −${REC_SHIFT.toFixed(2)}%p` : "");
   const pct = (v, d = 3) => (v == null ? "-" : `${Number(v).toFixed(d)}%`);
   async function recommend() {
     const title = $("#cTitle").textContent.trim();
@@ -441,7 +448,7 @@
     qs.set("a", aValue());
     // 계산 중엔 이전 추천을 지운 화면으로(10/29 사용자 요청 — 예전 공고의 추천 금액이 남아 헷갈림). 계산기 투찰금액도 추천 없이
     const ticket = ++REC_TICKET;
-    REC_PICK = null; REC_OPTIONS = []; REC_LOADING = true;
+    REC_PICK = null; REC_OPTIONS = []; REC_LOADING = true; REC_LAST = null;
     renderResult();
     $("#cRec").innerHTML = "";
     $("#cRecMsg").textContent = "계산 중…";
@@ -501,7 +508,14 @@
   const rankOf = (t) => (t && t.rank != null ? `${(t.rank * 100).toFixed(t.rank < 0.1 ? 1 : 0)}%` : "-");
   const cnt = (t, key) => (t && t.tried ? `${t[key]}/${t.tried}건` : "");
 
-  function renderRecommend(d) {
+  function renderRecommend(raw) {
+    REC_LAST = raw;
+    REC_SHIFT = raw && raw.scale === "100곳 미만" ? smallOff() : 0;
+    const d = REC_SHIFT ? structuredClone(raw) : raw;
+    if (REC_SHIFT) {
+      const down = (o) => { if (o && o.rate != null) o.rate = Math.round((o.rate - REC_SHIFT) * 1000) / 1000; };
+      (d.options || []).forEach(down); down(d.pick);
+    }
     const notes = (d.notes || []);
     if (!d.samples) {
       REC_PICK = null;
@@ -554,7 +568,7 @@
         <div class="rec-pick-top">
           <div><div class="rec-pick-label">추천 투찰금액</div>
             <div class="rec-pick-amt">${bid != null ? `${won(bid)}<span class="rec-unit">원</span>` : "기초금액·하한율을 넣어 주세요"}</div>
-            <div class="rec-pick-sub">기준 사정률 ${pct(p.rate)} ${tip(RATE_HELP)}</div></div>
+            <div class="rec-pick-sub">기준 사정률 ${pct(p.rate)}${REC_SHIFT ? ` (소규모 −${REC_SHIFT.toFixed(2)}%p)` : ""} ${tip(RATE_HELP)}</div></div>
           <div class="rec-method">${esc(label(p.name))} ${tip(`<h4>어떻게 골랐나</h4>${how}${rule}`, true)}</div>
         </div>
         ${stats}${luck}${netFlag}
@@ -612,6 +626,10 @@
   }
   $("#cRecBtn").addEventListener("click", recommend);
   $("#cRecScale").addEventListener("change", recommend);
+  $("#cSmallOff").addEventListener("input", () => {
+    try { localStorage.setItem(SMALL_KEY, String(smallOff())); } catch (e) { /* 저장소 못 씀 */ }
+    if (REC_LAST && !REC_LOADING) renderRecommend(REC_LAST);
+  });
 
   $("#cLookup").addEventListener("click", lookup);
   $("#cNo").addEventListener("keydown", (e) => { if (e.key === "Enter") lookup(); });

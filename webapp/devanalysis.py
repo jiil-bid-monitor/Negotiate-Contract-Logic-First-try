@@ -26,6 +26,7 @@ from .rulepreview import Change, apply_change, compare
 FIELDS = ("remove_keyword", "keyword_work", "license_work", "add_exclude", "add_hard")
 MAX_CHANGES = 12  # 한 번에 보는 변경 수(변경마다 최근 수집 결과 전체를 다시 거름)
 OFFSETS = [round(-0.5 + 0.05 * i, 2) for i in range(21)]  # 기준 사정률을 옮겨 볼 폭(%p)
+SMALL_BIDDERS = 100  # 이 수 미만이면 소규모(bidrecommend.LARGE_COMPETITION과 같은 기준)
 OFFSET_MIN = 30  # 업체 목록이 있는 개찰이 이만큼은 돼야 폭을 제안(앞 절반 15 · 뒤 절반 15)
 _LOCK = threading.Lock()
 
@@ -79,11 +80,22 @@ def rate_offsets(entries: list[dict[str, Any]], bidders_of) -> dict[str, Any]:
         for d in OFFSETS:
             amount = bid_amount(float(e["basis"]), float(e["rate"]) + d, float(e["lowerRate"]), a, net_cost, 98 if net_cost else None)
             ranks[d] = -1 if net and amount < net else simulate(bidders, e, res, amount).get("rank")
-        rows.append({"at": str(e.get("openingAt") or e.get("recordedAt") or ""), "ranks": ranks})
+        n_bid = sum(1 for b in bidders if b.get("amount") is not None)
+        rows.append({"at": str(e.get("openingAt") or e.get("recordedAt") or ""), "ranks": ranks, "bidders": n_bid})
     rows.sort(key=lambda r: r["at"])
-    out: dict[str, Any] = {"n": len(rows), "missing": missing, "noInput": no_input, "min": OFFSET_MIN,
+    out = _offset_summary(rows)
+    out.update({"missing": missing, "noInput": no_input})
+    # 소규모·대규모 따로(2026-11-30 사용자 결정): 1위 틈이 넓은 소규모 공고만 낮추기 효과가 있을 수 있어서 — 실제 참가 수로 나눔
+    out["small"] = _offset_summary([r for r in rows if r["bidders"] < SMALL_BIDDERS])
+    out["large"] = _offset_summary([r for r in rows if r["bidders"] >= SMALL_BIDDERS])
+    return out
+
+
+def _offset_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {"n": len(rows), "min": OFFSET_MIN,
                            "grid": [{"d": d, **_score(rows, d)} for d in OFFSETS] if rows else []}
     if not rows:
+        out["ok"] = False
         return out
     best = _best(rows)
     out["best"] = best

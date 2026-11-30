@@ -2600,6 +2600,7 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
       <h4 class="calc-h">추천 투찰금액: 비슷한 과거 공고의 개찰 결과 기준</h4>
       <div class="calc-rec-bar">
         <label class="chk">경쟁 규모 <select id="cRecScale"><option value="auto" selected>자동(닮은 공고로 가늠)</option><option value="all">전체(규모 구분 없이)</option><option value="small">소규모(100곳 미만)</option><option value="large">대규모(100곳 이상)</option></select></label> <span class="qual rec-i" tabindex="0" aria-label="설명"><span class="ico">?</span><span class="qtip"><b>자동</b>: 이번 공고와 닮은 과거 공고(분야·업무·금액·발주 방식·지역제한, 같은 발주기관은 더 크게 반영)의 참가 수로 이번 공고의 참가 수를 가늠합니다. 100곳 미만이면 소규모 공고끼리, 이상이면 대규모 공고끼리 비교합니다.<br>참가가 적을 공고(지역·업종 제한이 좁은 공고 등)라는 걸 알면 직접 <b>소규모</b>를 고르세요. 자동 판정은 소규모를 대규모로 잡는 경우가 아직 있습니다.</span></span>
+        <label class="chk">소규모 공고 기준 사정률 낮추기 <input id="cSmallOff" type="number" min="0" max="2" step="0.05" value="0" inputmode="decimal" style="width:5.5em"> %p</label>
         <button type="button" id="cRecBtn">추천 보기</button>
         <span id="cRecMsg" class="job"></span>
       </div>
@@ -4943,8 +4944,9 @@ async function devAnalyze() {
         examples: !x.done && pv?.dropTitles?.length ? `빠지는 공고: ${pv.dropTitles.slice(0, 3).join(" · ")}${pv.drop.length > 3 ? " …" : ""}` : "", text: `${title} (${evidence})` });
     });
     // 기준 사정률 폭 — 업체 목록이 있는 개찰로 다시 셈(앞 절반으로 고르고 뒤 절반으로 확인)
-    const off = first.offset;
-    if (off) {
+    // 소규모·대규모 따로도(11/30 사용자 결정) — 실제 참가 100곳 미만/이상
+    for (const [tag, off] of [["", first.offset], ["소규모", first.offset?.small], ["대규모", first.offset?.large]]) {
+    if (off && (tag === "" || off.n)) {
       const s = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)}%p`, g = (d) => off.grid.find((x) => x.d === d) || {};
       const z = g(0), b = g(off.best);
       const evidence = off.n ? `업체 목록 있는 개찰 ${off.n}건: 지금 → ${s(off.best ?? 0)} 1순위 ${z.wins}→${b.wins} · 5위 안 ${z.top5}→${b.top5} · 통과 ${z.pass}→${b.pass}` : "업체 목록 있는 개찰 없음";
@@ -4952,11 +4954,13 @@ async function devAnalyze() {
       // '뒤 절반' 대신 '최근 N건'(11/30 사용자 '뒤 절반 개선 없음이 이해가 안 돼')
       const check = h ? `옛 ${h.trainN}건으로 고른 ${s(h.pick)}를 최근 ${h.testN}건에 적용: 1순위 ${h.base.wins}→${h.cand.wins} · 5위 안 ${h.base.top5}→${h.cand.top5}${h.better ? "" : " · 효과 없음"}` : "";
       const miss = off.missing ? `업체 목록 없는 개찰 ${off.missing}건은 다음 결과 받기 때 채워짐` : "";
-      props.push({ id: "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
-        title: off.ok ? `기준 사정률 ${s(off.best)}` : off.best ? `기준 사정률 ${s(off.best)} 후보` : "기준 사정률 폭",
+      const name = tag ? ` (${tag})` : "";
+      props.push({ id: tag ? `bid:offset:${tag}` : "bid:offset", step: 10, n: off.n, level: off.ok ? "제안" : "참고",
+        title: off.ok ? `기준 사정률${name} ${s(off.best)}` : off.best ? `기준 사정률${name} ${s(off.best)} 후보` : `기준 사정률 폭${name}`,
         now: off.n ? `개찰 ${off.n} / ${off.min}건${h ? ` · 최근 ${h.testN}건에선 효과 ${h.better ? "있음" : "없음"}` : ""}` : "업체 목록 있는 개찰 없음",
         goal: off.ok ? "" : "최근 자료에서도 효과", prog: off.ok ? null : [off.n, off.min], evidence,
-        effect: [check, miss].filter(Boolean).join(" · "), text: `기준 사정률 ${s(off.best ?? 0)} (${evidence})` });
+        effect: [check, tag ? "" : miss].filter(Boolean).join(" · "), text: `기준 사정률${name} ${s(off.best ?? 0)} (${evidence})` });
+    }
     }
     // 웹앱 vs 외주 — 부호 검정
     const bids = DEV_BIDS.filter((r) => devIn(r.openingAt || r.recordedAt, since) && r.result?.status === "완료" && devWeb(r.result) && r.result.outsource);

@@ -1159,6 +1159,8 @@ ol.steps li.first { background: var(--urgent-tint); }
 .qtip li { padding: 6px 0; border-top: 1px solid var(--line-soft); color: var(--ink-strong); }
 .qtip li:first-child { border-top: 0; padding-top: 0; }
 .qtip p { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); }
+.qtip p.region-lead { margin: 0 0 10px; font-size: 13px; color: var(--ink-strong); }
+.qtip p.region-lead b { font-size: 16px; font-weight: 700; margin-left: 4px; }
 /* 한글은 어절 단위로만 줄을 바꾸고, 마지막 줄에 한두 어절만 남지 않게 한다 */
 .qtip { word-break: keep-all; overflow-wrap: anywhere; }
 /* 직접 쓴 설명은 의미 단위에서 <br>로 끊는다. 마지막 줄에 한 어절만 남지 않게(pretty) — balance는 줄을 고르게 짧게 만들어
@@ -3959,9 +3961,9 @@ function regionBadge(n) {
   const hq = r.company ? `<p>${CO_NAME} 본점 소재지: <b>${esc(r.company)}</b></p>` : "";
   const src = `<p class="src">출처: ${esc(r.source || "나라장터 참가가능지역 정보")}</p>`;
   if (r.status === "충족")
-    return tipBadge("okb", '<span class="ico" aria-hidden="true">✓</span>지역제한 충족', "지역제한", `<p>참가 가능 지역: <b>${esc(req)}</b></p>${hq}${src}`);
+    return tipBadge("okb", '<span class="ico" aria-hidden="true">✓</span>지역제한 충족', "지역제한", `<p class="region-lead">참가 가능 지역 <b>${esc(req)}</b></p>${hq}${src}`);
   if (r.status === "미달")
-    return tipBadge("block", "지역제한 · 참가 불가", "지역제한", `<p>참가 가능 지역: <b>${esc(req)}</b></p>${hq}${src}`);
+    return tipBadge("block", "지역제한 · 참가 불가", "지역제한", `<p class="region-lead">참가 가능 지역 <b>${esc(req)}</b></p>${hq}${src}`);
   if ((n.regions || []).length)
     return tipBadge("warn", `⚠ 지역제한 ${esc(n.regions.slice(0, 2).join("·"))}${n.regions.length > 2 ? " 외" : ""}`, "지역제한",
       `<p>나라장터 참가가능지역: <b>${esc(n.regions.join(", "))}</b></p>${hq}`);
@@ -3988,7 +3990,7 @@ function regionSuspectBadge(n) {
   const sum = t.summary || {};
   const rows = [["요건", sum.basis], ["기간", sum.period], ["개인사업자", sum.individual ? "공고문에 언급 있음" : null]].filter(([, v]) => v);
   return tipBadge("warn", "⚠ 지역 제한", "지역 제한 의심 (첨부 공고문)",
-    `<p>참가 가능 지역: <b>${esc(req)}</b></p>` +
+    `<p class="region-lead">참가 가능 지역 <b>${esc(req)}</b></p>` +
       (rows.length ? `<ul class="due-list">${rows.map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join("")}</ul>` : "") +
       (t.evidence ? `<p class="q-label">공고문 원문</p><blockquote class="quote">${esc(t.evidence)}</blockquote>` : "") );
 }

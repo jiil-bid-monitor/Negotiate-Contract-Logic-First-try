@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 서버 PC: 최신 코드 받기 → (requirements.txt가 바뀌었으면 패키지 설치) → 웹앱 다시 켜기.
-# 바탕화면 '지일 웹앱 업데이트' 아이콘이 이 파일을 실행한다(scripts/windows/setup_shortcuts.ps1).
+# 바탕화면 '지일 입찰 공고' 아이콘이 이 파일을 실행한다(scripts/windows/setup_shortcuts.ps1) — --open이면 켜진 뒤 브라우저도 엶.
 # 이미 켜져 있던 웹앱 창은 webapp/start.sh가 알아서 닫는다.
 
 cd "$(dirname "$0")/../.." || exit 1
@@ -23,4 +23,5 @@ if [ -n "$before" ] && ! git diff --quiet "$before" HEAD -- requirements.txt; th
   echo "requirements.txt가 바뀌어 패키지를 설치합니다."
   "$PY" -m pip install -r requirements.txt || fail "패키지 설치에 실패했습니다."
 fi
+[ "${1:-}" = "--open" ] && export OPEN_BROWSER=1
 exec bash webapp/start.sh

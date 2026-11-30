@@ -4,9 +4,8 @@
 #   되돌리기:                   powershell -ExecutionPolicy Bypass -File scripts/windows/setup_shortcuts.ps1 -Remove
 #
 # 만드는 것
-#   바탕화면  '지일 입찰 공고'           — 이 PC에서 웹앱 열기(접속 토큰 포함)
+#   바탕화면  '지일 입찰 공고'           — 최신 코드 받기 + 웹앱 다시 켜기(예전에 Git Bash에 치던 한 줄) + 브라우저로 열기
 #   바탕화면  '지일 입찰 공고 (팀원용)'   — 사내 주소로 여는 아이콘. 팀원에게 이 파일을 보내 각자 바탕화면에 둠
-#   바탕화면  '지일 웹앱 업데이트'        — 최신 코드 받기 + 웹앱 다시 켜기(예전에 Git Bash에 치던 한 줄)
 #   시작프로그램 '지일 웹앱 서버'         — Windows에 로그인하면 웹앱을 최소화한 창으로 켬
 # .env(PORT·APP_TOKEN)는 읽기만 한다. 토큰은 아이콘 파일에만 들어가고 저장소엔 안 올라감.
 
@@ -16,13 +15,14 @@ $ErrorActionPreference = 'Stop'
 $repo    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $desktop = [Environment]::GetFolderPath('Desktop')
 $startup = [Environment]::GetFolderPath('Startup')
-$siteUrl   = Join-Path $desktop '지일 입찰 공고.url'
+$siteLnk   = Join-Path $desktop '지일 입찰 공고.lnk'
+$oldSite   = Join-Path $desktop '지일 입찰 공고.url'
 $teamUrl   = Join-Path $desktop '지일 입찰 공고 (팀원용).url'
-$updateLnk = Join-Path $desktop '지일 웹앱 업데이트.lnk'
+$oldUpdate = Join-Path $desktop '지일 웹앱 업데이트.lnk'
 $autoLnk   = Join-Path $startup '지일 웹앱 서버.lnk'
 
 if ($Remove) {
-    foreach ($f in @($siteUrl, $teamUrl, $updateLnk, $autoLnk)) {
+    foreach ($f in @($siteLnk, $oldSite, $teamUrl, $oldUpdate, $autoLnk)) {
         if (Test-Path $f) { Remove-Item $f; Write-Host "지움: $f" }
     }
     Write-Host '자동 실행과 바탕화면 아이콘을 지웠습니다.'
@@ -100,13 +100,13 @@ function Write-Lnk($path, $arguments, $minimized) {
     Write-Host "만듦: $path"
 }
 
-Write-UrlFile $siteUrl "http://localhost:$port/?t=$token" $true
+foreach ($f in @($oldSite, $oldUpdate)) { if (Test-Path $f) { Remove-Item $f } }   # 예전 판 아이콘
+Write-Lnk $siteLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh --open`"" $false
 if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" $false }
-Write-Lnk $updateLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh`"" $false
 Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
 
 Write-Host ''
 Write-Host '끝났습니다.'
 Write-Host ' - 다음에 Windows에 로그인하면 웹앱이 최소화한 창으로 저절로 켜집니다(그 창은 닫지 마세요).'
-Write-Host ' - 지금 바로 켜려면 바탕화면 ''지일 웹앱 업데이트''를 두 번 누르세요.'
+Write-Host ' - 바탕화면 ''지일 입찰 공고''를 누르면 최신 코드를 받아 웹앱을 다시 켜고 브라우저로 엽니다.'
 if ($lanIp) { Write-Host " - 팀원용 아이콘 주소: http://${lanIp}:$port/  (파일을 팀원에게 보내 바탕화면에 두면 됨)" }

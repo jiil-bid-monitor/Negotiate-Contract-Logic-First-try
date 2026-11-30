@@ -149,6 +149,14 @@ while true; do
     echo "  이 창은 닫지 말고 최소화해 두세요. 끝낼 때는 Ctrl+C."
     echo "=================================================================="
     echo
+    # 바탕화면 '지일 입찰 공고' 아이콘으로 켰으면 처음 한 번 브라우저로 엶
+    if [ "${OPEN_BROWSER:-}" = 1 ]; then
+      OPEN_BROWSER=0
+      url="http://localhost:$PORT/?t=$APP_TOKEN"
+      if command -v cmd.exe >/dev/null 2>&1; then cmd.exe //c start "" "$url" >/dev/null 2>&1
+      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+      fi
+    fi
   else
     echo "!! 서버가 응답하지 않습니다 — 위의 오류 메시지를 확인하세요."
     echo "   ('Address already in use' / '액세스 권한' 오류면 8765 포트를 다른 프로그램이 쓰는 중입니다.)"

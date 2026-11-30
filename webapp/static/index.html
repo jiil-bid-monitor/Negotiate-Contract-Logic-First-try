@@ -4960,7 +4960,7 @@ async function devAnalyze() {
       const pval = devSignP(web, nn), ok = nn >= 20 && pval < 0.05;
       const evidence = `비교 ${cmps.length}건: 웹앱이 더 좋은 등수 ${web} · 외주 ${outN} · 같음 ${cmps.length - nn} (p=${pval.toFixed(2)})`;
       props.push({ id: "out:sign", step: 5, n: cmps.length, level: ok ? "제안" : "참고", title: ok ? (web > outN ? "웹앱 금액으로 투찰해도 됨" : "외주 금액 유지") : "웹앱 vs 외주 금액",
-        now: `등수가 갈린 비교 ${nn} / 20건 · 웹앱 ${web} : 외주 ${outN} · p=${pval.toFixed(2)}`, goal: ok ? "" : "p<0.05", prog: ok ? null : [nn, 20], evidence, effect: "", text: evidence });
+        now: `차이 난 개찰 ${nn} / 20건 · 웹앱 ${web} : 외주 ${outN} · p=${pval.toFixed(2)}`, goal: ok ? "" : "p<0.05", prog: ok ? null : [nn, 20], evidence, effect: "", text: evidence });
     }
     // 도우미 — 같은 말을 3번 이상 바로 답하지 못했으면(답 없음·후보만 보임) 어느 질문에 붙일지
     const hq = DEV_HELP.filter((r) => devIn(r.at, since) && (r.result === "모름" || r.result === "고르기"));

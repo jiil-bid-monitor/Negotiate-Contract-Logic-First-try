@@ -50,3 +50,18 @@ def test_org_and_amount_guards(tmp_path, monkeypatch):
     row = gt.read_project(p)
     assert row["금액"] == 48200000 and row["발주기관"] == "가상군", row
     assert row["시작"] == date(2025, 5, 7) and row["끝"] == date(2025, 9, 3), row
+
+
+def test_amount_after_korean_numerals_line_break(tmp_path, monkeypatch):
+    """(11/30 사용자 지적) 계약서의 '계약금액 : 일금 팔천…' 다음 줄 '칠십원 ( \\ 82,256,170)'처럼 숫자가 줄을 넘기면 금액이 비었음."""
+    p = tmp_path / "2025_가상초 도서관 리모델링"
+    p.mkdir()
+    (p / "계약서.pdf").write_bytes(b"x")
+    texts = {"계약서.pdf": "공사 계약서\n계약금액 : 일금 팔천이백이십오만육천일백\n칠십원 ( \\ 82,256,170)\n"
+                         "계약보증금 : 일금 사백일십일만이천팔백구원 ( \\ 4,112,809)\n"}
+    monkeypatch.setattr(gt, "_text", lambda f: texts.get(f.name, ""))
+    assert gt.read_project(p)["금액"] == 82256170
+    texts["계약서.pdf"] = "금차계약금액 오천일백팔십일만이천사백팔십원\n( 51,812,480 원) 총공사부기금액 …\n"
+    assert gt.read_project(p)["금액"] == 51812480
+    texts["계약서.pdf"] = "2. 계 약 금 액 :\n3. 준공(금회기성)금액 :\n"
+    assert gt.read_project(p)["금액"] is None

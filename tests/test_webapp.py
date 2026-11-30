@@ -598,6 +598,37 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.call("/api/postaward/file?key=R26BK00000009-000&path=../../x")[0], 404)
         self.assertEqual(self.call("/api/postaward/status?key=R26BK00000009-000", token="wrong")[0], 401)
 
+    def test_help_photo_goes_to_nas_and_alerts(self):
+        """도우미 사진·기록(11/30): 서버 PC는 NAS 한 곳에(NAS가 꺼지면 이 PC에), alert면 개발자 방 알림, 개발자 탭은 둘을 합쳐 봄."""
+        import base64
+        from unittest import mock
+
+        png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+        nas_store = Store(Path(tempfile.mkdtemp()) / "n.sqlite3")
+        nas = App(nas_store, FakePast(), Collector(nas_store, FakePast(), runner=fixture_run, config_loader=config_with_key), token="nas-token")
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(nas))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        local = App(Store(Path(tempfile.mkdtemp()) / "l.sqlite3"), FakePast(), self.collector, token="secret-token")
+        local.team_remote = (f"http://127.0.0.1:{httpd.server_address[1]}", "nas-token")
+        self.httpd.RequestHandlerClass = make_handler(local)
+        with mock.patch("webapp.helplog.alert") as sent:
+            status, _ = self.call("/api/help-question", {"q": "폴더가 안 생겨요", "img": png, "tab": "award", "who": "김", "alert": True})
+            self.assertEqual(status, 200)
+            self.assertEqual(sent.call_count, 1)  # NAS가 알림
+        self.assertEqual([r["q"] for r in nas.help_questions()], ["폴더가 안 생겨요"])
+        self.assertEqual(local.help_questions(), [])
+        name = nas.help_questions()[0]["img"]
+        with urllib.request.urlopen(urllib.request.Request(self.base + "/api/help-image?f=" + name, headers={"X-App-Token": "secret-token"})) as res:
+            self.assertEqual((res.status, res.headers["Content-Type"]), (200, "image/png"))  # 서버 PC가 NAS 사진을 보여 줌
+        self.assertEqual(self.call("/api/help-question", {"q": "x", "img": "data:image/gif;base64,R0lG"})[0], 400)  # 그림이 아니면 막음
+        self.assertEqual(self.call("/api/help-image?f=../help_questions.json")[0], 404)
+        local.team_remote = ("http://127.0.0.1:9", "x")  # NAS 꺼짐 — 글은 이 PC에 남기고, 개발자 탭엔 'NAS 못 읽음'
+        self.assertEqual(self.call("/api/help-question", {"q": "또 안 돼요", "tab": "award"})[0], 200)
+        status, got = self.call("/api/help-questions")
+        self.assertEqual(([r["q"] for r in got["items"]], got.get("nasFail")), (["또 안 돼요"], True))
+
     def test_participation_goes_to_nas(self):
         """서버 PC(team_remote 있음)의 판단 기록 읽기·쓰기는 NAS 한 곳으로(2026-11-09) — 이 PC엔 안 쌓인다."""
         nas_store = Store(Path(tempfile.mkdtemp()) / "n.sqlite3")

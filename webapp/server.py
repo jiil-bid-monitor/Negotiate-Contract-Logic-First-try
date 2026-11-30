@@ -132,27 +132,21 @@ class App:
             path.write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
             return merged
 
-    def help_question(self, item: dict) -> None:
+    def help_question(self, item: dict) -> dict | None:
         """도우미에 직접 적은 질문을 data/help_questions.json에 모음(11/24 사용자 — Typebot으로 옮길 때 자주 묻는 것부터 답을 늘리려고).
-        회사 밖으로 보내지 않음, 최근 2,000건만."""
-        q = str(item.get("q") or "").strip()[:300]
-        if not q:
-            return
-        path = self.store.path.parent / "help_questions.json"
-        row = {"q": q, "result": str(item.get("result") or "")[:20], "tab": str(item.get("tab") or "")[:20],
-               "hit": str(item.get("hit") or "")[:80],  # 어느 질문으로 알아들었는지(11/25) — 낱말·같은 뜻 표를 늘릴 때 봄
-               "who": str(item.get("who") or "")[:20], "co": str(item.get("co") or "")[:10],  # 적은 사람·회사(11/27 사용자 — 쓰는 사람 파악)
-               "at": datetime.now().isoformat(timespec="seconds")}
-        with self._seen_lock:
-            rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-            rows = (rows + [row])[-2000:]
-            path.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+        회사 밖으로 보내지 않음, 최근 2,000건만. 사진은 data/help_images/(11/30, helplog). item['alert']면 개발자 방에 글 한 줄."""
+        from .helplog import alert, save
+
+        row = save(self.store.path.parent, item)
+        if row and item.get("alert"):
+            alert(row)
+        return row
 
     def help_questions(self) -> list[dict]:
         """개발자 탭(11/27 사용자) — 모은 도우미 질문(요청·못 찾은 말 포함)을 그대로."""
-        path = self.store.path.parent / "help_questions.json"
-        with self._seen_lock:
-            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        from .helplog import load
+
+        return load(self.store.path.parent)
 
     def promoted(self, co: Company) -> dict[str, Any]:
         """담당자가 '실제 공고로 올리기' 한 공고 — NAS 한 곳(11/25 사용자, 예전엔 누른 웹앱에만 남았음). 30초 동안은 받은 것을 쓰고,
@@ -388,6 +382,16 @@ def make_handler(app: App):
                 return self._error(HTTPStatus.BAD_GATEWAY, "NAS에 연결하지 못해 판단 기록을 읽거나 저장하지 못했습니다 — 잠시 뒤 다시")
             return self._send(res.status_code, res.content, "application/json; charset=utf-8")
 
+        def _remote_get(self, path: str):
+            """NAS에서 읽기(도우미 질문 기록·사진, 11/30) — 안 되면 None."""
+            import requests
+            base, token = app.team_remote
+            try:
+                res = requests.get(base + path, timeout=15, headers={"X-App-Token": token})
+            except requests.RequestException:
+                return None
+            return res if res.ok else None
+
         def _remote_promote(self, data: Any, co: Company) -> None:
             import requests
             base, token = app.team_remote
@@ -429,7 +433,7 @@ def make_handler(app: App):
             # 과거사업 목록(서버 PC → NAS)은 사업마다 근거 글이 붙어 큼 — 그 길만 넉넉히(사업 수가 늘어도)
             # 회사 서류 PDF(웹앱 종 창, base64)도 큼 — 20MB까지
             limit = (MAX_BODY * 100 if self.path.startswith("/api/docs-upload")
-                     else MAX_BODY * 25 if self.path.startswith("/api/past-live") else MAX_BODY)
+                     else MAX_BODY * 25 if self.path.startswith(("/api/past-live", "/api/help-question")) else MAX_BODY)  # 도우미 사진(11/30)
             if length > limit:
                 raise ValueError("요청이 너무 큽니다")
             raw = self.rfile.read(length) if length else b"{}"
@@ -466,8 +470,25 @@ def make_handler(app: App):
             co = app.company(q)  # 회사 고르기(2026-11-24) — 화면이 ?co=<id>를 붙인다, 없으면 지일
             if pa is not app.postaward_test:
                 pa = app.postaward_of(co)
-            if url.path == "/api/help-questions":  # 개발자 탭 — 도우미 질문 기록(11/27)
-                return self._json({"items": app.help_questions()})
+            if url.path == "/api/help-questions":  # 개발자 탭 — 도우미 질문 기록(11/27), 서버 PC는 NAS 기록 + 이 PC에 남은 것(11/30)
+                items, nas = app.help_questions(), self._remote_get("/api/help-questions") if app.team_remote else None
+                try:
+                    got = json.loads(nas.content).get("items", []) if nas is not None else None
+                except ValueError:
+                    got = None
+                if got is not None:
+                    items = sorted([*got, *items], key=lambda r: str(r.get("at") or ""))
+                return self._json({"items": items, **({"nasFail": True} if app.team_remote and got is None else {})})
+            if url.path == "/api/help-image":  # 도우미에 같이 보낸 사진(11/30) — 이 PC에 없으면 NAS 것
+                from .helplog import image
+                name = (q.get("f") or [""])[0]
+                got = image(app.store.path.parent, name)
+                if got:
+                    return self._send(200, got[0], got[1])
+                res = self._remote_get("/api/help-image?f=" + quote(name)) if app.team_remote else None
+                if res is not None and res.headers.get("Content-Type", "").startswith("image/"):
+                    return self._send(200, res.content, res.headers["Content-Type"])
+                return self._error(HTTPStatus.NOT_FOUND, "사진이 없습니다")
             if url.path == "/api/meta":
                 years: dict[str, int] = {}
                 for p in app.past.projects:
@@ -861,6 +882,15 @@ def make_handler(app: App):
                                            "who": data.get("who"), "co": co.id})
                     return self._json({"proposals": set_proposal(co.store, str(data.get("id") or ""), action, data.get("n"))})
                 if url.path == "/api/help-question":  # 도우미에 직접 적은 질문 모으기(11/24)
+                    if app.team_remote:  # 서버 PC — NAS 한 곳에(11/30 사용자), NAS가 안 되면 이 PC에 남김(글·사진을 잃지 않게)
+                        import requests
+                        base, token = app.team_remote
+                        try:
+                            res = requests.post(base + "/api/help-question", json=data, timeout=20, headers={"X-App-Token": token})
+                            if res.ok or res.status_code == HTTPStatus.BAD_REQUEST:  # 400 = 사진이 잘못됨 — 여기서도 같음
+                                return self._send(res.status_code, res.content, "application/json; charset=utf-8")
+                        except requests.RequestException:
+                            pass
                     app.help_question(data)
                     return self._json({"ok": True})
                 if url.path == "/api/bidlog/seen":  # 일정 창에서 본 개찰 결과(공고번호) — PC가 달라도 같게(11/24)

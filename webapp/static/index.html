@@ -5841,7 +5841,7 @@ function renderAward(items) {
       : waitAward ? `<button type="button" class="award-main" disabled>계약 후 서류 만들기</button>`
       : v.folder ? toggle(true)
       : canQual ? `<button type="button" class="award-main" data-award-folder="${esc(key)}" data-award-stage="qual">적격심사 서류 만들기</button>`
-      // 기다림 줄: 다음에 쓸 버튼을 꺼 둔 채로 보임(11/20 사용자) — 수의계약은 적격심사가 없어 '낙찰 서류', 그 밖은 '적격심사 서류'
+      // 기다림 줄: 다음에 쓸 버튼을 꺼 둔 채로 보임(11/20 사용자) — 수의계약은 적격심사가 없어 '계약 후 서류', 그 밖은 '적격심사 서류'
       : kind === "wait" ? (v.private
         ? `<button type="button" class="award-main" disabled>계약 후 서류 만들기</button>`
         : `<button type="button" class="award-main" disabled>적격심사 서류 만들기</button>`)
@@ -6440,6 +6440,8 @@ const HELP_P = { gap: 1, show: 0.45, min: 6, genMin: 4, followMin: 3, followGap:
 const HELP_TAB_WORDS = { calc: ["투찰계산기", "계산기", "투찰내역", "난수표"], quant: ["정량평가서", "정량평가", "통합서식", "통합본"],
   award: ["낙찰후서류", "낙찰후", "적격심사", "착수계", "착공계", "준공계", "납품계", "완료계", "청구서"],
   log: ["판단기록"], excluded: ["제외된공고", "제외공고"], corpus: ["과거사업", "과거실적"], live: ["수집공고", "실제공고"] };  // 11/30 탭 이름 '수집 공고'(예전 '실제 공고'도)
+// 글자가 똑같을 때만 탭 이름 — 한 글자 오타를 봐주면 '수의공고'·'수정공고'·'모집공고'가 수집 공고 탭으로 감(11/30 교차 검증)
+const HELP_TAB_EXACT = new Set(["수집공고"]);
 const HELP_BOTH = /이랑|하고\s|그리고|[,]|[와과]\s/;
 // 도우미에 답이 없는 주제: 낱말이 겹쳐도 다른 질문을 권하지 않고 준비된 답이 없다고 말함. 답을 만들면 여기서 뺌
 const HELP_NONE = /세금\s*계산서|(나라장터|공동|공인|범용)\s*인증서|보증서|보증금|하자|수익률|초대|(공문|협정서)\s*양식|정성\s*평가|발표\s*자료|전자\s*투찰|번호가\s*제일|법으로|선급금|날씨|연차|휴가|점심|월급|급여|회식|수주율|수익|부가세\s*신고|프린터|프린트\S{0,2}\s*안|vlookup|엑셀\s*함수|함수\s*(어떻게|쓰)|고객\s*센터|콜\s*센터|법인\s*카드|영수증|(입찰|투찰)(을|를|도|까지)?\s*자동|즐겨\s*찾기|(자동|대신|바로)\S{0,2}\s*(입찰|투찰)(?!\S{0,2}\s*(계산|금액|가격|기록|내역))|사업비\s*합계|금액\s*합계|나라장터.*로그인|준공\s*검사(?!\s*원)|예정가격.*맞춰|통계|담당자.*(전화|연락처)|업체.*연락처|지체\s*상금|매출|PPT|피피티/i;
@@ -6531,7 +6533,7 @@ function helpDecide(q0, tab = HELP_TAB, ctx = null, asQuestion = false) {
   // (답이 없는 질문이 낱말 하나로 엉뚱한 답에 붙는 일이 많았음: '텔레그램 보고는 몇 시에' → 📋 숫자)
   const sure = (r) => r.length > 0 && r[0].rare >= 2 && r[0].score - (r[1] ? r[1].score : 0) >= HELP_P.gap;
   // 탭 이름(오타 하나까지 — 네 글자 이상 이름만)
-  const t = helpSquash(q), tabAt = (k) => HELP_TAB_WORDS[k].map((w) => (t.includes(w) ? [t.indexOf(w), w.length] : helpNearAt(t, w, 4))).find(Boolean);
+  const t = helpSquash(q), tabAt = (k) => HELP_TAB_WORDS[k].map((w) => (t.includes(w) ? [t.indexOf(w), w.length] : HELP_TAB_EXACT.has(w) ? null : helpNearAt(t, w, 4))).find(Boolean);
   const named = Object.keys(HELP_TAB_WORDS).find((k) => k !== key && tabAt(k));
   const pcOnly = (k) => typeof IS_VIEWER !== "undefined" && IS_VIEWER && (k === "calc" || k === "quant");  // NAS엔 없는 탭 — 아래 '서버 PC에서'로
   if (HELP_HOW.test(q) && !pcOnly(named)) {

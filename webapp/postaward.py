@@ -931,7 +931,7 @@ class PostAward:
                 items[key]["private"] = private
                 self._write(items)
             if private and qual_only:
-                raise ValueError("수의계약 공고입니다 — 적격심사 없이 바로 계약하므로 낙찰이 확인되면 '계약 후 서류 만들기'를 쓰세요")
+                raise ValueError("수의계약 공고입니다. 적격심사 없이 바로 계약하므로 낙찰이 확인되면 '계약 후 서류 만들기'를 쓰세요")
             if nf.title:
                 with self._lock:
                     items = self._read()
@@ -1408,7 +1408,7 @@ class PostAward:
 
     def open_won(self) -> int:
         """낙찰된 공고의 폴더를 바로 만듦(11/25 사용자 '낙찰이 됐을 때 폴더가 생기도록') — 1_계약 + 폴더_안내.txt. 사업 폴더로는
-        1_계약이 있는 폴더만 맞추므로(awardsync) 이때 사내 공유에도 생김. 서류는 '계약 후 서류 만들기' 때. 만든 수."""
+        적격심사 서류(0_적격심사)부터 맞추므로(awardsync) 이때 사내 공유에도 생김. 서류는 '계약 후 서류 만들기' 때. 만든 수."""
         made = 0
         for key, v in self._read().items():
             if self.root is None or v.get("status") != "낙찰" or v.get("hidden") or v.get("wonAt") or v.get("work") not in WORKS:

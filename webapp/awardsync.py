@@ -59,6 +59,8 @@ def _sync_dir(a_root: Path, b_root: Path, done: dict) -> None:
                 src, dst, key = (b, a, "to_nas") if tb > ta else (a, b, "to_share")
             else:
                 src, dst, key = (a, b, "to_share") if a.exists() else (b, a, "to_nas")
+            if key == "to_nas" and not a_root.is_dir():  # 맞추는 도중 NAS가 폴더를 탈락으로 옮김 — 되살리지 않음(11/30 교차 검증)
+                return
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
             done[key] += 1
@@ -83,7 +85,7 @@ def drop_lost(nas: Path, share: Path) -> None:
             if f.is_dir() and (share / group / f.name).is_dir() and not (nas / group / f.name).exists():
                 try:
                     (share / LOST_DIR).mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(share / group / f.name), str(free_path(share / LOST_DIR / f.name)))
+                    (share / group / f.name).rename(free_path(share / LOST_DIR / f.name))  # 열린 파일이 있으면 통째로 실패(사본 안 생김)
                 except OSError as err:  # 엑셀에서 열려 있음 — 다음 차례에
                     logging.debug("탈락 폴더 옮기기 건너뜀 %s: %s", f.name, err)
 
@@ -121,7 +123,15 @@ def sync_projects(nas: Path, project_root: Path, target=project_target) -> dict:
     for group in GROUPS:
         for f in (nas / group).iterdir() if (nas / group).is_dir() else ():
             if in_project(f):
-                _sync_dir(f, target(project_root, f.name), done)
+                t = target(project_root, f.name)
+                back = t.parent / PROJECT_LOST_DIR / t.name
+                if not t.exists() and back.is_dir():  # 탈락했다가 되살아난 공고 — 담당자가 고친 사본을 제자리로(11/30 교차 검증)
+                    try:
+                        back.rename(t)
+                    except OSError as err:
+                        logging.debug("탈락 사본 되돌리기 건너뜀 %s: %s", back, err)
+                        continue
+                _sync_dir(f, t, done)
     return done
 
 
@@ -137,7 +147,7 @@ def drop_lost_projects(nas: Path, project_root: Path, target=project_target) -> 
             continue
         try:
             (t.parent / PROJECT_LOST_DIR).mkdir(exist_ok=True)
-            shutil.move(str(t), str(free_path(t.parent / PROJECT_LOST_DIR / t.name)))
+            t.rename(free_path(t.parent / PROJECT_LOST_DIR / t.name))  # shutil.move는 열린 파일이 있으면 사본만 쌓였음(11/30 교차 검증)
             moved += 1
         except OSError as err:  # 엑셀에서 열려 있음 — 다음 차례에
             logging.debug("사업 폴더 탈락 옮기기 건너뜀 %s: %s", t, err)
@@ -164,23 +174,29 @@ class AwardShareSync(threading.Thread):
 
     def run(self) -> None:
         while not self.stop.is_set():
-            if self.nas.is_dir():
-                d = {"to_share": 0, "to_nas": 0, "errors": 0}
-                if self.project is not None:  # 사업 폴더를 쓰면 예전 시험 폴더(POSTAWARD_SHARE_DIR)는 안 맞춤
-                    if self.project.is_dir():
-                        drop_lost_projects(self.nas, self.project)
-                        d = sync_projects(self.nas, self.project)
-                    if self.grida is not None and self.grida.is_dir():  # 그리다는 그리다 서버 폴더로
-                        drop_lost_projects(self.nas / GRIDA, self.grida, grida_target)
-                        g = sync_projects(self.nas / GRIDA, self.grida, grida_target)
-                        d = {k: d[k] + g[k] for k in d}
-                else:
-                    self.share.mkdir(parents=True, exist_ok=True)
-                    d = sync_once(self.nas, self.share)
-                if d["to_share"] or d["to_nas"]:
-                    logging.info("낙찰후서류 맞춤: 사내 공유로 %d · NAS로 %d · 건너뜀 %d", d["to_share"], d["to_nas"], d["errors"])
+            try:
+                self._once()
+            except Exception:  # noqa: BLE001 — 공유 폴더가 잠깐 끊겨도(WinError 64 등) 다음 차례에 다시
+                logging.exception("낙찰후서류 맞추기 실패 — 1분 뒤 다시")
             self.stop.wait(self.every)
 
+    def _once(self) -> None:
+        if not self.nas.is_dir():
+            return
+        d = {"to_share": 0, "to_nas": 0, "errors": 0}
+        if self.project is not None:  # 사업 폴더를 쓰면 예전 시험 폴더(POSTAWARD_SHARE_DIR)는 안 맞춤
+            if self.project.is_dir():
+                drop_lost_projects(self.nas, self.project)
+                d = sync_projects(self.nas, self.project)
+            if self.grida is not None and self.grida.is_dir():  # 그리다는 그리다 서버 폴더로
+                drop_lost_projects(self.nas / GRIDA, self.grida, grida_target)
+                g = sync_projects(self.nas / GRIDA, self.grida, grida_target)
+                d = {k: d[k] + g[k] for k in d}
+        else:
+            self.share.mkdir(parents=True, exist_ok=True)
+            d = sync_once(self.nas, self.share)
+        if d["to_share"] or d["to_nas"]:
+            logging.info("낙찰후서류 맞춤: 사내 공유로 %d · NAS로 %d · 건너뜀 %d", d["to_share"], d["to_nas"], d["errors"])
 
 def selfcheck() -> None:
     import tempfile
@@ -230,6 +246,15 @@ def selfcheck() -> None:
         assert drop_lost_projects(nas, root) == 1 and drop_lost_projects(nas, root) == 0
         assert not (root / BID_DIR / "R5_E").exists() and (root / BID_DIR / PROJECT_LOST_DIR / "R5_E" / "0_적격심사" / "q.xlsx").is_file()
         assert sync_projects(nas, root)["to_share"] == 0 and not (root / BID_DIR / "R5_E").exists()
+        # NAS 폴더가 없으면(맞추는 도중 탈락으로 옮김) 공유 폴더 쪽 파일로 되살리지 않음
+        ghost, done = nas / "물품·용역" / "R5_E", {"to_share": 0, "to_nas": 0, "errors": 0}
+        _sync_dir(ghost, root / BID_DIR / PROJECT_LOST_DIR / "R5_E", done)
+        assert not ghost.exists() and done["to_nas"] == 0
+        # 탈락했다가 되살아남(판정이 뒤집혀 낙찰): '_탈락'의 사본(담당자가 고친 것 포함)을 제자리로
+        (root / BID_DIR / PROJECT_LOST_DIR / "R5_E" / "담당.txt").write_text("담당자", encoding="utf-8")
+        shutil.move(str(nas / LOST_DIR / "R5_E"), str(r5))
+        assert sync_projects(nas, root)["to_nas"] == 1 and (r5 / "담당.txt").is_file()
+        assert (root / BID_DIR / "R5_E" / "담당.txt").is_file() and not (root / BID_DIR / PROJECT_LOST_DIR / "R5_E").exists()
         (bid / "2.txt").write_text("담당자", encoding="utf-8")
         assert sync_projects(nas, root)["to_nas"] == 1 and (r2 / "2.txt").is_file()
         moved = root / "2027 프로젝트" / "실행완료" / "R2_B"  # 끝나서 담당자가 옮김 — 따라가고 '입찰'에 되살리지 않음

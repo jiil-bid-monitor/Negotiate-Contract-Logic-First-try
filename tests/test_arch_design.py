@@ -72,6 +72,13 @@ class ArchDesignKeepTest(unittest.TestCase):
         self.assertEqual([x["noticeNo"] for x in out["archItems"]], ["R1"])
         self.assertEqual([x["noticeNo"] for x in out["items"]], ["R2"])
 
+    def test_arch_tab_hides_low_sync(self):
+        run = {"candidates": [{"notice_no": "R1", "arch_design": True, "title": "a", "sync": {"score": 0.72}},
+                              {"notice_no": "R2", "arch_design": True, "title": "b", "sync": {"score": 0.41}},
+                              {"notice_no": "R3", "arch_design": True, "title": "c"}], "params": {"days": 7}}
+        out = mview.notices(run, {}, {})
+        self.assertEqual([x["noticeNo"] for x in out["archItems"]], ["R1", "R3"])
+
 
 if __name__ == "__main__":
     unittest.main()

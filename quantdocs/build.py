@@ -323,11 +323,8 @@ _BLANK_FORM = re.compile(r"질\s*의|공동\s*수급|공동\s*이행|분담\s*�
 
 
 def _note_seal(a: "Analysis", form, rep) -> None:
-    """채운 뒤 '(인)' 자리가 원래 서식과 달라진 줄이 있으면 '⚠ 확인 필요' 알림(11/27 사용자 '서식은 건들지 않는다' — 공통 검사)."""
-    moved = list(dict.fromkeys(getattr(rep, "seal_moved", None) or []))
-    if moved:
-        a.notes.append(f"⚠ 확인 필요 — 서식 {form.no} {form.title[:30]}: (인) 자리가 원래 서식과 다름 — "
-                       + ", ".join(f"'{m[-20:]}'" for m in moved[:4]) + (" 외" if len(moved) > 4 else ""))
+    """(인) 자리 공통 검사(rep.seal_moved)는 시험에서만 씀 — 화면·읽어보기 '⚠ 확인 필요' 알림은 안 띄움(11/30 사용자 요청)."""
+    return
 
 
 def _note_unfilled(a: "Analysis", form, path: Path, sign_only: bool) -> None:

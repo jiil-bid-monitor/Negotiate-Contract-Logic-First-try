@@ -45,14 +45,16 @@ def sync_once(nas: Path, share: Path) -> dict:
     return done
 
 
-def _sync_dir(a_root: Path, b_root: Path, done: dict, prefer_b: bool = False) -> None:
-    """`prefer_b`면 둘 다 있는 파일은 시각과 상관없이 b(사내 공유) 쪽 — NAS 폴더를 새로 만든 첫 맞춤(sync_projects)."""
-    rels = set()
+def _sync_dir(a_root: Path, b_root: Path, done: dict, prefer_b: bool = False) -> int:
+    """`prefer_b`면 둘 다 있는 파일은 시각과 상관없이 b(사내 공유) 쪽 — NAS 폴더를 새로 만든 첫 맞춤(sync_projects).
+    돌려주는 값 = NAS 쪽으로 못 옮긴(또는 시각을 못 읽은) 파일 수."""
+    rels, failed = set(), 0
     for root in (a_root, b_root):
         if root.is_dir():
             rels |= {p.relative_to(root) for p in root.rglob("*") if p.is_file() and not _skip(p)}
     for rel in sorted(rels):
         a, b = a_root / rel, b_root / rel
+        key = ""
         try:
             if a.exists() and b.exists():
                 ta, tb = a.stat().st_mtime, b.stat().st_mtime
@@ -62,13 +64,15 @@ def _sync_dir(a_root: Path, b_root: Path, done: dict, prefer_b: bool = False) ->
             else:
                 src, dst, key = (a, b, "to_share") if a.exists() else (b, a, "to_nas")
             if key == "to_nas" and not a_root.is_dir():  # 맞추는 도중 NAS가 폴더를 탈락으로 옮김 — 되살리지 않음(11/30 교차 검증)
-                return
+                return failed + 1
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
             done[key] += 1
         except OSError as err:  # 엑셀에서 열려 있는 파일 등 — 다음 차례에 다시
             done["errors"] += 1
+            failed += key != "to_share"
             logging.debug("낙찰후서류 맞추기 건너뜀 %s: %s", rel, err)
+    return failed
 
 
 def free_path(p: Path) -> Path:
@@ -134,11 +138,11 @@ def sync_projects(nas: Path, project_root: Path, target=project_target) -> dict:
                         logging.debug("탈락 사본 되돌리기 건너뜀 %s: %s", back, err)
                         continue
                 # NAS 폴더를 새로 만들었으면('서류 다시 만들기' 등) 막 복사한 표준틀이 더 늦은 시각이라 담당자가 고친 사업 폴더 파일을 덮었음
-                # → 표시(MARK)가 없는 NAS 폴더의 첫 맞춤은 사업 폴더 쪽이 이김, 건너뛴 파일 없이 끝나야 표시를 남김(11/30 교차 검증)
+                # → 표시(MARK)가 없는 NAS 폴더의 첫 맞춤은 사업 폴더 쪽이 이김, NAS 쪽으로 못 옮긴 파일 없이 끝나야 표시를 남김(11/30 교차 검증 —
+                # 사업 폴더 쪽 엑셀이 열려 있어 그쪽으로 못 쓴 것은 상관없음: 그것까지 기다리면 그동안 웹앱이 NAS에 쓴 값이 계속 되돌려짐)
                 first = not (f / MARK).exists()
-                errors = done["errors"]
-                _sync_dir(f, t, done, prefer_b=first)
-                if first and done["errors"] == errors and f.is_dir():
+                failed = _sync_dir(f, t, done, prefer_b=first)
+                if first and not failed and f.is_dir():
                     try:
                         (f / MARK).touch()
                     except OSError as err:

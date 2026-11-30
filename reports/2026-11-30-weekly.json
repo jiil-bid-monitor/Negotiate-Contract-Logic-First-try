@@ -1,0 +1,430 @@
+{
+ "v": 1,
+ "kind": "weekly",
+ "date": "2026-11-30",
+ "reportedAt": "2026-11-30T00:08:22+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BD00306194",
+   "title": "국립호남권생물자원관 전시관 디지털 전시 콘텐츠 제작",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "국립호남권생물자원관",
+    "budgetAmount": 90000000.0,
+    "confidence": "강력추천",
+    "bidMethod": null,
+    "keywords": [
+     "전시관",
+     "전시콘텐츠"
+    ],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 60,
+    "deadline": "2026-11-30T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00306194"
+   }
+  },
+  {
+   "noticeNo": "R26BD00306538",
+   "title": "삼성현역사문화관 미디어아트월(LED 전광판) 제작 설치",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "경상북도 경산시",
+    "budgetAmount": 496052000.0,
+    "confidence": "강력추천",
+    "bidMethod": null,
+    "keywords": [
+     "미디어아트"
+    ],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 64,
+    "deadline": "2026-11-30T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00306538"
+   }
+  },
+  {
+   "noticeNo": "R26BD00306281",
+   "title": "앵커사업단 ULB+센터 전략산업 인센티브 과제 AI Care Lab 환경개선",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "위덕대학교산학협력단",
+    "budgetAmount": 198000000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 59,
+    "deadline": "2026-11-30T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00306281"
+   }
+  },
+  {
+   "noticeNo": "R26BD00307081",
+   "title": "회야강변 도로확폭 및 문화공간 조성사업 건설사업관리용역(PQ)",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "경상남도 양산시",
+    "budgetAmount": 2014800000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 52,
+    "deadline": "2026-12-01T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00307081"
+   }
+  },
+  {
+   "noticeNo": "R26BD00308009",
+   "title": "국민안심병원 및 제7동 1층 진료공간 재배치 공사 분진방지용역",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "전남대학교병원",
+    "budgetAmount": 22550000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": null,
+    "deadline": "2026-12-02T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00308009"
+   }
+  },
+  {
+   "noticeNo": "R26BD00308217",
+   "title": "논산 타임 스케이프 전시·체험콘텐츠 기획·제작 및 설치 용역[계속비][협상에 의한 계약]",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "충청남도 논산시",
+    "budgetAmount": 6000000000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "체험콘텐츠"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 61,
+    "deadline": "2026-12-02T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00308217"
+   }
+  },
+  {
+   "noticeNo": "R26BD00308077",
+   "title": "못골종합시장 파사드 디자인 구조물 제작 설치",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "경기도 수원시",
+    "budgetAmount": 356000000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [],
+    "products": [
+     "조형물"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 65,
+    "deadline": "2026-12-02T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00308077"
+   }
+  },
+  {
+   "noticeNo": "R26BK01847207",
+   "title": "2026 아시아문화박물관 아시아문화 미디어상징물 영상 제작 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "문화체육관광부 국립아시아문화전당",
+    "budgetAmount": 1681818182.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "박물관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 73,
+    "deadline": "2026-12-03T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01847207&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01862936",
+   "title": "2026. 충북수학체험센터 AI·디지털 기반 전시체험물 개선 사업 입찰 재공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "충청북도교육청 충청북도자연과학교육원",
+    "budgetAmount": 88181818.0,
+    "confidence": "강력추천",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시물"
+    ],
+    "products": [
+     "실물모형및전시물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 68,
+    "deadline": "2026-12-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01862936&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01853998",
+   "title": "진주시 어린이과학관체험공간 전시 설계 및 제작 설치 용역(장기계속계약)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경상남도 진주시",
+    "budgetAmount": 1426363636.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "과학관",
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 71,
+    "deadline": "2026-12-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01853998&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01854489",
+   "title": "2026년 부산수학문화관 AI디지털 전시 콘텐츠 개발 제작 및 설치 제안요청서",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "부산광역시교육청 부산광역시교육청창의융합교육원",
+    "budgetAmount": 200909091.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시콘텐츠"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 70,
+    "deadline": "2026-12-08T16:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01854489&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01854343",
+   "title": "ACC x MORI 국제교육협력 《소우 후지모토의 건축 원초적 미래의 숲》전시 조성 사업",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "문화체육관광부 국립아시아문화전당",
+    "budgetAmount": 392727273.0,
+    "confidence": "참고용",
+    "bidMethod": "규격가격동시",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 66,
+    "deadline": "2026-12-08T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01854343&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01842386",
+   "title": "2027년 국토교통부 뉴미디어 통합 정책홍보 실행 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "국토교통부",
+    "budgetAmount": 1145454545.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [
+     "동영상제작서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 50,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01842386&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01854960",
+   "title": "2027년 해외도서전 전시 운영 위탁 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국출판문화산업진흥원",
+    "budgetAmount": 397469091.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [
+     "전시회기획및대행서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 54,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01854960&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01851096",
+   "title": "우리꽃식물원 산림레포츠시설 제작 및 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경기도 화성시 공원녹지사업소",
+    "budgetAmount": 636363636.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [
+     "기타놀이기구"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 73,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01851096&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01861799",
+   "title": "5 ·18민주화운동기록물 보존서고 전시물 설계 및 제작·설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "전남광주통합특별시 광주청사",
+    "budgetAmount": 2246363636.0,
+    "confidence": "강력추천",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시물"
+    ],
+    "products": [
+     "실물모형및전시물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 79,
+    "deadline": "2027-01-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01861799&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01852097",
+   "title": "영축산 산림복합체험센터 작은도서관 공간디자인 및 디자인가구 제작·설치 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 노원구",
+    "budgetAmount": 227272727.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 61,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01852097&bidPbancOrd=000"
+   }
+  }
+ ]
+}

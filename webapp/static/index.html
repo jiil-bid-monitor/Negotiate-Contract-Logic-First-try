@@ -289,6 +289,14 @@ body.picking { overflow: hidden; }
 #devAnalysis .ana-row .more { grid-column: 2 / -1; margin-top: 6px; font-size: 12px; line-height: 1.65; color: var(--muted); }
 #devAnalysis .ana-bid { border-left: 3px solid var(--brand); padding: 2px 0 2px 12px; }
 #devAnalysis .ana-bid b { color: var(--ink-strong); }
+#devAnalysis .ana-dir { border-collapse: collapse; margin: 0 0 6px; font-size: 13px; width: auto; }
+#devAnalysis .ana-dir th, #devAnalysis .ana-dir td { padding: 4px 20px 4px 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#devAnalysis .ana-dir thead th { font-size: 11.5px; font-weight: 400; color: var(--muted); border-bottom-color: var(--line-strong); }
+#devAnalysis .ana-dir tbody th { font-weight: 600; color: var(--ink-strong); }
+#devAnalysis .ana-dir .num { text-align: right; font-variant-numeric: tabular-nums; }
+#devAnalysis .ana-dir td.up { font-weight: 700; color: var(--brand); }
+#devAnalysis .ana-dir small { font-size: 11px; font-weight: 400; color: var(--muted); }
+#devAnalysis .dir-note { margin: 4px 0 2px; }
 #devAnalysis .ana-req { list-style: none; padding: 0; }
 @media (max-width: 640px) {
   #devAnalysis .ana-head { display: none; }
@@ -4962,7 +4970,7 @@ async function devAnalyze() {
         now: `${c}번 바로 답 못 함`, goal: "", evidence: `${HELP_SETS[tab]?.name || tab} 탭에서 ${c}번 바로 답하지 못함`, effect: "", text: `도우미: '${q}' ${to ? `→ '${to}'` : "새 질문"} (${c}번)` });
     }
     DEV_LAST = { props, head: `판단 ${judged.length}건 기준${judged.length < LOG_AGG_MIN ? ` (${LOG_AGG_MIN}건 미만: 비율이 흔들릴 수 있음)` : ""}${res.runAt ? ` · 최근 수집 ${fmtDT(res.runAt)}` : ""} · 외부 AI 없이 계산`,
-      bid: first.bid || [], reqs: DEV_HELP.filter((r) => devIn(r.at, since) && r.result === "요청").slice(-5).reverse() };
+      bid: first.bid || [], off: first.offset, reqs: DEV_HELP.filter((r) => devIn(r.at, since) && r.result === "요청").slice(-5).reverse() };
     renderDevAnalysis();
   } catch (e) {
     out.innerHTML = `<div class="sub">분석하지 못했습니다: ${esc(String(e.message || e))}</div>`;
@@ -4976,12 +4984,25 @@ function devShown() {
   const list = DEV_LAST.props.slice().sort((a, b) => DEV_LEVEL[a.level] - DEV_LEVEL[b.level]);
   return { shown: list.filter((p) => DEV_SHOW_HIDDEN || !hidden(p)), nHidden: list.filter(hidden).length };
 }
-/** 투찰 방향 — 서버 줄('→ 결론: 이유', 통계 줄)을 결론·이유·통계로 */
+/** 투찰 방향 — 기준 사정률 폭마다 다시 순위 매긴 결과(낮추기·높이기에서 가장 나은 폭)로 숫자를 보임(11/30 사용자 '조금 낮추라는 게 어느 정도야').
+ *  업체 목록이 있는 개찰이 없으면 서버 줄('→ 결론: 이유')만 */
 function devBidDir() {
   const lines = DEV_LAST.bid || [], arrow = lines.find((s) => s.startsWith("→"));
-  if (!arrow) return { short: "판단 전", head: "", why: "", stats: lines.join(" · ") };
-  const [head, ...rest] = arrow.replace(/^→\s*/, "").split(": ");
-  return { short: head.replace(/^기준 사정률을\s*/, ""), head, why: rest.join(": "), stats: lines.filter((s) => s !== arrow).join(" · ") };
+  const [head = "", ...rest] = arrow ? arrow.replace(/^→\s*/, "").split(": ") : [];
+  const facts = [...lines.filter((s) => s !== arrow), rest.join(": ")].filter(Boolean).join(" · ");
+  const off = DEV_LAST.off, g = off?.grid || [], z = g.find((x) => x.d === 0);
+  if (!z) return { short: head ? head.replace(/^기준 사정률을\s*/, "") : "판단 전", sub: "", head, rows: [], worse: "", note: "", facts };
+  const s = (v) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%p`;
+  const order = (a, b) => b.wins - a.wins || b.top5 - a.top5 || b.pass - a.pass || Math.abs(a.d) - Math.abs(b.d);   // 성적표(bidnightly.offset_lines)와 같은 순서
+  const pick = (side) => side.sort(order)[0];
+  const down = pick(g.filter((x) => x.d < 0)), up = pick(g.filter((x) => x.d > 0));
+  const gain = [down, up].filter((x) => x && x.wins > z.wins).sort(order)[0];
+  const worse = down && g.filter((x) => x.d < down.d && x.wins < z.wins).sort((a, b) => b.d - a.d)[0];   // 더 낮추면 1순위가 줄어드는 첫 폭
+  const h = off.holdout;
+  const note = off.ok ? "" : [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? "뒤 절반에서 나아지지 않음" : ""].filter(Boolean).join(" · ");
+  return { short: off.ok ? s(off.best) : gain ? `${s(gain.d)} 후보` : "지금 수준", sub: off.ok ? "" : `확정 전${off.n < off.min ? ` · 개찰 ${off.n} / ${off.min}건` : ""}`,
+    head: "", rows: [["지금", z], ...(down ? [[`${s(down.d)} 낮추기`, down]] : []), ...(up ? [[`${s(up.d)} 높이기`, up]] : [])],
+    worse: worse ? `${s(worse.d)}부터는 1순위 ${worse.wins}건` : "", note, facts, n: off.n };
 }
 // 분석 결과 = 요약 칸 + 한 줄 표(단계 · 항목 · 지금 · 제안 기준) + 투찰 방향 · 요청 (11/30 사용자 '한눈에 알아볼 수 있게')
 function renderDevAnalysis() {
@@ -5004,14 +5025,25 @@ function renderDevAnalysis() {
   $("devAnalysis").innerHTML = `<div class="ana-tiles">`
       + tile("제안", String(cnt("제안")), cnt("보류") ? `보류 ${cnt("보류")}` : "", cnt("제안") > 0)
       + tile("참고", String(cnt("참고")), [cnt("적용됨") ? `적용됨 ${cnt("적용됨")}` : "", nHidden ? `숨김 ${nHidden}` : ""].filter(Boolean).join(" · "))
-      + tile("투찰 방향", dir.short, "")
+      + tile("투찰 방향", dir.short, dir.sub)
       + tile("요청", String(reqs.length), reqs[0]?.q || "")
     + `</div><div class="ana-meta">${esc(DEV_LAST.head)}</div>`
     + (shown.length ? `<ul class="ana-list"><li class="ana-head" aria-hidden="true"><span>단계</span><span>항목</span><span>지금</span><span>제안 기준</span><span></span></li>${shown.map(row).join("")}</ul>` : "")
     + (nHidden ? `<button type="button" class="linkish" data-prop-toggle>${DEV_SHOW_HIDDEN ? "숨긴 것 가리기" : `숨긴 것 ${nHidden}건 보기`}</button>` : "")
-    + `<h5>투찰 방향</h5><div class="ana-bid">${dir.head ? `<b>${esc(dir.head)}</b>${dir.why ? `<div>${esc(dir.why)}</div>` : ""}` : ""}${dir.stats ? `<div class="sub">${esc(dir.stats)}</div>` : ""}</div>`
+    + `<h5>투찰 방향</h5><div class="ana-bid">${dir.rows.length ? devDirTable(dir) : dir.head ? `<b>${esc(dir.head)}</b>` : ""}${dir.facts ? `<div class="sub">${esc(dir.facts)}</div>` : ""}</div>`
     + (reqs.length ? `<h5>요청</h5><ul class="ana-req">${reqs.map((r) => `<li>${esc(r.q)}${r.who ? ` <span class="sub">${esc(r.who)}</span>` : ""}</li>`).join("")}</ul>` : "");
   $("devAnalysisCopy").hidden = false;
+}
+/** 기준 사정률 폭 표 — 지금 · 낮추기 · 높이기의 1순위 · 5위 안 · 하한선 통과(지금보다 나으면 굵게 + 차이) */
+function devDirTable(dir) {
+  const z = dir.rows[0][1], cell = (x, k) => {
+    const d = x[k] - z[k];
+    return `<td class="num${x !== z && d > 0 ? " up" : ""}">${x[k]}${x !== z && d ? ` <small>${d > 0 ? "+" : "−"}${Math.abs(d)}</small>` : ""}</td>`;
+  };
+  return `<table class="ana-dir"><thead><tr><th>기준 사정률</th><th class="num">1순위</th><th class="num">5위 안</th><th class="num">하한선 통과</th></tr></thead><tbody>`
+    + dir.rows.map(([lab, x]) => `<tr><th>${esc(lab)}</th>${cell(x, "wins")}${cell(x, "top5")}${cell(x, "pass")}</tr>`).join("")
+    + `</tbody></table><div class="sub">개찰 ${dir.n}건 다시 순위${dir.worse ? ` · ${esc(dir.worse)}` : ""}</div>`
+    + (dir.note ? `<div class="dir-note"><b>확정 전</b> ${esc(dir.note)}</div>` : "");
 }
 /** '결과 복사' — 접힌 근거까지 글로 */
 function devAnalysisText() {
@@ -5021,7 +5053,9 @@ function devAnalysisText() {
     lines.push(`[${p.level}] ${p.title}${p.now ? ` — 지금: ${p.now}` : ""}${p.goal ? ` · 제안 기준: ${p.goal}` : ""}`);
     for (const m of [p.evidence, p.effect, p.examples].filter(Boolean)) lines.push(`    ${m}`);
   }
-  lines.push("", `투찰 방향: ${dir.head || dir.short}${dir.why ? ` (${dir.why})` : ""}`, ...(dir.stats ? [`    ${dir.stats}`] : []));
+  lines.push("", `투찰 방향: ${dir.short}${dir.sub ? ` (${dir.sub})` : ""}`,
+    ...dir.rows.map(([lab, x]) => `    ${lab}: 1순위 ${x.wins} · 5위 안 ${x.top5} · 하한선 통과 ${x.pass}`),
+    ...[dir.worse, dir.note, dir.facts].filter(Boolean).map((t) => `    ${t}`));
   if (DEV_LAST.reqs.length) lines.push("", "요청", ...DEV_LAST.reqs.map((r) => `    ${r.q}${r.who ? ` (${r.who})` : ""}`));
   return lines.join("\n");
 }

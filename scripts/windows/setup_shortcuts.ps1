@@ -77,6 +77,21 @@ try {
     $lanIp = $udp.Client.LocalEndPoint.Address.ToString()
     $udp.Close()
 } catch { }
+if (-not $lanIp -or $lanIp -like '127.*' -or $lanIp -like '169.254.*' -or $lanIp -eq '0.0.0.0') {
+    $lanIp = $null
+    try {
+        $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Sort-Object RouteMetric | Select-Object -First 1
+        $lanIp = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop |
+                  Where-Object { $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress
+    } catch { }
+}
+if (-not $lanIp) {
+    try {
+        $lanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
+                  Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+                  Select-Object -First 1).IPAddress
+    } catch { }
+}
 
 $icon = Join-Path $PSScriptRoot 'jiil.ico'
 $ansi = [System.Text.Encoding]::Default   # .url 파일은 Windows 기본 인코딩으로 읽힘
@@ -103,6 +118,7 @@ function Write-Lnk($path, $arguments, $minimized) {
 foreach ($f in @($oldSite, $oldUpdate)) { if (Test-Path $f) { Remove-Item $f } }   # 예전 판 아이콘
 Write-Lnk $siteLnk "--cd=`"$repo`" -c `"bash scripts/windows/update_and_start.sh --open`"" $false
 if ($lanIp) { Write-UrlFile $teamUrl "http://${lanIp}:$port/?t=$token" $false }
+else { Write-Host '!! 이 PC의 사내 주소를 찾지 못해 팀원용 아이콘은 만들지 않았습니다.' }
 Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
 
 Write-Host ''

@@ -173,7 +173,9 @@ const CO = new URLSearchParams(location.search).get("co") || "";
 async function api(path, body) {
   path = path.replace(/^\/api/, BASE);
   if (CO) path += (path.includes("?") ? "&" : "?") + "co=" + encodeURIComponent(CO);
-  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  // 연결 오류는 영어('Failed to fetch')가 아니라 한국어로(11/30)
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {})
+    .catch(() => { throw new Error("서버에 연결하지 못했습니다"); });
   const j = await r.json().catch(() => ({error:"응답을 읽지 못함"}));
   if (!r.ok) throw new Error(j.error || r.status);
   return j;

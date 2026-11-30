@@ -286,6 +286,7 @@
     $("#cAItems").innerHTML = "";
     $("#cNotes").innerHTML = "";
     SLOTS = []; SELECTED.clear(); AUTO = []; $("#cAuto").textContent = "-";
+    REC_TICKET++;  // 앞 공고 추천이 늦게 와도 버림
     LAST_NOTICE = null; REC_BID_EDITED = false; $("#cRecOut").value = ""; syncRecActual();
     WORK = ""; REC_METHOD = ""; NET_RULE = null; REGION_LIMITED = null; REC_PICK = null; REC_OPTIONS = []; REC_LAST = null; NEGO = null; $("#cRec").textContent = "";
     render();
@@ -297,9 +298,11 @@
     $("#cNo").value = no;
     lookupMsg("불러오는 중…");
     $("#cLookup").disabled = true;
+    let d = null;
     try {
-      const d = await api(`/api/bidcalc?no=${encodeURIComponent(no)}`);
-      if (d.lookup_error) { lookupMsg("나라장터 조회 실패: 잠시 뒤 다시 불러오세요", true); return; }
+      d = await api(`/api/bidcalc?no=${encodeURIComponent(no)}`);
+      // 조회 실패면 앞 공고 값이 남아 추천·투찰 기록이 앞 공고 기준이 됐음(11/30 교차 검증) — 비움
+      if (d.lookup_error) { clearForm(); lookupMsg("나라장터 조회 실패: 잠시 뒤 다시 불러오세요", true); return; }
       if (d.found === false) { clearForm(); badNo(`공고번호 ${d.notice_no || no}를 나라장터에서 찾지 못했습니다. 공고번호를 확인해 다시 입력하세요`); return; }
       const text = (id, v) => { $(id).textContent = v || "-"; };
       LAST_NOTICE = { noticeNo: d.notice_no || no.replace(/-\d+$/, ""), noticeOrd: d.notice_ord || "", title: d.title || "",
@@ -355,6 +358,7 @@
       if (NEGO) renderNego();  // 협상 공고 — 하한율이 없어 사정률 추천 대신 가격 점수표(11/12)
       else if (d.basis != null && d.lower_rate != null) recommend();
     } catch (err) {
+      if (!d) clearForm();  // 웹앱에 못 닿음 — 앞 공고 값이 남지 않게
       lookupMsg(`실패: ${err.message}`, true);
     } finally {
       $("#cLookup").disabled = false;

@@ -1087,7 +1087,7 @@ class PostAward:
         target = (folder / rel).resolve() if rel else folder
         if (target != folder and folder not in target.parents) or not target.is_dir():
             raise ValueError("폴더를 찾지 못했습니다")
-        files = [f for f in sorted(target.rglob("*")) if f.is_file() and not f.name.startswith("~$")
+        files = [f for f in sorted(target.rglob("*")) if f.is_file() and not f.name.startswith(("~$", "."))  # '.awardsync' 같은 표시 파일 빼고
                  and (since is None or f.stat().st_mtime >= since)]
         if not files:
             raise ValueError("폴더가 비어 있습니다" if since is None else "새로 더해진 파일이 없습니다")

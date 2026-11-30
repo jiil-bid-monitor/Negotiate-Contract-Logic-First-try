@@ -29,6 +29,7 @@ LOST_DIR = "탈락"
 BID_DIR = "입찰"
 PROJECT_LOST_DIR = "_탈락"  # 사업 폴더 쪽 탈락 — '입찰\_탈락'(11/30 사용자)
 SLACK = 2.0  # 초 — 공유 폴더마다 시각 정밀도가 달라 이만큼은 같은 시각으로 봄
+MARK = ".awardsync"  # NAS 공고 폴더 안 '사업 폴더와 맞춘 적 있음' 표시(점으로 시작해 맞추기·zip엔 안 들어감)
 
 
 def _skip(p: Path) -> bool:
@@ -44,29 +45,34 @@ def sync_once(nas: Path, share: Path) -> dict:
     return done
 
 
-def _sync_dir(a_root: Path, b_root: Path, done: dict) -> None:
-    rels = set()
+def _sync_dir(a_root: Path, b_root: Path, done: dict, prefer_b: bool = False) -> int:
+    """`prefer_b`면 둘 다 있는 파일은 시각과 상관없이 b(사내 공유) 쪽 — NAS 폴더를 새로 만든 첫 맞춤(sync_projects).
+    돌려주는 값 = NAS 쪽으로 못 옮긴(또는 시각을 못 읽은) 파일 수."""
+    rels, failed = set(), 0
     for root in (a_root, b_root):
         if root.is_dir():
             rels |= {p.relative_to(root) for p in root.rglob("*") if p.is_file() and not _skip(p)}
     for rel in sorted(rels):
         a, b = a_root / rel, b_root / rel
+        key = ""
         try:
             if a.exists() and b.exists():
                 ta, tb = a.stat().st_mtime, b.stat().st_mtime
                 if abs(ta - tb) <= SLACK:
                     continue
-                src, dst, key = (b, a, "to_nas") if tb > ta else (a, b, "to_share")
+                src, dst, key = (b, a, "to_nas") if tb > ta or prefer_b else (a, b, "to_share")
             else:
                 src, dst, key = (a, b, "to_share") if a.exists() else (b, a, "to_nas")
             if key == "to_nas" and not a_root.is_dir():  # 맞추는 도중 NAS가 폴더를 탈락으로 옮김 — 되살리지 않음(11/30 교차 검증)
-                return
+                return failed + 1
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
             done[key] += 1
         except OSError as err:  # 엑셀에서 열려 있는 파일 등 — 다음 차례에 다시
             done["errors"] += 1
+            failed += key != "to_share"
             logging.debug("낙찰후서류 맞추기 건너뜀 %s: %s", rel, err)
+    return failed
 
 
 def free_path(p: Path) -> Path:
@@ -131,7 +137,16 @@ def sync_projects(nas: Path, project_root: Path, target=project_target) -> dict:
                     except OSError as err:
                         logging.debug("탈락 사본 되돌리기 건너뜀 %s: %s", back, err)
                         continue
-                _sync_dir(f, t, done)
+                # NAS 폴더를 새로 만들었으면('서류 다시 만들기' 등) 막 복사한 표준틀이 더 늦은 시각이라 담당자가 고친 사업 폴더 파일을 덮었음
+                # → 표시(MARK)가 없는 NAS 폴더의 첫 맞춤은 사업 폴더 쪽이 이김, NAS 쪽으로 못 옮긴 파일 없이 끝나야 표시를 남김(11/30 교차 검증 —
+                # 사업 폴더 쪽 엑셀이 열려 있어 그쪽으로 못 쓴 것은 상관없음: 그것까지 기다리면 그동안 웹앱이 NAS에 쓴 값이 계속 되돌려짐)
+                first = not (f / MARK).exists()
+                failed = _sync_dir(f, t, done, prefer_b=first)
+                if first and not failed and f.is_dir():
+                    try:
+                        (f / MARK).touch()
+                    except OSError as err:
+                        logging.debug("맞춤 표시 남기기 건너뜀 %s: %s", f, err)
     return done
 
 
@@ -262,6 +277,24 @@ def selfcheck() -> None:
         bid.rename(moved)
         (r2 / "3.txt").write_text("웹앱", encoding="utf-8")
         assert sync_projects(nas, root)["to_share"] == 1 and (moved / "3.txt").is_file() and not bid.exists()
+        # NAS 폴더를 지우고 다시 만듦('서류 다시 만들기'): 막 복사한 틀(늦은 시각)이 담당자가 고친 사업 폴더 파일을 덮지 않음
+        r7 = nas / "공사" / "R7_G"
+        (r7 / "1_계약").mkdir(parents=True)
+        (r7 / "1_계약" / "c.xlsx").write_text("틀", encoding="utf-8")
+        assert sync_projects(nas, root)["to_share"] == 1 and (r7 / MARK).is_file()
+        p7 = root / BID_DIR / "R7_G" / "1_계약" / "c.xlsx"
+        p7.write_text("담당자가 채움", encoding="utf-8")
+        old = time.time() - 600  # 담당자가 고친 지 10분
+        os.utime(p7, (old, old))
+        shutil.rmtree(r7)
+        (r7 / "1_계약").mkdir(parents=True)
+        (r7 / "1_계약" / "c.xlsx").write_text("틀", encoding="utf-8")  # 지금 시각
+        assert sync_projects(nas, root)["to_nas"] == 1, "새로 만든 NAS 폴더의 첫 맞춤은 사업 폴더 쪽"
+        assert p7.read_text(encoding="utf-8") == "담당자가 채움" == (r7 / "1_계약" / "c.xlsx").read_text(encoding="utf-8")
+        (r7 / "1_계약" / "c.xlsx").write_text("웹앱", encoding="utf-8")
+        t = time.time() + 10
+        os.utime(r7 / "1_계약" / "c.xlsx", (t, t))
+        assert sync_projects(nas, root)["to_share"] == 1 and p7.read_text(encoding="utf-8") == "웹앱"  # 그다음부터는 늦게 고친 쪽
         # 그리다: NAS 낙찰후서류/그리다 → 그리다 서버 폴더의 가장 최근 '[진행중]_연도_공사진행_그리다', 끝난 사업은 '[진행완료]'
         groot, g = Path(d) / "04_그리다", nas / GRIDA / "물품·용역" / "R3_C"
         (g / "1_계약").mkdir(parents=True)

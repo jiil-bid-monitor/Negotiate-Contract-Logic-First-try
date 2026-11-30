@@ -467,7 +467,7 @@ class Schedule:
         """카드 마감(D-N 기준) = 자격등록·입찰·의견등록(사전규격) 마감 중 **가장 이른 것**(2026-10-19 통합 결정 4번 —
         10/02의 우선순위 방식을 바꿈). 셋 다 비었을 때만 첨부 공고문의 참가등록·제출 마감을 쓴다.
         공동수급협정 마감은 공동수급으로 참가할 때만 의미가 있어 계산에서 뺀다(지나도 단독 참가는 가능) — 팝업(`all_deadlines`)에만 보인다.
-        이 날짜가 지나면 수집 단계에서 뺀다(`pipeline.drop_expired`)."""
+        빼는 기준은 `cutoff`(자격등록 마감 우선, `pipeline.drop_expired`)."""
         api = [
             (label, dt)
             for label, dt in (
@@ -522,10 +522,18 @@ class Schedule:
             return None
         return (earliest[1] - now).days
 
+    @property
+    def cutoff(self) -> tuple[str, datetime] | None:
+        """공고를 목록에서 뺄 기준 = 입찰참가자격 등록 마감(2026-11-30 사용자 결정 — 그 날이 지나면 과업이 맞아도 등록을
+        못 하니, 그 전까지는 웹앱에 계속 보임). 자격등록 마감이 없으면 카드 마감(`earliest`)."""
+        if self.qualification_deadline is not None:
+            return ("자격등록 마감", self.qualification_deadline)
+        return self.earliest
+
     def is_expired(self, now: datetime) -> bool:
-        """기준 마감(`earliest`)이 지났는가. 마감 정보가 없으면 False(남김)."""
-        earliest = self.earliest
-        return earliest is not None and earliest[1] < now
+        """뺄 기준(`cutoff`)이 지났는가. 마감 정보가 없으면 False(남김)."""
+        cut = self.cutoff
+        return cut is not None and cut[1] < now
 
 
 def build_schedule(notice: Notice) -> Schedule:

@@ -832,8 +832,9 @@ class TestSchedule(unittest.TestCase):
         s = screen.Schedule(qualification_deadline=datetime(2026, 9, 26, 18), joint_agreement_deadline=None,
                             bid_deadline=datetime(2026, 9, 25, 10), opinion_deadline=None)
         self.assertEqual(s.earliest, ("입찰 마감", datetime(2026, 9, 25, 10)))
-        self.assertTrue(s.is_expired(datetime(2026, 9, 25, 11)))
-        self.assertFalse(s.is_expired(datetime(2026, 9, 25, 9)))
+        # 빼는 기준은 자격등록 마감(2026-11-30) — 입찰 마감이 먼저 지나도 자격등록 마감 전이면 남김
+        self.assertFalse(s.is_expired(datetime(2026, 9, 25, 11)))
+        self.assertTrue(s.is_expired(datetime(2026, 9, 26, 19)))
         self.assertFalse(screen.Schedule(None, None, None).is_expired(NOW), "마감 정보 없으면 남김")
 
     def test_missing_schedule_returns_none(self):

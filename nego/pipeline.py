@@ -132,6 +132,8 @@ class RunStats:
     prespec_requested: bool = False
     prespec_fetched: int = 0
     prespec_error: str | None = None
+    # 이번 조회에서 받은 공고번호 전부(범위 밖·취소 포함) — 웹앱이 지난 결과의 공고를 이어 붙일 때 이번에 다시 본 공고는 건너뛴다
+    seen_numbers: set[str] = field(default_factory=set)
 
 
 def window_begin(now: datetime, lookback_days: int) -> datetime:
@@ -365,7 +367,7 @@ def build_candidates(
 
 
 def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) -> list[Candidate]:
-    """기준 마감(자격등록·입찰·의견등록 중 가장 이른 것, `Schedule.earliest`)이 지난 후보를 제외 목록으로 옮긴다
+    """뺄 기준(자격등록 마감, 없으면 자격등록·입찰·의견등록 중 가장 이른 것 — `Schedule.cutoff`, 2026-11-30)이 지난 후보를 제외 목록으로 옮긴다
     (2026-10-19 통합 결정 4번 — 마감 지난 공고는 화면·보고 어디에도 안 보임). 첨부 공고문의 제출기한으로 마감을
     채우는 공고가 있어 첨부를 읽은 **뒤에** 부른다. 마감 정보가 없으면 남긴다."""
     kept = []
@@ -373,7 +375,7 @@ def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) ->
         if not c.schedule.is_expired(now):
             kept.append(c)
             continue
-        label, dt = c.schedule.earliest
+        label, dt = c.schedule.cutoff
         reason = "마감 지남"
         stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1
@@ -461,5 +463,6 @@ def run(
     else:
         log.info("참가가능지역: 공고 %d건분 수신", len(region_map))
 
+    stats.seen_numbers = {n.notice_no for n in notices if n.notice_no}
     candidates = build_candidates(notices, config, license_groups, region_map, now, stats, categories)
     return candidates, stats, notices

@@ -74,6 +74,9 @@ class ScreenConfig:
     # 제외 키워드와 관심 키워드가 공고명에 함께 있으면 빼지 않고 "검토 필요"로 남긴다(2026-09-30 사용자 결정 —
     # 담당자 판단을 쌓아 제외 키워드를 고치려고). 웹앱만 켠다 — CLI·자동 발송은 예전처럼 제외.
     review_conflicts: bool = False
+    # 공고명이 건축 설계용역이면 제외 키워드 '건축'을 안 따지고 관심 키워드로 받아 '건축 설계' 탭에(2026-11-30 사용자 결정 —
+    # 설계 뒤 공사까지 이어지게 영업 차원에서 볼 공고). 웹앱만 켠다 — CLI·자동 발송은 예전처럼 제외.
+    arch_design: bool = False
 
 
 @dataclass
@@ -107,6 +110,8 @@ class ScreenResult:
     local_match: str | None = None
     # 그 경로의 지역 이름 — 지일 '정선', 그리다 '파주'(회사 보유 자격 파일 localRoutePlace, 2026-11-24). 표시 '정선 사업'·'파주 사업'
     local_place: str | None = None
+    # 건축 설계용역 — 웹앱 '건축 설계' 탭에만(보유 면허·지역 제한으로 빼지 않음)
+    arch_design: bool = False
 
     @property
     def section(self) -> str | None:
@@ -305,11 +310,30 @@ def _no_match_detail(notice: Notice, config: ScreenConfig, industry_hits: list[s
     }
 
 
+ARCH_WORD = "건축"
+
+
+def is_arch_design(notice: Notice, config: ScreenConfig) -> bool:
+    """공고명이 건축 설계용역인가 — '건축'(예외 '실내건축' 빼고)·'설계'·'용역'이 모두 있음(띄어쓰기 무시)."""
+    title = _squash(notice.title)
+    return ("설계" in title and "용역" in title
+            and _match_exclude(notice, [ARCH_WORD], config.exclude_exceptions) is not None)
+
+
 def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
     hard_word = _match_exclude(notice, config.hard_exclude_keywords, config.exclude_exceptions)
     if hard_word:
         return ScreenResult(matched=False, confidence=None, excluded_by="제외키워드", excluded_reason=hard_word)
     excluded_word = _match_exclude(notice, config.exclude_keywords, config.exclude_exceptions)
+    if excluded_word and config.arch_design and is_arch_design(notice, config):
+        # '건축'만 빼고 다시 봄 — 다른 제외 키워드가 있으면 예전처럼(검토 필요·제외), 관심 키워드가 있어야 받음
+        rest = replace(config, arch_design=False,
+                       exclude_keywords=[w for w in config.exclude_keywords if _squash(w) != ARCH_WORD])
+        result = screen(notice, rest)
+        if result.matched and result.confidence != "검토필요" and result.matched_keywords:
+            result.arch_design = True
+            result.confidence = "참고용"
+            return result
     if excluded_word and config.review_conflicts and _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types):
         # 관심 키워드도 있다 — 제외하지 않고 아래 해외 조건만 거친 뒤 "검토 필요"로 둔다.
         # (품명코드 일치만으로 올리는 건 2026-10-01 넣었다가 사용자 결정으로 뺌 — 관심 키워드가 있을 때만.)

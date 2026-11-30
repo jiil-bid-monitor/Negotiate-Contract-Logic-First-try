@@ -1418,7 +1418,8 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
         f = _PLEDGE_FOR.search(text)
         if f:
             mode = _sq(f.group(1))
-        if sq.startswith("확인자") or sq == "접수자":  # 접수증 '접 수 자' 줄은 발주기관이 적음
+        if sq.startswith(("확인자", "서약집행자", "집행자")) or "공무원" in sq[:14] or sq == "접수자":
+            # 접수증 '접 수 자'·보안 서약서 '서약 집행자 (담당 공무원)' 줄은 발주기관이 적음(11/30)
             left = 0
             continue
         # 접수증 '제 출 자' 줄은 비움(11/25 사용자: 누가 제출하는지 모름 — 같은 날 '제출자 = 대표자'를 되돌림)
@@ -2882,6 +2883,8 @@ def _shrink_seal_values(before: str, after: str, chars: "_Chars | None") -> str:
             width = sum(sum(chars.char_width(m.group(2), ch) for ch in text(m)) for m in runs)
             if not runs or width <= 0:
                 continue
+            if re.search(r"<(?:[\w.-]+:)?tab\b", after[ps + runs[-1].end():at]):
+                continue  # 값 뒤 탭이 '(서명)' 자리를 맞추는 줄 — 탭 멈춤 자리라 값 너비와 상관없음(11/30 보안 서약서 성명 7pt로 줄던 것)
             need = (xa - xb) * (2 if align == "CENTER" else 1)  # 가운데 정렬은 줄인 만큼의 반만 옮겨 감(빈칸 맞춤이 나머지를 채움)
             todo.append((ps, runs, max(0.0, (width - need) / width)))
         if not todo:

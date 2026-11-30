@@ -90,7 +90,7 @@ def to_row(candidate: Any, collected_at: datetime) -> list[Any]:
         n.budget if n.budget is not None else "",
         sanitize(_fmt(earliest[1]) if earliest else ""),
         sanitize(n.award_method or ""),
-        sr.confidence or "",
+        "",  # 추천등급 칸 — 참고용·강력추천은 안 씀(11/30 사용자), 뒤 칸이 당겨지지 않게 칸만 남김
         sanitize(match_reason(candidate)),
         f"몽골: {sr.mongolia}" if getattr(sr, "overseas_flag", False) and getattr(sr, "mongolia", None) else "",
         n.detail_url or "",

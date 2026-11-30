@@ -32,6 +32,7 @@
 
 - 웹앱은 11/26에 뺐는데 메일 본문 카드(`email_html._card`)·첨부 HTML 리포트 표(`report.py`)엔 남아 있었음 → 둘 다 뺌(업무 칩은 그대로). 콘솔·CSV '신뢰도' 칸은 그대로.
   시험 `test_row_shows_worktype_badge_without_confidence`.
+- (이어서 사용자 요청) 판단 기록 CSV(화면 `downloadLogCsv`·`report_log.CSV_HEAD`)에서 '추천등급' 열 뺌, 피드백 시트 '추천등급' 칸(I)은 값만 비움(칸을 빼면 뒤 판단 칸이 당겨짐 — 시트는 앞으로 안 쓸 예정). 목록 순서(같은 날 마감이면 강력추천 먼저)는 그대로.
 
 ## 2026-11-30 — 개발자 탭 '분석하기' 결과를 한눈에 (브랜치 `claude/dev-analysis-layout`, 사용자 '보기 불편해')
 

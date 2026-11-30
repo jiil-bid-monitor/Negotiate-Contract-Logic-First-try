@@ -231,7 +231,7 @@ def log_status(p: dict[str, Any], now: datetime) -> str | None:
 
 
 CSV_HEAD = ["판단일시", "판단", "주된 사유", "사유", "판단자", "담당", "공고번호", "공고명", "구분", "업무", "수요기관",
-            "사업금액(원)", "추천등급", "낙찰방법", "관심 키워드", "등록 품목", "수집 경로", "보유 면허(경로)", "계약방법", "싱크로율(%)", "마감", "링크", "보고일", "보고"]
+            "사업금액(원)", "낙찰방법", "관심 키워드", "등록 품목", "수집 경로", "보유 면허(경로)", "계약방법", "싱크로율(%)", "마감", "링크", "보고일", "보고"]
 
 
 def _kst_datetime(iso: Any) -> str:
@@ -271,7 +271,7 @@ def decisions_csv(records: dict[str, dict[str, Any]], now: datetime) -> str:
             ", ".join(p.get("tags") or []) if d else "", (p.get("reason") or "") if d else "",
             (p.get("decidedBy") or "") if d else "", p.get("owner") or "",
             p.get("noticeNo"), p.get("title"), m.get("sourceType"), m.get("businessType"), m.get("institution"),
-            m.get("budgetAmount"), m.get("confidence"), m.get("bidMethod"), ", ".join(m.get("keywords") or []),
+            m.get("budgetAmount"), m.get("bidMethod"), ", ".join(m.get("keywords") or []),
             ", ".join(m.get("products") or []), " + ".join(m.get("paths") or []), ", ".join(m.get("licenses") or []),
             m.get("contractMethod"), m.get("score"), m.get("deadline"), m.get("detailUrl"),
             ", ".join(_unique([r.get("date", "") for r in reports])),

@@ -5724,3 +5724,39 @@ def test_seal_move_check_catches_pulled_seal():
     before = para("대 표 자 :" + " " * 20 + "(인)")
     assert seal_moves(before, para("대 표 자 : 홍길동" + " " * 13 + "(인)"), chars) == []
     assert seal_moves(before, para("대 표 자 : 홍길동 (인)"), chars) == ["대 표 자 : 홍길동"]
+
+
+def test_pledge_officer_rows_blank_and_tab_seal_name_size(tmp_path: Path):
+    """(11/30 사용자 제보 — 보안 서약서) '서약 집행자 (담당 공무원)' 소속 칸에 회사명이 들어가던 것 → 비움,
+    서약자 '성 명 : [탭…](서명)' 줄의 이름이 탭 폭 어림 때문에 7pt로 줄던 것 → 다른 값과 같은 크기."""
+    from quantdocs.fill import fill_hwpx
+
+    tab = '<hp:tab width="4000" leader="0" type="1"/>'
+
+    def para(t):
+        return f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = "".join(para(t) for t in (
+        "년       월     일",
+        f"서   약   자{tab}{tab}{tab}업   체   명 : ",
+        f"(용역업체 대표자){tab}직        위 : ",
+        f"{tab}{tab}{tab}{tab}성        명 : {tab}{tab}{tab}(서명)",
+        f"{tab}{tab}{tab}{tab}생 년  월 일 : ",
+        f"서약  집행자{tab}{tab}{tab}소        속 : ",
+        f"(담당 공무원){tab}{tab}{tab}직        위 :",
+        f"{tab}{tab}{tab}{tab}성        명 : {tab}{tab}{tab}(서명)",
+        f"{tab}{tab}{tab}{tab}생 년  월 일 :"))
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "대표자 주민등록번호": "670222-2******"})
+    src = _mini_hwpx(tmp_path / "s.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charProperties><hh:charPr id="0" height="1200"></hh:charPr></hh:charProperties>'
+                                          '<hh:paraPr id="0"><hh:align horizontal="LEFT"/></hh:paraPr></hh:head>')
+    fill_hwpx(src, tmp_path / "o.hwpx", v)
+    z = zipfile.ZipFile(tmp_path / "o.hwpx")
+    xml = z.read("Contents/section0.xml").decode()
+    text = re.sub(r"<[^>]+>", "", xml)
+    assert "명 : 홍길동" in text, text
+    assert text.count("(주)가상") == 1, text  # 서약자 업체명만, 집행자 소속은 비움
+    head = z.read("Contents/header.xml").decode()
+    used = set(re.findall(r'charPrIDRef="(\d+)"', xml))
+    heights = {re.search(rf'<hh:charPr id="{i}"[^>]*height="(\d+)"', head).group(1) for i in used}
+    assert heights == {"1200"}, heights  # 값이 7pt로 줄지 않음

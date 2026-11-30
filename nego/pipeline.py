@@ -132,6 +132,8 @@ class RunStats:
     prespec_requested: bool = False
     prespec_fetched: int = 0
     prespec_error: str | None = None
+    # 이번 조회에서 받은 공고번호 전부(범위 밖·취소 포함) — 웹앱이 지난 결과의 공고를 이어 붙일 때 이번에 다시 본 공고는 건너뛴다
+    seen_numbers: set[str] = field(default_factory=set)
 
 
 def window_begin(now: datetime, lookback_days: int) -> datetime:
@@ -461,5 +463,6 @@ def run(
     else:
         log.info("참가가능지역: 공고 %d건분 수신", len(region_map))
 
+    stats.seen_numbers = {n.notice_no for n in notices if n.notice_no}
     candidates = build_candidates(notices, config, license_groups, region_map, now, stats, categories)
     return candidates, stats, notices

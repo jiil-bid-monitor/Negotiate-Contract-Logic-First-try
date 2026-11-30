@@ -74,6 +74,30 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
     return {"docs_from": None, "docs": []}
 
 
+def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
+               now: datetime) -> list[dict[str, Any]]:
+    """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
+    (자격등록·입찰·의견등록 중 가장 이른 것 = 카드 마감)이 안 지났으면 수집 기간과 상관없이 웹앱에 계속 보임). 이번에 받은 공고(`seen` — 범위 밖·취소·제외 포함)는 이번 판정을 따르고,
+    마감 정보가 없는 공고는 끝을 몰라 안 붙인다. 화면 모양이 다른 예전 결과에서는 안 가져온다."""
+    if not prev or prev.get("format") != RESULT_FORMAT:
+        return []
+    have = {c.get("notice_no") for c in cards}
+    out = []
+    for c in prev.get("candidates") or []:
+        no = c.get("notice_no")
+        if not no or no in seen or no in have:
+            continue
+        cut = c.get("deadline")
+        try:
+            if not cut or datetime.fromisoformat(cut) < now:
+                continue
+        except ValueError:
+            continue
+        have.add(no)
+        out.append(c)
+    return out
+
+
 def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set(), set()),
               interest: Callable[[Any], list[str]] | None = None) -> dict[str, Any]:
     """Candidate 1건 → 카드 1장. 후보/제외 공고 모두 같은 모양.
@@ -394,6 +418,16 @@ class Collector:
                     "period_begin": _iso(stats.period_begin), "period_end": _iso(stats.period_end),
                 },
             }
+            seen = getattr(stats, "seen_numbers", None)
+            if seen:  # 이번 조회가 끝까지 됐을 때만(받은 공고가 없으면 이어 붙이지 않음)
+                kept = carry_over(self.store.latest_run(), payload["candidates"], seen, datetime.now())
+                if kept:
+                    payload["candidates"].extend(kept)
+                    # 마감 임박 순(서버 순서)을 지킴 — 같은 날짜 안의 순서는 그대로
+                    payload["candidates"].sort(key=lambda c: (c.get("deadline") is None, (c.get("deadline") or "")[:10]))
+                    payload["stats"]["candidates"] = len(payload["candidates"])
+                    payload["stats"]["carried"] = len(kept)
+                    log.info("지난 수집에서 이어 받은 공고 %d건 (마감 전)", len(kept))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)
             job.pct, job.stage = 100, "완료"
             log.info("수집 완료: 후보 %d건 · 제외 %d건", len(payload["candidates"]), len(payload["rejected"]))

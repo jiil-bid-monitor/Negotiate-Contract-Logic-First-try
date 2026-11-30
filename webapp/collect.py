@@ -157,6 +157,7 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         # "몽골 공고 유력" 근거 — 공고명·첨부 장소의 몽골·몽골 지명(2026-10-19 사용자 요청, 예전 "해외의심 몽골")
         "overseas_mongolia": getattr(candidate, "mongolia", None),
         "review_exclude": candidate.screen_result.review_exclude,
+        "arch_design": getattr(candidate.screen_result, "arch_design", False),
         "is_candidate": candidate.is_candidate,
         "excluded_reason": candidate.excluded_reason,
         # 키워드·세부품명 하나만 안 맞은 공고 — 제외 탭 '세부품명 미달'에 싣는다(2026-10-20 팀원 레포 이식)
@@ -346,6 +347,7 @@ class Collector:
             config.lookback_days = days
         # 관심·제외 키워드가 함께 있는 공고는 빼지 않고 "검토 필요"로 — 웹앱에서만 (CLI·자동 발송은 예전처럼 제외)
         config.screen.review_conflicts = True
+        config.screen.arch_design = True  # 건축 설계용역 → '건축 설계' 탭 (웹앱만, 2026-11-30)
         now = datetime.now()
         candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period)
         if attachments:

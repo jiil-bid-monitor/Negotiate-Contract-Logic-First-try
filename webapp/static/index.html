@@ -2357,6 +2357,8 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
     <div class="tabs" role="tablist">
       <span class="tab-group">
       <button role="tab" aria-selected="true" data-tab="live">실제 공고</button>
+      <!-- 건축 설계용역 — 설계 뒤 공사까지 이어지게 영업 차원에서 보는 공고(2026-11-30 사용자 결정) -->
+      <button role="tab" aria-selected="false" data-tab="arch">건축 설계</button>
       <button role="tab" aria-selected="false" data-tab="calc">투찰 계산기</button>
       <button role="tab" aria-selected="false" data-tab="quant">정량평가서</button>
       <button role="tab" aria-selected="false" data-tab="award">낙찰 후 서류</button>
@@ -2426,6 +2428,22 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
       <div id="reviewList"></div>
     </details>
     <nav class="jump" id="jumpNav" aria-label="목록 바로가기" hidden></nav>
+  </section>
+
+  <section id="tab-arch" hidden>
+    <div class="toolbar ex-tools">
+      <p class="sub ex-summary" id="archSummary"></p>
+      <label class="sort-box">정렬
+        <select id="archSort" aria-label="건축 설계 정렬">
+          <option value="deadline">자격등록 마감 순</option>
+          <option value="bid">투찰 마감 임박 순</option>
+          <option value="score">싱크로율 높은 순</option>
+          <option value="amount">금액 큰 순</option>
+          <option value="posted">최근 게시 순</option>
+        </select>
+      </label>
+    </div>
+    <div id="archResults"></div>
   </section>
 
   <section id="tab-excluded" hidden>
@@ -2981,6 +2999,7 @@ async function loadNotices(refresh) {
       // 서버 PC 화면 — NAS로 보낸 결과 (실패하면 서버가 1분마다 다시 시도한다)
       (data.push?.error ? `<br><span style="color:var(--urgent)">NAS로 보내지 못함: ${esc(data.push.error)} (1분마다 다시 시도)</span>` : "");
     if (!jobTimer) $("loadState").textContent = "";  // 평소엔 비움 — 경고만 보임 (2026-11-26 사용자)
+    lastArch = (data.archItems || []).filter(stillOpen);
     renderNotices(data.items, (data.titleExcludedItems || []).filter(stillOpen), (data.heldItems || []).filter(stillOpen), data.heldProducts || []);
     // 공고문 세부품명 확인이 뒤에서 돌고 있으면 진행을 보여 주고, 찾을 때마다 세부품명 공고 탭을 다시 받는다
     lastDocFound = data.docScan?.found ?? 0;
@@ -3099,6 +3118,7 @@ function applyKindView() {
   }
 }
 let lastItems = [];
+let lastArch = [];  // '건축 설계' 탭 공고(서버 archItems)
 /** 마감 전인지 — 기준 마감(서버 Schedule.earliest). 서버가 이미 빼지만 받아 둔 결과를 다음 날 열면 그 사이 마감된 공고가 남는다. 마감 정보가 없으면 남긴다 */
 const stillOpen = (n) => deadlineAt(n.deadline) >= Date.now();
 
@@ -3111,6 +3131,7 @@ function renderNotices(items, titleExcluded = [], held = [], heldProducts = []) 
   lastTitleExcluded = titleExcluded;
   applyFilters();
   renderReview();
+  renderArch();
   renderJudgeBell();  // 📋는 이 목록에 있는 공고만 셈 — 목록이 바뀌면 다시
   // 텔레그램 링크(#log)로 바로 들어오면 목록보다 판단 기록이 먼저 그려져 '판단하러 가기'가 빠졌음
   if (!$("tab-log").hidden || !$("tab-dev").hidden) renderLog();
@@ -3228,6 +3249,15 @@ function renderProductView(shown) {
       ${list.map(renderNotice).join("")}
     </div>`;
 }
+
+/** '건축 설계' 탭 — 관심 키워드가 든 건축 설계용역 공고(보유 면허·지역 제한으로 안 뺌, 2026-11-30 사용자 결정) */
+function renderArch() {
+  const order = LIVE_SORTS[$("archSort").value] || LIVE_SORTS.deadline;
+  const list = [...lastArch].sort(order);
+  $("archSummary").textContent = `${list.length}건`;
+  $("archResults").innerHTML = list.length ? list.map(renderNotice).join("") : '<div class="empty">건축 설계용역 공고가 없습니다.</div>';
+}
+$("archSort").onchange = renderArch;
 
 /** 검토필요·보유 품목 카드의 공통 윗부분 — 배지, 제목(강조할 낱말), 마감·수요기관·사업금액 */
 // 사전규격은 낙찰방법이 아직 없음 — 비워 두지 않고 '낙찰방법 미정'(2026-11-20 사용자 요청 — 검토필요 카드도 낙찰방법 표기)
@@ -7289,7 +7319,7 @@ function showTab(tab) {
   }
   helpNudge();
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-  for (const name of ["live", "excluded", "corpus", "log", "calc", "quant", "award", "dev"]) $("tab-" + name).hidden = tab !== name;
+  for (const name of ["live", "arch", "excluded", "corpus", "log", "calc", "quant", "award", "dev"]) $("tab-" + name).hidden = tab !== name;
   // 정량평가서도 고른 회사 자료로(2026-11-24) — iframe 주소에 ?co=를 붙이면 그 화면이 API에 붙여 보냄
   if (tab === "quant" && !$("quantFrame").getAttribute("src")) $("quantFrame").setAttribute("src", CO === "jiil" ? "/quant/" : `/quant/?co=${encodeURIComponent(CO)}`);
   fitQuant(tab === "quant");
@@ -7543,7 +7573,7 @@ if (AWARD_TEST) {  // 시험 페이지: 탭 줄을 숨기고 낙찰 후 서류 �
 (function openHashTab() {
   if (AWARD_TEST) return;
   const [tab, arg] = decodeURIComponent(location.hash.slice(1)).split("=");
-  if (![...["live", "excluded", "corpus", "log", "calc", "quant", "award"], ...(DEV_VIEW ? ["dev"] : [])].includes(tab)) return showTab("live");  // 탭 없는 주소로 열 때도 첫 화면 도우미(?)가 보이게
+  if (![...["live", "arch", "excluded", "corpus", "log", "calc", "quant", "award"], ...(DEV_VIEW ? ["dev"] : [])].includes(tab)) return showTab("live");  // 탭 없는 주소로 열 때도 첫 화면 도우미(?)가 보이게
   showTab(tab);
   if (tab === "live" && arg === "report") REPORT_LINK = true;  // 텔레그램 '판단하러 가기' — 판단 기록을 받은 뒤 그 보고 공고만
   if (tab === "calc" && arg) {

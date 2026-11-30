@@ -182,9 +182,12 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     payload = run
     cands = payload.get("candidates") or []
     rejected = payload.get("rejected") or []
-    items, review, held = [], [], []
+    items, review, held, arch = [], [], [], []
     for c in cands:
         no = c.get("notice_no")
+        if c.get("arch_design"):  # 건축 설계용역 — '건축 설계' 탭에만(2026-11-30)
+            arch.append(item(c, names, promoted.get(no)))
+            continue
         if c.get("confidence") == "검토필요" and no not in promoted:
             review.append({**item(c, names), "excludeKeyword": c.get("review_exclude") or ""})
             continue
@@ -228,6 +231,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
         "periodEnd": stats.get("period_end"),
         "periodLabel": label,
         "items": items,
+        "archItems": arch,
         "titleExcludedItems": review,
         "heldItems": held,
         "collected": {"bid": max(0, (stats.get("fetched") or 0) - (stats.get("prespec_fetched") or 0)),

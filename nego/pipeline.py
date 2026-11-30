@@ -342,7 +342,7 @@ def build_candidates(
         # 공동수급으로도 못 들어간다. 조경·토목공사업만 요구하는 공고(대리님 답변)도 여기서 빠진다. 하나라도 보유하면
         # 남겨서 자격 미달·공동수급 칸으로 담당자가 판단. 면허제한 API 기준이라 사전규격·첨부에만 적힌 자격엔 해당 없음.
         required = qualify.no_held_license(license_groups.get(notice.notice_no, []), config.held_names, held_codes)
-        if required:
+        if required and not screen_result.arch_design:  # 건축 설계용역은 영업 확인용이라 면허로 안 뺌(2026-11-30)
             reason = "보유면허없음"
             shown = ", ".join(required[:4]) + (f" 외 {len(required) - 4}개" if len(required) > 4 else "")
             stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
@@ -396,7 +396,7 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     kept = []
     for c in candidates:
         check = c.region_check
-        if check.status != "미달":
+        if check.status != "미달" or getattr(getattr(c, "screen_result", None), "arch_design", False):  # 건축 설계용역은 지역으로 안 뺌(2026-11-30)
             kept.append(c)
             continue
         reason = "지역제한"

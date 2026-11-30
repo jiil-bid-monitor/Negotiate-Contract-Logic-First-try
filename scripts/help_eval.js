@@ -28,8 +28,9 @@ for (const k of box.HELP_CHAT_ONLY) {
 }
 const topAt = html.indexOf("{", html.indexOf("const HELP_TOP = ")), topEnd = html.slice(topAt).search(/\};\r?\nfunction helpHello/);
 const HELP_TOP = vm.runInNewContext("(" + html.slice(topAt, topAt + topEnd + 1) + ")");
-const shown = (tab, title) => { if (!has(tab, title) || !box.helpListed([0, title], tab)) { bad++; console.log(`화면 버튼에 없거나 숨긴 질문: [${tab}] ${title}`); } };
-Object.entries(HELP_TOP).forEach(([tab, x]) => [...x.first, ...x.use].forEach((t) => shown(tab, t)));
+// 실제 질문(분류 포함)으로 — 문제 분류 질문은 채팅 전용이어도 목록에 보임(11/30)
+const shown = (tab, title) => { const h = has(tab, title) && HS(tab).qa.find((x) => x[1] === title); if (!h || !box.helpListed(h, tab)) { bad++; console.log(`화면 버튼에 없거나 숨긴 질문: [${tab}] ${title}`); } };
+Object.entries(HELP_TOP).forEach(([tab, x]) => [...(x.first || []), ...(x.fix || [])].forEach((t) => shown(tab, t)));
 Object.entries(box.HELP_NEXT).forEach(([tab, x]) => Object.values(x).flat().forEach((t) => (t.includes("::") ? shown(...t.split("::")) : shown(tab, t))));
 // 개발 담당에게 바라는 점(HELP_REQ): 요청 말투는 '남길까요?'로, 묻는 말은 평소 답으로
 const asReq = (q) => helpDecide(q, "live").why === "request";

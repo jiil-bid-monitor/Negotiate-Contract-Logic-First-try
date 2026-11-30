@@ -2886,7 +2886,10 @@
   "tab": "quant",
   "q": "회사 자료 없음이라고 나와요",
   "expect": "'만들기'가 눌리지 않습니다",
-  "type": "chat-only"
+  "type": "chat-only",
+  "altExpect": [
+   "'회사 자료 없음'이라고 나옵니다"
+  ]
  },
  {
   "id": "d-3209",

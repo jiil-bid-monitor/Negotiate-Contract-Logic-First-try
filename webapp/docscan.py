@@ -57,7 +57,16 @@ class DocScan:
     def tasks(self) -> dict[str, dict[str, str]]:
         """{공고번호: {word, line, file}} — 과업 범위 절에서 지일 사업 낱말을 찾은 것만."""
         with self._lock:
-            return {no: r["task"] for no, r in self.results.items() if r.get("task")}
+            return {no: r["task"] for no, r in self.results.items() if self._task_ok(r.get("task"))}
+
+    @staticmethod
+    def _task_ok(task: dict[str, str] | None) -> bool:
+        """예전 규칙으로 찾은 결과도 지금 규칙(절차·자격 낱말 속 '건축' 안 셈, 12/01)으로 다시 봄 — 저장된 항목 줄로."""
+        if not task:
+            return False
+        from nego.task_scope import line_hit
+
+        return bool(line_hit(task.get("line", ""), [task.get("word", "")]))
 
     def merge(self, results: dict[str, dict[str, Any]]) -> None:
         """서버 PC가 읽어 보낸 결과를 합친다(webapp/resultpush.py) — NAS는 수집을 안 해 직접 읽지 않는다."""
@@ -69,7 +78,8 @@ class DocScan:
     def _needs(entry: dict[str, Any] | None, notice: Any) -> tuple[bool, bool]:
         """(세부품명 확인이 남았나, 과업 범위 확인이 남았나) — 세부품명은 용역 공고만."""
         entry = entry or {}
-        return (getattr(notice, "work_type", "") == "용역" and "codes" not in entry), "task" not in entry
+        stale = bool(entry.get("task")) and not DocScan._task_ok(entry.get("task"))  # 지금 규칙으론 안 맞음 — 다시 읽어 다른 항목을 봄
+        return (getattr(notice, "work_type", "") == "용역" and "codes" not in entry), "task" not in entry or stale
 
     def start(self, notices: list[Any], held_products: set[str], words: list[str] | None = None) -> None:
         """아직 안 읽은 공고만 데몬 스레드로 읽는다. 이미 도는 중이면 이번 요청은 건너뛴다(다음 수집 때 이어서).
@@ -80,7 +90,7 @@ class DocScan:
                 return
             todo = [n for n in notices if any(self._needs(self.results.get(n.notice_no), n)[:1 if not words else 2])]
             found = sum(1 for n in notices if (self.results.get(n.notice_no) or {}).get("codes")
-                        or (self.results.get(n.notice_no) or {}).get("task"))
+                        or self._task_ok((self.results.get(n.notice_no) or {}).get("task")))
             self.state = {"running": bool(todo), "done": 0, "total": len(todo), "found": found}
         if not todo:
             return

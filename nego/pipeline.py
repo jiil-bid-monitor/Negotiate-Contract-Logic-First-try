@@ -354,7 +354,7 @@ def build_candidates(
         # 공동수급 불허인데 요구 면허가 일부 빠진 공고도 뺀다(2026-12-01 사용자 결정) — 혼자서 다 채워야 하는데 못 채움.
         # 나라장터 면허제한·공동수급 칸이 확실한 공고만(첨부에서만 읽은 미달은 오판이 있어 그대로 칩으로), 공동수급 정보 없음은 남김.
         if (qualification.checked and qualification.missing_count and record.joint.raw_value is not None
-                and not record.joint.allowed and not screen_result.arch_design):
+                and not record.joint.allowed):  # 설계 용역 탭도(2026-12-01 사용자: 공동수급 불가 + 자격 미달은 어떤 방식으로도 참가 불가)
             reason = "공동수급불가 자격미달"
             missing = [qualify._row_label(g.allowed_names) if g.allowed_names else "면허 조합" for g in qualification.missing_groups]
             shown = ", ".join(missing[:4]) + (f" 외 {len(missing) - 4}개" if len(missing) > 4 else "")
@@ -417,7 +417,9 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
         if (check.status != "미달" and text is not None and text.status == "미달"
                 and joint is not None and joint.raw_value is not None and not joint.allowed):
             check = text  # 첨부 공고문 판정 + 공동수급 불허
-        if check.status != "미달" or getattr(getattr(c, "screen_result", None), "arch_design", False):  # 건축 설계용역은 지역으로 안 뺌(2026-11-30)
+        joint_no = joint is not None and joint.raw_value is not None and not joint.allowed
+        # 건축 설계용역은 지역으로 안 뺌(2026-11-30) — 공동수급까지 불허면 참가할 길이 없어 뺌(2026-12-01 사용자)
+        if check.status != "미달" or (getattr(getattr(c, "screen_result", None), "arch_design", False) and not joint_no):
             kept.append(c)
             continue
         reason = "지역제한"

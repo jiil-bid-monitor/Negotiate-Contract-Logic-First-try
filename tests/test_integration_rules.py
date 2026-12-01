@@ -73,6 +73,14 @@ class TestDesignServiceVariants(unittest.TestCase):
                 self.assertTrue(result.matched, result.excluded_reason)
                 self.assertIn("공사 설계 용역", result.matched_keywords)
 
+    def test_design_service_keyword(self):
+        """2026-12-01 사용자 요청 — '디자인 용역'(띄어쓰기 무시)도 관심 키워드."""
+        for title in ("OO시 공공디자인 용역", "OO군 캐릭터 디자인용역"):
+            with self.subTest(title=title):
+                result = screen.screen(_notice(title=title, presmptPrce="30000000", asignBdgtAmt="33000000"), _screen_config())
+                self.assertTrue(result.matched, result.excluded_reason)
+                self.assertIn("디자인 용역", result.matched_keywords)
+
     def test_small_budget_is_collected(self):
         """2026-10-27 회의 결정 — 최소 예산 없음(설계 용역 예외도 같이 없앰)."""
         n = _notice(title="OO전시관 전시물 제작", presmptPrce="30000000", asignBdgtAmt="33000000")

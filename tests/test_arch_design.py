@@ -66,6 +66,36 @@ class ArchDesignKeepTest(unittest.TestCase):
         stats = RunStats(screened_in=1)
         self.assertEqual(drop_region_unmet([c], stats), [c])
 
+    def test_region_unmet_and_joint_forbidden_dropped(self):
+        """2026-12-01 사용자: 공동수급 불허면 설계 용역 탭도 지역 미달로 뺌."""
+        c = SimpleNamespace(region_check=SimpleNamespace(status="미달", required=["충남"], company="강원", source="api"),
+                            joint=SimpleNamespace(raw_value="(없음)공동수급불허", allowed=False), region_text=None,
+                            screen_result=SimpleNamespace(arch_design=True), is_candidate=True, excluded_reason=None)
+        stats = RunStats(screened_in=1)
+        self.assertEqual(drop_region_unmet([c], stats), [])
+
+    def test_joint_forbidden_unmet_license_dropped_allowed_kept(self):
+        """2026-12-01 사용자: 공동수급 불허 + 자격 미달은 설계 용역 탭에서도 뺌, 공동수급 허용이면 건축사사무소 면허가 없어도 남김."""
+        from dataclasses import replace as rep
+        from nego import qualify
+        from nego.pipeline import build_candidates
+        from datetime import datetime
+        cfg = load_config()
+        cfg = rep(cfg, screen=rep(cfg.screen, review_conflicts=True, arch_design=True))
+
+        def run(joint):
+            n = notice_from_raw(fixtures.notice("R26ARCH00002", title="○○행정복지센터 신축 건축설계용역", cmmnSpldmdMethdNm=joint), "용역")
+            stats = RunStats()
+            got = build_candidates([n], cfg, {"R26ARCH00002": [qualify.LicenseGroup("1", rows=[["건축사사무소/4817"]])]}, {},
+                                   datetime(2026, 9, 1), stats)
+            return got, stats
+
+        got, stats = run("(없음)공동수급불허")
+        self.assertEqual(got, [])
+        self.assertTrue(stats.rejected[0].excluded_reason.startswith("공동수급불가 자격미달"))
+        got, _ = run("(전자)공동이행 또는 분담이행")
+        self.assertEqual(len(got), 1)
+
     def test_mview_separates_arch_items(self):
         run = {"candidates": [{"notice_no": "R1", "arch_design": True, "title": "a"},
                               {"notice_no": "R2", "title": "b"}], "params": {"days": 7}}

@@ -28,7 +28,7 @@ from .models import Notice
 NEGOTIATED_PREFIX = "협상에의한계약"
 SPEC_PRICE_PREFIX = "규격가격동시입찰"
 PRIVATE_CONTRACT_MARK = "수의"
-# 설계공모(일반·제안·간이) — 작품 공모로 설계자만 뽑는 발주라 수집하지 않는다(2026-10-16 통합 결정 5번, 팀원 수집기 방식).
+# 설계공모(일반·제안·간이) — 2026-12-01 미팅 뒤 사용자 결정으로 다시 수집('입찰' 유형). 10/16 통합 결정 5번(수집 안 함)을 대체.
 # 공고명에 '설계공모'가 없고 낙찰방법에만 적힌 공고가 있다(신안갯벌박물관 리모델링 기본 및 실시설계 용역).
 DESIGN_CONTEST_MARK = "설계공모"
 # 지명경쟁 — 본공고가 나올 땐 발주처가 참가 업체를 이미 골라 지명통지를 보낸 뒤라 수집하지 않는다(2026-11-18 사용자 결정).
@@ -86,14 +86,14 @@ def is_designated(notice: Notice) -> bool:
 
 
 def bid_category(notice: Notice) -> str | None:
-    """공고 유형. 설계공모·지명경쟁 본공고면 None(수집 범위 밖). 순서: 설계공모 → 지명경쟁 → 수의계약 → 협상 → 규격가격동시 → 입찰.
-    설계공모는 당선자와 수의계약을 맺어 계약방법 칸이 '수의계약'인 경우가 많아 먼저 본다."""
+    """공고 유형. 지명경쟁 본공고면 None(수집 범위 밖). 순서: 지명경쟁 → 설계공모 → 수의계약 → 협상 → 규격가격동시 → 입찰.
+    설계공모는 '입찰' — 당선자와 수의계약을 맺어 계약방법 칸이 '수의계약'인 경우가 많아 수의계약보다 먼저 본다."""
     if notice.kind == CATEGORY_PRESPEC:
         return CATEGORY_PRESPEC
-    if is_design_contest(notice):
-        return None
     if is_designated(notice):
         return None
+    if is_design_contest(notice):
+        return CATEGORY_BID
     if is_private_contract(notice):
         return CATEGORY_PRIVATE
     award = _normalize(notice.award_method)
@@ -167,14 +167,12 @@ class ScopeResult:
     dropped_old_ordinal: int
     # 이번 실행에서 고른 유형(`categories`) 밖이라 뺀 공고 수 (예: 매일 실행에서 협상 공고)
     dropped_other_category: int = 0
-    # 설계공모라 뺀 공고 수 (dropped_private와 따로 센다)
-    dropped_design_contest: int = 0
     # 지명경쟁 본공고라 뺀 공고 수 (2026-11-18 — 사전규격 단계에서만 수집)
     dropped_designated: int = 0
 
 
 def apply_scope(notices: list[Notice], categories: set[str] | None = None) -> ScopeResult:
-    """수집된 전체 공고에서 수집 범위(설계공모·지명경쟁 본공고·취소공고 제외 — 수의계약은 2026-11-12부터 포함)만 남긴다.
+    """수집된 전체 공고에서 수집 범위(지명경쟁 본공고·취소공고 제외 — 수의계약은 2026-11-12, 설계공모는 2026-12-01부터 포함)만 남긴다.
     `categories`를 주면 그 유형만 남긴다 (None이면 전 유형).
 
     **순서가 중요하다. 최신 차수를 먼저 고르고, 그 다음에 취소 여부를 본다.**
@@ -191,11 +189,8 @@ def apply_scope(notices: list[Notice], categories: set[str] | None = None) -> Sc
     dropped_cancelled = len(latest) - len(alive)
 
     competitive = [n for n in alive if bid_category(n) is not None]
-    # 설계공모는 당선자와 수의계약을 맺어 계약방법 칸이 "수의계약"인 경우가 많다 — 수의계약보다 먼저 센다
-    # (10/19 실수집 로그 "설계공모 0건"). 빠지는 공고는 같고 건수 나누기만 바뀐다.
-    dropped_design_contest = sum(1 for n in alive if n.kind != CATEGORY_PRESPEC and is_design_contest(n))
-    dropped_designated = sum(1 for n in alive if not is_design_contest(n) and is_designated(n))
-    dropped_private = len(alive) - len(competitive) - dropped_design_contest - dropped_designated
+    dropped_designated = sum(1 for n in alive if is_designated(n))
+    dropped_private = len(alive) - len(competitive) - dropped_designated
 
     kept = competitive
     if categories is not None:
@@ -209,7 +204,6 @@ def apply_scope(notices: list[Notice], categories: set[str] | None = None) -> Sc
         dropped_private=dropped_private,
         dropped_old_ordinal=dropped_old_ordinal,
         dropped_other_category=len(competitive) - len(kept),
-        dropped_design_contest=dropped_design_contest,
         dropped_designated=dropped_designated,
     )
 

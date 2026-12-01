@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -105,7 +104,6 @@ class RunStats:
     private_contract: int = 0  # 수집 범위 안 수의계약 공고 수(2026-11-12부터 수집 — 예전엔 뺀 수)
     license_route: int = 0  # 키워드 없이 지일 공사 면허로 수집한 공고 수(2026-11-12)
     local_route: int = 0  # 키워드 없이 정선 기관 입찰 공고로 수집한 공고 수(2026-11-23)
-    design_contest: int = 0  # 설계공모라 뺀 공고 (2026-10-16 통합 결정 5번)
     designated: int = 0  # 지명경쟁 본공고라 뺀 공고 (2026-11-18 — 사전규격 단계에서만 수집)
     other_category: int = 0  # 이번 실행 유형(--categories) 밖이라 뺀 공고
     old_ordinal: int = 0
@@ -252,23 +250,14 @@ def build_candidates(
     scope_result = scope.apply_scope(notices, categories)
     stats.cancelled = scope_result.dropped_cancelled
     stats.private_contract = scope_result.dropped_private
-    stats.design_contest = scope_result.dropped_design_contest
     stats.designated = scope_result.dropped_designated
     stats.other_category = scope_result.dropped_other_category
     stats.old_ordinal = scope_result.dropped_old_ordinal
     stats.in_scope = len(scope_result.kept)
     stats.categories = sorted(categories, key=scope.CATEGORIES.index) if categories else None
-    # 웹앱 수집 로그에도 보이게 — 설계공모는 제외된 공고 탭에 안 실려 여기서만 건수를 볼 수 있다(통합 결정 5번)
     stats.private_contract = sum(1 for n in scope_result.kept if scope.bid_category(n) == scope.CATEGORY_PRIVATE)
-    log.info("수집 범위 밖: 설계공모 %d건 · 지명경쟁 본공고 %d건 · 취소공고 %d건 (수의계약 %d건은 2026-11-12부터 수집)",
-             stats.design_contest, stats.designated, stats.cancelled, stats.private_contract)
-    # [진단] 공고명에 '설계공모'가 든 공고의 낙찰방법·계약방법 — 설계공모 판별 칸이 맞는지 실응답으로 보려고(10/19)
-    named = [n for n in notices if "설계공모" in re.sub(r"\s", "", n.title or "")]
-    if named:
-        log.info("[진단] 공고명에 '설계공모'가 든 공고 %d건 (설계공모로 판별 %d건)", len(named), sum(scope.is_design_contest(n) for n in named))
-        for n in named[:3]:
-            log.info("  [진단] %s %s — 낙찰방법 %r · 계약방법 %r · 입찰방식 %r", n.notice_no, (n.title or "")[:30],
-                     n.award_method, n.contract_method, n.bid_method)
+    log.info("수집 범위 밖: 지명경쟁 본공고 %d건 · 취소공고 %d건 (수의계약 %d건은 2026-11-12부터 수집)",
+             stats.designated, stats.cancelled, stats.private_contract)
 
     candidates: list[Candidate] = []
     company_location = region.company_location(config.held_raw)

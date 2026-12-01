@@ -29,9 +29,10 @@ COMPANY = {"회사": {"name": "가나회사", "ceo": "다라", "addr": "마바�
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "attachments" / "jeongseon_culture_center_rfp.hwpx"
 
 
-def notice(no="R26BK00000001", title="○○ 체험관 전시물 제작 설치", assigned=None, estimated=None, ord_="000"):
+def notice(no="R26BK00000001", title="○○ 체험관 전시물 제작 설치", assigned=None, estimated=None, ord_="000", award="적격심사"):
     return SimpleNamespace(notice_no=no, notice_ord=ord_, title=title, kind="본공고", assigned_budget=assigned,
-                           estimated_price=estimated, demand_institution="○○시", notice_institution="○○시", detail_url="https://example.invalid/1")
+                           estimated_price=estimated, demand_institution="○○시", notice_institution="○○시", detail_url="https://example.invalid/1",
+                           award_method=award, contract_method="제한경쟁", bid_method="전자입찰")
 
 
 def candidate(text="", **kw):
@@ -45,6 +46,10 @@ class TargetTest(unittest.TestCase):
     def test_title_does_not_matter(self):
         self.assertTrue(is_target(candidate(title="체험관 리모델링")))
         self.assertTrue(is_target(candidate(title="도서관 냉난방 교체")))
+
+    def test_design_contest_not_target(self):
+        """설계공모는 2026-12-01부터 '입찰'로 수집되지만 1억 미만 폴더엔 안 넣음."""
+        self.assertFalse(is_target(candidate(title="○○ 체험관 건립 설계공모", award="설계공모-일반설계공모")))
 
     def test_over_by_api_uses_business_amount(self):
         self.assertTrue(over_by_api(notice(assigned=100_000_000)))

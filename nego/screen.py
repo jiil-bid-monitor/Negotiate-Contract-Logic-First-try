@@ -42,6 +42,10 @@ def _squash(text: str | None) -> str:
 _DESIGN_SERVICE_VARIANT_RE = re.compile(r"공사(?:기본및실시|기본[·ㆍ.,]?실시|기본|실시)설계용역")
 
 
+# '디자인 … 용역'(사이에 다른 낱말이 껴도) = 관심 키워드 '디자인 용역'(2026-12-01 사용자 요청 — '미디어 조형물 디자인 및 실시설계 용역')
+_DESIGN_GAP_RE = re.compile(r"디자인.*용역")
+
+
 def _canonical_title(text: str | None) -> str:
     return _DESIGN_SERVICE_VARIANT_RE.sub("공사설계용역", _squash(text))
 
@@ -151,7 +155,10 @@ def _skipped(word: str, notice: Notice, skip_when: dict[str, list[str]] | None,
 
 def _match_keywords(notice: Notice, keywords: list[str], skip_when: dict[str, list[str]] | None = None,
                     work_types: dict[str, list[str]] | None = None) -> list[str]:
-    haystack = _canonical_title(notice.title) + _squash(notice.product_class_name)
+    title = _canonical_title(notice.title)
+    if "디자인용역" not in title and _DESIGN_GAP_RE.search(title):
+        title += "|디자인용역|"
+    haystack = title + _squash(notice.product_class_name)
     return [w for w in keywords if _squash(w) and _squash(w) in haystack and not _skipped(w, notice, skip_when, work_types)]
 
 

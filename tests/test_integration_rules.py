@@ -75,11 +75,18 @@ class TestDesignServiceVariants(unittest.TestCase):
 
     def test_design_service_keyword(self):
         """2026-12-01 사용자 요청 — '디자인 용역'(띄어쓰기 무시)도 관심 키워드."""
-        for title in ("OO시 공공디자인 용역", "OO군 캐릭터 디자인용역"):
+        for title in ("OO시 공공디자인 용역", "OO군 캐릭터 디자인용역", "OO 브랜드 디자인 개발 용역"):
             with self.subTest(title=title):
                 result = screen.screen(_notice(title=title, presmptPrce="30000000", asignBdgtAmt="33000000"), _screen_config())
                 self.assertTrue(result.matched, result.excluded_reason)
                 self.assertIn("디자인 용역", result.matched_keywords)
+
+    def test_sculpture_keyword(self):
+        """2026-12-01 사용자 요청 — '조형물' 관심 키워드(대구 들안길 미디어 조형물 디자인 및 실시설계 용역)."""
+        title = "들안예술마을인(IN)미식거리 들안길 미디어 조형물 디자인 및 실시설계 용역(긴급)(재공고)"
+        result = screen.screen(_notice(title=title, presmptPrce="87715455", asignBdgtAmt="96487000"), _screen_config())
+        self.assertTrue(result.matched, result.excluded_reason)
+        self.assertEqual(sorted(result.matched_keywords), ["디자인 용역", "조형물"])
 
     def test_small_budget_is_collected(self):
         """2026-10-27 회의 결정 — 최소 예산 없음(설계 용역 예외도 같이 없앰)."""

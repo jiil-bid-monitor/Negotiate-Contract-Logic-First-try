@@ -654,16 +654,16 @@ class TestScreen(unittest.TestCase):
                                        replace(self.config, review_conflicts=True)).excluded_by, "제외키워드")
 
     def test_hard_exclude_ignores_interest_keyword(self):
-        """특별전·순회전은 무조건 제외 — 관심 키워드(박물관)가 있어도 웹앱 "검토 필요"로 올리지 않는다(2026-10-01)."""
+        """무조건 제외 — 관심 키워드(박물관)가 있어도 웹앱 "검토 필요"로 올리지 않는다(2026-10-01, 12/01부터 청소·미화·폐기물, 특별전·순회전은 뺌)."""
         from dataclasses import replace
 
         from nego.config import load_config
 
         real = load_config().screen
-        self.assertEqual(sorted(set(real.hard_exclude_keywords) & {"특별전", "순회전"}), ["순회전", "특별전"])
-        self.assertFalse({"특별전", "순회전"} & set(real.exclude_keywords))
-        config = replace(self.config, hard_exclude_keywords=["특별전", "순회전"], review_conflicts=True)
-        for title in ("국립○○박물관 특별전 전시 연출 및 제작설치", "○○박물관 순회전 전시물 제작"):
+        self.assertFalse({"특별전", "순회전"} & set(real.hard_exclude_keywords))
+        self.assertTrue({"청소", "미화", "폐기물"} <= set(real.hard_exclude_keywords))
+        config = replace(self.config, hard_exclude_keywords=["청소", "폐기물"], review_conflicts=True)
+        for title in ("국립○○박물관 청소 용역", "○○박물관 폐기물 수거"):
             res = screen.screen(notice_from_raw(fixtures.notice("H", title=title), "용역"), config)
             self.assertEqual((res.matched, res.excluded_by), (False, "제외키워드"), title)
 

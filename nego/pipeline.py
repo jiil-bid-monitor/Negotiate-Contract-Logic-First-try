@@ -411,9 +411,10 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
 
 
 def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[str]) -> list[Candidate]:
-    """건축 설계용역 중 설계 대상 시설이 지일 분야가 아닌 공고는 예전처럼 '제외 키워드 건축'으로(2026-11-30 사용자 결정).
-    첨부를 읽은 뒤에 부름 — 공고명에 시설 이름이 없으면 첨부 앞부분(사업 개요)에서 찾는다. 찾은 낱말은 `arch_facility`."""
-    from nego.screen import arch_facility
+    """'설계 용역' 탭 후보 중 과업 문서의 '과업 범위·내용' 절에 지일 사업 낱말(taskScopeWords — 건축·실내·인테리어)이 없는 공고는
+    원래 빠졌던 이유로 되돌림(2026-12-01 대표님 지시 — 11/30 '설계 대상 시설 낱말'을 대체). 첨부를 읽은 뒤에 부름 — 싱크로율과 같은
+    과업 문서(`task_text`, 없으면 읽은 첨부 전부). 맞은 낱말은 `arch_facility`, 그 항목은 `arch_scope`."""
+    from nego.task_scope import scope_hit
 
     kept = []
     for c in candidates:
@@ -422,15 +423,17 @@ def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[st
             kept.append(c)
             continue
         text = getattr(c, "task_text", "") or getattr(c, "attachment_text", "") or ""
-        hit = arch_facility(c.notice.title, text, words)
+        hit = scope_hit(text, words)
         if hit:
-            c.arch_facility = hit
+            c.arch_facility, c.arch_scope = hit[0], hit[1][:200]
             kept.append(c)
             continue
-        stats.screened_out["제외키워드"] = stats.screened_out.get("제외키워드", 0) + 1
+        origin = getattr(sr, "design_origin", None) or "미매칭"
+        reason = origin.split(" (", 1)[0]
+        stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1
         c.is_candidate = False
-        c.excluded_reason = "제외키워드 (건축)"
+        c.excluded_reason = origin
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept

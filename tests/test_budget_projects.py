@@ -81,3 +81,17 @@ def test_candidates_kind_and_words():
     assert c["시설·구입"] == 10000
     assert bp.hits("안전시설물 정비", words, exc) == []
     assert bp.hits("자료관리시스템", words, exc) == []
+
+
+def test_ocr_clean_and_page_heads():
+    raw = ("부서: 가족지원과\n정책: 행복한 보육환경 조성\n단위: 보육의 공공성 강화      (단위:천원)\n"
+           "행복한 보육환경 조성        25,.366,773     26,222,114     스855,341\n"
+           "도        6,044,27/4\n근          15,000\n| ㄴㄴ ＊\n따라 03 사회보장적수혜금(지방재원)   75,600  127,800  스52,200\n"
+           "(영유아보육료 지원(609명)\n")
+    t = bp.ocr_clean(raw)
+    assert "행복한 보육환경 조성 25,366,773 26,222,114 △855,341" in t
+    assert "도 6,044,274" in t and "균 15,000" in t
+    assert "03 사회보장적수혜금(지방재원) 75,600 127,800 △52,200" in t
+    assert "○영유아보육료 지원(609명)" in t
+    assert "ㄴㄴ" not in t
+    assert bp._page_heads(t) == {"부서": "가족지원과", "정책": "행복한 보육환경 조성", "단위": "보육의 공공성 강화"}

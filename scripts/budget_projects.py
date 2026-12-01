@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import budget_survey as bs  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 WORDS_FILE = Path(__file__).resolve().parent.parent / "config" / "budget_words.json"
 
 AMT = r"(?:△|-)?[\d,]+"
@@ -146,7 +146,27 @@ class _Proj:
         self._last = "item"
 
 
-def parse_standard(pages: list[tuple[int, str]]) -> list[dict]:
+HEAD_LEVEL = re.compile(r"^(실국|부서|정책|단위)\s*[:;]\s*(.+?)\s*(?:\(\s*단위\s*[:;].*)?$")
+
+
+def _page_heads(page: str) -> dict[str, str]:
+    """쪽 머리의 '부서: …'·'정책: …'·'단위: …' (실국과 부서가 한 줄인 모양도)."""
+    out: dict[str, str] = {}
+    for l in [_clean(x) for x in page.split("\n")[:12]]:
+        for part in re.split(r"\s+(?=(?:부서|정책|단위)\s*[:;])", l):
+            m = HEAD_LEVEL.match(part.strip())
+            if m:
+                out[m.group(1)] = m.group(2).strip()
+        if UNIT_TAIL.search(l):
+            break
+    return out
+
+
+def parse_standard(pages: list[tuple[int, str]], head_levels: bool = False) -> list[dict]:
+    """head_levels — OCR 글처럼 본문 위 단계 줄이 흐트러질 때 쪽 머리 단계를 씀(그 쪽에서 단계가 바뀌었으면 다음 쪽 머리)."""
+    heads = {pno: _page_heads(page) for pno, page in pages}
+    order = [pno for pno, _ in pages]
+    nxt = {a: b for a, b in zip(order, order[1:])}
     rows = []
     for pno, page in pages:
         for kind, text, amts in _logical(_body_standard(page)):
@@ -155,6 +175,7 @@ def parse_standard(pages: list[tuple[int, str]]) -> list[dict]:
     levels = {"실국": "", "부서": "", "정책": "", "단위": ""}
     run: list[str] = []
     cur: _Proj | None = None
+    changed = False
 
     def next_sig(i: int):
         for j in range(i + 1, min(i + 12, len(rows))):
@@ -180,10 +201,18 @@ def parse_standard(pages: list[tuple[int, str]]) -> list[dict]:
             nx = next_sig(i)
             if nx and nx[1] == "tri" and CODE3.match(nx[2]):
                 if run:
-                    for lv, nm in zip(("단위", "정책", "부서", "실국"), reversed(run)):
-                        levels[lv] = nm
+                    for lvl, nm in zip(("단위", "정책", "부서", "실국"), reversed(run)):
+                        levels[lvl] = nm
                     run = []
-                cur = _Proj(dict(levels), text, amts[0], amts[1], amts[2], pno)
+                    changed = True
+                lv = dict(levels)
+                if head_levels:
+                    h = heads.get(pno, {})
+                    if changed and nxt.get(pno) and heads.get(nxt[pno]):
+                        h = heads[nxt[pno]]
+                    lv = {k: h.get(k, "") for k in ("실국", "부서", "정책", "단위")}
+                changed = False
+                cur = _Proj(lv, text, amts[0], amts[1], amts[2], pno)
                 projects.append(cur.d)
             else:
                 run.append(text)
@@ -257,13 +286,88 @@ def _org(path: Path) -> tuple[str, str]:
     return org.split(" ")[0], org
 
 
+def ocr_clean(text: str) -> str:
+    """OCR 글 다듬기 — '스855,341'(△), '25,.366,773'·'6,044,27/4'(숫자 사이 잡음), 줄머리 '('(○), 표 선 조각('|'·낱 자모)."""
+    out = []
+    for l in text.split("\n"):
+        l = re.sub(r"[|｜¦＊*_~\[\]{}]", " ", l)
+        l = re.sub(r"(?<![가-힣])[ㄱ-ㅎㅏ-ㅣ]+(?![가-힣])", " ", l)
+        l = re.sub(r"스(?=\s*\d)", "△", l)
+        l = re.sub(r"(?<=\d)[./]+(?=[\d,])", "", l)
+        l = re.sub(r"(?<=\d)/+(?=\s|$)", "", l)
+        l = re.sub(r",\.|\.,", ",", l)
+        l = re.sub(r"^\s*[(Ｏ]\s*(?=[가-힣])", "○", l)
+        l = re.sub(r"^\s*근(?=\s+[\d,]+\s*$)", "균", l)
+        l = re.sub(r"^\S{1,3}\s+(?=\d{2,3}\s+[가-힣])", "", l)  # '따라 03 사회보장적…' — 표 선 조각 + 편성목·통계목
+        l = re.sub(r"\s+", " ", l).strip()
+        # 숫자도 한글 낱말도 거의 없는 줄(표 선이 글자로 읽힌 것)
+        if l and not re.search(r"\d", l) and not re.search(r"[가-힣]{2,}", l):
+            continue
+        if l and not re.search(r"\d", l) and re.search(r"(.)\1{3,}", l):
+            continue
+        out.append(l)
+    return "\n".join(out)
+
+
+def ocr_pages(path: Path, which: list[int], dpi: int = 300) -> dict[int, str] | None:
+    """글자가 모양(선)으로 그려진 쪽 → OCR(Tesseract 한국어). 도구가 없으면 None."""
+    try:
+        import pypdfium2 as pdfium
+        import pytesseract
+    except ImportError:
+        return None
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from quantdocs.vault import read_env
+
+        cmd = read_env("TESSERACT_CMD")
+        if cmd:
+            pytesseract.pytesseract.tesseract_cmd = cmd
+        data = read_env("TESSDATA_PREFIX")
+        if data and not os.environ.get("TESSDATA_PREFIX"):
+            os.environ["TESSDATA_PREFIX"] = data
+    except Exception:  # noqa: BLE001 — .env 못 읽어도 PATH의 tesseract로
+        pass
+    doc = pdfium.PdfDocument(str(path))
+    out: dict[int, str] = {}
+    try:
+        for i in which:
+            page = doc[i]
+            img = page.render(scale=dpi / 72).to_pil().convert("L")
+            page.close()
+            try:
+                out[i] = ocr_clean(pytesseract.image_to_string(img, lang="kor", config="--psm 6"))
+            except Exception:  # noqa: BLE001 — tesseract·한국어 데이터 없음
+                return None
+        return out
+    finally:
+        doc.close()
+
+
+def _ocr_kind(text: str) -> str:
+    """OCR 쪽 — 머리 표 이름 줄이 빠지는 일이 많아 '부서:'·'단위:' 줄로 표준 쪽을 가림."""
+    k = bs.classify_page(text)
+    if k == "기타" and re.search(r"(?m)^부서\s*[:;]", text[:400]) and re.search(r"(?m)^단위\s*[:;]", text[:600]):
+        return "표준"
+    return k
+
+
 def extract(path: Path) -> dict:
     t0 = time.time()
     try:
         pages = bs._pages(path)
     except Exception as err:
         return {"file": str(path), "error": f"{type(err).__name__}: {err}"[:300]}
-    kinds = [bs.classify_page(p) for p in pages]
+    # 글자가 모양으로 그려진 PDF(동두천·양양 등) — 글이 거의 없는 쪽이 절반 넘으면 그 쪽들만 OCR
+    empty = [i for i, p in enumerate(pages) if len(re.sub(r"\s", "", p)) < 40]
+    ocr = len(empty) > len(pages) * 0.5
+    if ocr:
+        got = ocr_pages(path, empty)
+        if got is None:
+            return {"file": str(path), "version": VERSION, "pages": len(pages), "projects": [],
+                    "error": "글자가 모양으로 그려진 PDF — Tesseract(한국어)가 없어 못 읽음"}
+        pages = [got.get(i, p) for i, p in enumerate(pages)]
+    kinds = [(_ocr_kind if ocr else bs.classify_page)(p) for p in pages]
     seen, std, seoul = set(), [], []
     for i, (k, p) in enumerate(zip(kinds, pages)):
         if k not in ("표준", "서울식"):
@@ -274,11 +378,11 @@ def extract(path: Path) -> dict:
             continue
         seen.add(h)
         (std if k == "표준" else seoul).append((i + 1, p))
-    projects = parse_standard(std) if len(std) >= len(seoul) else parse_seoul(seoul)
+    projects = parse_standard(std, head_levels=ocr) if len(std) >= len(seoul) else parse_seoul(seoul)
     sido, org = _org(path)
     ok = sum(1 for p in projects if p["편성목"] and sum(c[2] for c in p["편성목"]) == p["2026"])
     return {"file": str(path), "version": VERSION, "sido": sido, "org": org,
-            "form": "표준" if len(std) >= len(seoul) else "서울식", "pages": len(pages),
+            "form": ("표준" if len(std) >= len(seoul) else "서울식") + (" (OCR)" if ocr else ""), "pages": len(pages),
             "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1)}
 
 
@@ -310,13 +414,14 @@ def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
             "낱말": ", ".join(in_name + in_items),
             "산출내역": " / ".join(f"{it[0]} {it[1]:,}" if it[1] is not None else it[0] for it in shown[:8])[:500],
             "파일": Path(result["file"]).name, "쪽": p["쪽"],
+            "OCR": "OCR — 금액 원문 확인" if "OCR" in str(result.get("form", "")) else "",
         })
     return out
 
 
 COLS = ["시도", "기관", "구분", "신규", "걸린 곳", "세부사업", "2026", "2025", "증감", "시설·구입", "보조·이전", "낱말", "산출내역",
-        "실국", "부서", "정책", "단위", "편성목", "재원", "파일", "쪽"]
-WIDTHS = [9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 24, 30, 6]
+        "실국", "부서", "정책", "단위", "편성목", "재원", "파일", "쪽", "OCR"]
+WIDTHS = [9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 24, 30, 6, 18]
 ORDER = {"시설·구입": 0, "보조·이전": 1, "운영비 등": 2}
 
 
@@ -391,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
     # 서식 정리 결과가 있으면 표준·서울식만
     if forms:
         files = [p for p in files if str(p) not in forms
-                 or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식"))]
+                 or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식", "못 읽음"))]
     todo = [p for p in files if cache.get(str(p), {}).get("version") != VERSION]
     print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")
     done = 0

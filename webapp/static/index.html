@@ -7507,7 +7507,15 @@ $("helpBox").addEventListener("paste", (e) => {  // 캡처를 입력칸에 붙�
   e.preventDefault();
   helpTakeShot(f);
 });
+let SHOWN_TAB = null;
 function showTab(tab) {
+  // 탭을 옮기면 찾기 칸을 비움(2026-12-01 사용자 요청) — 공고번호를 넣으며 옮기는 곳은 showTab 뒤에 넣으므로 그대로
+  if (SHOWN_TAB && SHOWN_TAB !== tab && ($("liveQ").value || "")) {
+    $("liveQ").value = "";
+    exLimit = EX_PAGE;
+    if (typeof applyFilters === "function") { applyFilters(); renderReview(); }
+  }
+  SHOWN_TAB = tab;
   $("helpFab").hidden = !HELP_SETS[tab];
   if (!HELP_SETS[tab]) {  // 도우미가 없는 탭(개발자) — 열린 창은 닫고 대화는 그대로(돌아오면 이어짐)
     if (!$("helpBox").hidden) helpOpen(false);

@@ -1,0 +1,296 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-02",
+ "reportedAt": "2026-12-01T20:34:00+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01871115",
+   "title": "2026년 ASF 노후화시설물 교체공사(1구역)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국환경보전원",
+    "budgetAmount": 68247273.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871115&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871136",
+   "title": "2026년 ASF 노후화시설물 교체공사(2구역)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국환경보전원",
+    "budgetAmount": 101287273.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871136&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871153",
+   "title": "2026년 ASF 노후화시설물 교체공사(3구역)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국환경보전원",
+    "budgetAmount": 149525455.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871153&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871169",
+   "title": "2026년 ASF 노후화시설물 교체공사(4구역)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국환경보전원",
+    "budgetAmount": 118294546.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871169&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871177",
+   "title": "2026년 ASF 노후화시설물 교체공사(5구역)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국환경보전원",
+    "budgetAmount": 196908182.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871177&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01870913",
+   "title": "초성리(지방도 368호선) 보도블럭 설치공사 실시설계 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경기도 연천군",
+    "budgetAmount": 56400909.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 48,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01870913&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871166",
+   "title": "포천시 신북 통합공공임대주택 건립사업 통신시설공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "포천도시공사",
+    "budgetAmount": 3624436597.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 56,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871166&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01871106",
+   "title": "경부고속선 광명역~오송역간 광케이블 개량공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국철도공사",
+    "budgetAmount": 4263182727.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 47,
+    "deadline": "2026-12-08T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01871106&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01868697",
+   "title": "세종대학교 새날관 AI컴퓨팅센터 구축공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "세종대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 33,
+    "deadline": "2026-12-09T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01868697&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01867852",
+   "title": "[혁신]혁신지원사업 환경개선공사 (본관 및 정보문화관)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한양여자대학교",
+    "budgetAmount": 209090909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": null,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01867852&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01870669",
+   "title": "국제캠퍼스 강의동 유선 네트워크 시스템 개선공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "연세대학교",
+    "budgetAmount": 872440000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 53,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01870669&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01869487",
+   "title": "수원여자대학교 2027년 1학기 환경개선공사 시공업체 선정(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "수원여자대학교",
+    "budgetAmount": 231818182.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01869487&bidPbancOrd=000"
+   }
+  }
+ ]
+}

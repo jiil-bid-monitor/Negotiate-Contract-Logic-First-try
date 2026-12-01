@@ -240,7 +240,7 @@ def _run_build(job: dict) -> None:
         try:
             job["step"] = "서식 채우고 회사 서류 고르는 중"
             v = vault_mod.load_company()
-            out = JOBS / job["id"] / "out" / f"정량평가서_{job['no']}.zip"
+            out = JOBS / job["id"] / "out" / f"{co_mod.name()}_정량평가서_{job['no']}.zip"   # 회사 구분(12/01 사용자 요청)
             job["warnings"] = []
             n = job.get("notice", {})
             build([Path(f) for f in job["files"]], v, out, n.get("title", ""), job.get("date"),

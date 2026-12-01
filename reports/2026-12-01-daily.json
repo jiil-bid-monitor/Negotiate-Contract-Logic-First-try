@@ -1,0 +1,222 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-01",
+ "reportedAt": "2026-12-01T01:04:10+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01864654",
+   "title": "상용SW 제3자단가(커스터마이징)(에이아이 브레인v1.0_주식회사 디케이앤트)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 119220000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "패키지소프트웨어개발및도입서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 56,
+    "deadline": "2026-12-03T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01864654&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01860863",
+   "title": "여윔증 넙치(Paralichthys olivaceus) 장 조직의 공간적 병태생리 규명을 위한 Spatial RNA-sequencing 분석",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "목포대학교 산학협력단",
+    "budgetAmount": 50000000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 53,
+    "deadline": "2026-12-03T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01860863&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01864399",
+   "title": "서울요양원 유니트케어 개선 공사 선정 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "국민건강보험공단 본부 서울요양원",
+    "budgetAmount": 117636364.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 69,
+    "deadline": "2026-12-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01864399&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01867176",
+   "title": "한반도면 후탄1리 곡금교 재가설공사 실시설계용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "강원특별자치도 영월군",
+    "budgetAmount": 139530000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2026-12-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01867176&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01866728",
+   "title": "태백선 문곡2건널목 등 3개소 지능형 CCTV 개량공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국철도공사 강원본부",
+    "budgetAmount": 222858182.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 49,
+    "deadline": "2026-12-08T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01866728&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01863472",
+   "title": "이천시 종합실내체육관 건립사업(통신공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "경기도 이천시",
+    "budgetAmount": 1321360000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 40,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01863472&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01864367",
+   "title": "(가칭)둔촌동 중학교 도시형 캠퍼스 외 1교(둔촌초병설유)신축 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "서울특별시교육청 서울특별시강동송파교육지원청",
+    "budgetAmount": 1364380000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 34,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01864367&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01867398",
+   "title": "한림대학교 한림과학원 운영위원장실 환경개선 공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 54,
+    "deadline": "2026-12-17T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01867398&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01866361",
+   "title": "2027년 정선프란치스꼬의집 식자재납품업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "정선프란치스꼬의집",
+    "budgetAmount": 141818182.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "정선 사업"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 34,
+    "deadline": "2026-12-19T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01866361&bidPbancOrd=000"
+   }
+  }
+ ]
+}

@@ -4,6 +4,10 @@
 첨부를 참가자격 절이 나오는 문서까지 읽어(`nego/doc_products.py`), 지일 등록 세부품명을 요구하면 '세부품명 공고' 탭에
 싣는다(`mview.notices`의 doc_products). 수백 건이라 수집 작업 안에서 읽으면 수집이 몇 배 길어져, 결과를 저장해
 화면에 띄운 **뒤에** 따로 돈다. 한 번 읽은 공고는 `data/doc_products.json`에 남겨 다음 수집 때 다시 읽지 않는다.
+
+(2026-12-01 대표님 지시) 같은 '세부품명 미달' 공고는 업무와 상관없이 과업 문서의 '과업 범위·내용' 절에 지일 사업 낱말
+(taskScopeWords — 건축·실내·인테리어)이 있는지도 본다(`nego/task_scope.py`) — 있으면 수집 공고 목록에 싣는다(`mview.notices`
+`fromTask`). 결과는 같은 파일 `task` 칸({word, line, file}, 없으면 빈 칸).
 """
 
 from __future__ import annotations
@@ -25,9 +29,11 @@ PAUSE_SECONDS = 0.3
 
 
 class DocScan:
-    def __init__(self, path: Path, finder: Callable[..., tuple[list[str], str | None]] | None = None):
+    def __init__(self, path: Path, finder: Callable[..., tuple[list[str], str | None]] | None = None,
+                 task_finder: Callable[..., dict[str, str] | None] | None = None):
         self.path = path
         self._finder = finder
+        self._task_finder = task_finder
         self._lock = threading.Lock()
         self.results: dict[str, dict[str, Any]] = self._read()
         self.state = {"running": False, "done": 0, "total": 0, "found": 0}
@@ -48,46 +54,70 @@ class DocScan:
         with self._lock:
             return {no: r["codes"] for no, r in self.results.items() if r.get("codes")}
 
+    def tasks(self) -> dict[str, dict[str, str]]:
+        """{공고번호: {word, line, file}} — 과업 범위 절에서 지일 사업 낱말을 찾은 것만."""
+        with self._lock:
+            return {no: r["task"] for no, r in self.results.items() if r.get("task")}
+
     def merge(self, results: dict[str, dict[str, Any]]) -> None:
         """서버 PC가 읽어 보낸 결과를 합친다(webapp/resultpush.py) — NAS는 수집을 안 해 직접 읽지 않는다."""
         with self._lock:
             self.results.update(results)
             self._save()
 
-    def start(self, notices: list[Any], held_products: set[str]) -> None:
-        """아직 안 읽은 공고만 데몬 스레드로 읽는다. 이미 도는 중이면 이번 요청은 건너뛴다(다음 수집 때 이어서)."""
+    @staticmethod
+    def _needs(entry: dict[str, Any] | None, notice: Any) -> tuple[bool, bool]:
+        """(세부품명 확인이 남았나, 과업 범위 확인이 남았나) — 세부품명은 용역 공고만."""
+        entry = entry or {}
+        return (getattr(notice, "work_type", "") == "용역" and "codes" not in entry), "task" not in entry
+
+    def start(self, notices: list[Any], held_products: set[str], words: list[str] | None = None) -> None:
+        """아직 안 읽은 공고만 데몬 스레드로 읽는다. 이미 도는 중이면 이번 요청은 건너뛴다(다음 수집 때 이어서).
+        `words`(과업 범위 낱말)가 없으면 과업 범위는 안 본다."""
+        words = [w for w in (words or []) if w]
         with self._lock:
             if self.state["running"]:
                 return
-            todo = [n for n in notices if n.notice_no not in self.results]
-            found = sum(1 for n in notices if (self.results.get(n.notice_no) or {}).get("codes"))
+            todo = [n for n in notices if any(self._needs(self.results.get(n.notice_no), n)[:1 if not words else 2])]
+            found = sum(1 for n in notices if (self.results.get(n.notice_no) or {}).get("codes")
+                        or (self.results.get(n.notice_no) or {}).get("task"))
             self.state = {"running": bool(todo), "done": 0, "total": len(todo), "found": found}
         if not todo:
             return
-        log.info("공고문 세부품명 확인 시작: 세부품명 미달 용역 공고 %d건", len(todo))
-        threading.Thread(target=self._work, args=(todo, held_products), name="doc-scan", daemon=True).start()
+        log.info("공고문 확인 시작: 세부품명 미달 공고 %d건", len(todo))
+        threading.Thread(target=self._work, args=(todo, held_products, words), name="doc-scan", daemon=True).start()
 
-    def _work(self, todo: list[Any], held_products: set[str]) -> None:
-        finder = self._finder
+    def _work(self, todo: list[Any], held_products: set[str], words: list[str] | None = None) -> None:
+        finder, task_finder = self._finder, self._task_finder
         if finder is None:
             from nego.doc_products import required_held_products as finder
+        if task_finder is None:
+            from nego.task_scope import find_task_scope as task_finder
         session = requests.Session()
         try:
             for n in todo:
+                need_codes, need_task = self._needs(self.results.get(n.notice_no), n)
+                need_task = need_task and bool(words)
+                update: dict[str, Any] = {}
                 try:
-                    codes, file_name = finder(n, held_products, session)
+                    if need_codes:
+                        codes, file_name = finder(n, held_products, session)
+                        update.update(codes=codes, file=file_name)
+                    if need_task:
+                        update["task"] = task_finder(n, words, session) or {}
                 except Exception as err:  # noqa: BLE001 — 한 건이 실패해도 나머지는 계속, 다음 수집 때 다시 읽는다
-                    log.warning("공고문 세부품명 확인 실패 [%s]: %s", n.notice_no, err)
+                    log.warning("공고문 확인 실패 [%s]: %s", n.notice_no, err)
                     self.state["done"] += 1
                     continue
                 with self._lock:
-                    self.results[n.notice_no] = {"codes": codes, "file": file_name,
-                                                 "at": datetime.now().isoformat(timespec="seconds")}
+                    entry = dict(self.results.get(n.notice_no) or {})
+                    entry.update(update, at=datetime.now().isoformat(timespec="seconds"))
+                    self.results[n.notice_no] = entry
                     self._save()
                     self.state["done"] += 1
-                    if codes:
+                    if entry.get("codes") or entry.get("task"):
                         self.state["found"] += 1
                 time.sleep(PAUSE_SECONDS)
         finally:
             self.state["running"] = False
-            log.info("공고문 세부품명 확인 끝: %d건 중 %d건에서 지일 등록 세부품명 찾음", self.state["total"], self.state["found"])
+            log.info("공고문 확인 끝: %d건 중 %d건에서 지일 세부품명·과업 범위 낱말 찾음", self.state["total"], self.state["found"])

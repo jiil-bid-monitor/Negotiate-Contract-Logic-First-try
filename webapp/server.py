@@ -588,12 +588,14 @@ def make_handler(app: App):
                         pass  # 이미 누가 수집 중 — 그 진행을 같이 본다
                     return self._json({"running": True, "job": co.collector.job.snapshot()})
                 data = mview.notices(co.latest_run(), app.promoted(co), co.held_raw(),
-                                     co.docscan.codes() if co.docscan else None)
+                                     co.docscan.codes() if co.docscan else None,
+                                     co.docscan.tasks() if co.docscan else None)
                 return self._json({**data, "job": job, "static_version": app.static_version, "resultFormat": RESULT_FORMAT,
                                    "canCollect": not app.viewer, "push": co.push.state if co.push else None,
                                    "docScan": co.docscan.state if co.docscan else None})
             if url.path == "/api/excluded":
-                return self._json(mview.excluded(co.latest_run(), app.promoted(co), co.held_raw()))
+                return self._json(mview.excluded(co.latest_run(), app.promoted(co), co.held_raw(),
+                                                 co.docscan.tasks() if co.docscan else None))
             if url.path == "/api/docscan":
                 # '세부품명 미달' 용역 공고 공고문 확인 진행 — 화면이 찾은 건수가 늘면 세부품명 공고 탭을 다시 받는다
                 return self._json(co.docscan.state if co.docscan else {"running": False, "done": 0, "total": 0, "found": 0})

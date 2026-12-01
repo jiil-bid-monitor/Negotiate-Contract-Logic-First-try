@@ -168,11 +168,14 @@ def held_products(held_raw: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any],
-            doc_products: dict[str, list[str]] | None = None) -> dict[str, Any]:
+            doc_products: dict[str, list[str]] | None = None,
+            doc_tasks: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     """`/api/notices` — 목록(items) · 검토필요(titleExcludedItems) · 세부품명 공고 탭의 목록 밖 공고(heldItems).
 
     `doc_products`: 공고문 참가자격에서 찾은 지일 등록 세부품명 {공고번호: [코드]} (webapp/docscan.py) — '세부품명 미달'
-    용역 공고 중 찾은 것도 세부품명 공고 탭에 싣는다(`fromDoc`, 2026-10-20 팀원 레포 10/19 이식)."""
+    용역 공고 중 찾은 것도 세부품명 공고 탭에 싣는다(`fromDoc`, 2026-10-20 팀원 레포 10/19 이식).
+    `doc_tasks`: 과업 문서 '과업 범위·내용' 절에서 지일 사업 낱말을 찾은 '세부품명 미달' 공고 {공고번호: {word, line, file}} —
+    수집 공고 목록(items)에 싣는다(`fromTask`, 2026-12-01 대표님 지시)."""
     hp = held_products(held_raw)
     names = {p["code"]: p["name"] for p in hp}
     base = {"heldProducts": hp, "thresholds": {"high": HIGH, "border": BORDER}}
@@ -185,8 +188,9 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     items, review, held, arch = [], [], [], []
     for c in cands:
         no = c.get("notice_no")
-        if c.get("arch_design"):  # 건축 설계용역 — '건축 설계' 탭에만(2026-11-30)
-            arch.append({**item(c, names, promoted.get(no)), "archFacility": c.get("arch_facility") or ""})
+        if c.get("arch_design"):  # 설계 용역 — '설계 용역' 탭에만(2026-11-30, 12/01 설계 용역 전체)
+            arch.append({**item(c, names, promoted.get(no)), "archFacility": c.get("arch_facility") or "",
+                         "archScope": c.get("arch_scope") or ""})
             continue
         if c.get("confidence") == "검토필요" and no not in promoted:
             review.append({**item(c, names), "excludeKeyword": c.get("review_exclude") or ""})
@@ -198,6 +202,10 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
             items.append(item(c, names, promoted[no]))
             continue
         stage, _ = stage_of(c.get("excluded_reason"))
+        task = (doc_tasks or {}).get(no)
+        if stage == "키워드·품목" and c.get("only_keyword_miss") and task:
+            items.append({**item(c, names), "fromTask": task})
+            continue
         doc_codes = [p for p in (doc_products or {}).get(no) or [] if p in names]
         if stage == "키워드·품목" and c.get("only_keyword_miss") and doc_codes:
             row = item(c, names)
@@ -242,8 +250,10 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     }
 
 
-def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any]) -> dict[str, Any]:
-    """`/api/excluded` — 우리 분야 후보였다가 빠진 공고(미매칭·마감 지난 공고는 뺌)."""
+def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any],
+             doc_tasks: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+    """`/api/excluded` — 우리 분야 후보였다가 빠진 공고(미매칭·마감 지난 공고는 뺌). 과업 범위로 수집 공고에 올라간
+    공고(`doc_tasks`)는 뺀다."""
     if not run:
         return {"error": "먼저 '수집 공고' 탭에서 나라장터 공고를 불러오세요."}
     names = {p["code"]: p["name"] for p in held_products(held_raw)}
@@ -251,7 +261,8 @@ def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dic
     # 키워드·품목 단계는 다른 조건은 모두 통과한 공고(only_keyword_miss)만 '세부품명 미달'로 싣는다 — 다른 조건에도 걸린
     # 미매칭은 수천 건이라 싣지 않는다(2026-10-20 팀원 레포 10/19 이식, 기본 '전체' 보기에 함께)
     rows = [item(c, names) for c in payload.get("rejected") or [] if c.get("notice_no") not in promoted]
-    keep = {c.get("notice_no") for c in payload.get("rejected") or [] if c.get("only_keyword_miss")}
+    keep = {c.get("notice_no") for c in payload.get("rejected") or []
+            if c.get("only_keyword_miss") and c.get("notice_no") not in (doc_tasks or {})}
     rows = [r for r in rows if r["excludedAt"] not in HIDDEN_STAGES or (r["excludedAt"] == "키워드·품목" and r["noticeNo"] in keep)]
     by_stage: dict[str, int] = {}
     for r in rows:

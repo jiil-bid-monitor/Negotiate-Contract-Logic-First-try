@@ -158,7 +158,8 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         "overseas_mongolia": getattr(candidate, "mongolia", None),
         "review_exclude": candidate.screen_result.review_exclude,
         "arch_design": getattr(candidate.screen_result, "arch_design", False),
-        "arch_facility": getattr(candidate, "arch_facility", None),  # 건축 설계 탭 근거 — 설계 대상 시설 낱말
+        "arch_facility": getattr(candidate, "arch_facility", None),  # 설계 용역 탭 근거 — 과업 범위 절에서 맞은 낱말
+        "arch_scope": getattr(candidate, "arch_scope", None),  # 그 항목(12/01)
         "is_candidate": candidate.is_candidate,
         "excluded_reason": candidate.excluded_reason,
         # 키워드·세부품명 하나만 안 맞은 공고 — 제외 탭 '세부품명 미달'에 싣는다(2026-10-20 팀원 레포 이식)
@@ -348,7 +349,7 @@ class Collector:
             config.lookback_days = days
         # 관심·제외 키워드가 함께 있는 공고는 빼지 않고 "검토 필요"로 — 웹앱에서만 (CLI·자동 발송은 예전처럼 제외)
         config.screen.review_conflicts = True
-        config.screen.arch_design = True  # 건축 설계용역 → '건축 설계' 탭 (웹앱만, 2026-11-30)
+        config.screen.arch_design = True  # 설계 용역 → '설계 용역' 탭 (웹앱만, 2026-11-30 · 12/01 설계 용역 전체)
         now = datetime.now()
         candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period)
         if attachments:
@@ -376,7 +377,7 @@ class Collector:
         # 지역 제한 미달은 제외(2026-10-14) — 첨부 공고문 판정이 API보다 우선이라 첨부를 읽은 뒤에
         candidates = drop_expired(candidates, datetime.now(), stats)
         candidates = drop_region_unmet(candidates, stats)
-        candidates = drop_arch_unfit(candidates, stats, config.screen.arch_facility_words)
+        candidates = drop_arch_unfit(candidates, stats, config.screen.task_scope_words)
         return candidates, stats
 
     def _work(self, job: Job, days: int | None, attachments: bool, ai: bool, cats, prespec: bool = True,
@@ -438,10 +439,10 @@ class Collector:
             # 첨부를 읽는 수집이면, 키워드·세부품명 하나만 안 맞은 용역 공고의 공고문을 뒤에서 읽어 지일 등록 세부품명을
             # 찾는다 — 찾은 공고는 '세부품명 공고' 탭에 붙는다(mview.notices). 화면은 /api/docscan으로 진행을 본다
             if attachments and self.docscan is not None:
-                targets = [c.notice for c in stats.rejected
-                           if getattr(c, "only_keyword_miss", False) and c.notice.work_type == "용역"]
+                # (12/01) 업무와 상관없이 과업 문서 '과업 범위·내용' 절의 지일 사업 낱말도 본다 — 찾으면 수집 공고 목록에(mview fromTask)
+                targets = [c.notice for c in stats.rejected if getattr(c, "only_keyword_miss", False)]
                 held_products = {str(p.get("code") or "").strip() for p in (config.held_raw or {}).get("heldProducts", [])}
-                self.docscan.start(targets, held_products - {""})
+                self.docscan.start(targets, held_products - {""}, list(config.screen.task_scope_words))
         except Exception as err:  # 화면에 사유를 그대로 보여준다 (서비스키는 가림)
             key = config.api.service_key if config else ""
             job.error = redact(f"{type(err).__name__}: {err}", [key] if key else [])

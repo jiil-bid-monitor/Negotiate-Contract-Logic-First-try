@@ -4476,6 +4476,12 @@ async function postParticipation(box, payload) {
     return false;
   }
   TOUCHED.add(box.dataset.part);
+  const no = box.dataset.part, before = participation[no];
+  // 서버(서버 PC → NAS) 답을 기다리지 않고 누른 판단을 먼저 보임 — 실패하면 되돌림(12/01 사용자 '클릭하고 1-2초 뒤에 기록')
+  if (typeof payload.status === "string" && !payload.undo) {
+    participation[no] = { ...(before || {}), status: payload.status || null };
+    refreshCards("part", true, no);
+  }
   try {
     const res = await fetch("/api/participation", {
       method: "POST",
@@ -4484,11 +4490,15 @@ async function postParticipation(box, payload) {
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-    participation[box.dataset.part] = data.participation;
-    refreshCards("part", true);
+    participation[no] = data.participation;
+    refreshCards("part", true, no);
     renderJudgeBell();  // 판단하면 📋 숫자가 바로 줄어듦
     return true;
   } catch (err) {
+    if (typeof payload.status === "string" && !payload.undo) {
+      if (before) participation[no] = before; else delete participation[no];
+      refreshCards("part", true, no);
+    }
     alert(`저장 실패: ${err.message}`);
     return false;
   }
@@ -4499,10 +4509,12 @@ async function postParticipation(box, payload) {
  * 받아 반영하는데, 카드를 통째로 다시 그리면 입력 중이던 대화나 펼쳐 둔 대화창이 날아간다.
  * 그래서 포커스가 들어가 있는 칸은 건너뛰고, 펼친 대화창은 펼친 채로 둔다.
  */
-function refreshCards(what, force = false) {
+function refreshCards(what, force = false, only = null) {
   const byNo = new Map(lastItems.map((n) => [n.noticeNo, n]));
+  // only = 공고번호 하나 — 그 공고 칸만 다시 그림(판단 버튼을 누를 때, 수백 장을 다 다시 그리면 느려서)
+  const pick = (sel, key) => only ? document.querySelectorAll(`${sel}[${key}="${CSS.escape(only)}"]`) : document.querySelectorAll(`${sel}[${key}]`);
   if (what === "enrich" || what === "part") {
-    document.querySelectorAll("[data-enrich]").forEach((el) => {
+    pick("", "data-enrich").forEach((el) => {
       const n = byNo.get(el.dataset.enrich);
       if (n) el.innerHTML = enrichBadges(n);
     });
@@ -4518,7 +4530,7 @@ function refreshCards(what, force = false) {
   }
   if (what === "part" && (!$("tab-log").hidden || !$("tab-dev").hidden)) renderLog();
   if (what === "part") {
-    document.querySelectorAll(".part[data-part]").forEach((el) => {
+    pick(".part", "data-part").forEach((el) => {
       const n = byNo.get(el.dataset.part);
       if (!n || (!force && el.contains(document.activeElement))) return;
       const open = el.querySelector("details")?.open;

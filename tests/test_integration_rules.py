@@ -305,6 +305,27 @@ class TestRegion(unittest.TestCase):
         stats = RunStats(screened_in=1)
         self.assertEqual(drop_region_unmet([c], stats), [c])
 
+    def test_text_unmet_and_joint_forbidden_excluded(self):
+        """2026-12-01 사용자 결정 — 첨부 공고문 지역 미달 + 공동수급 불허면 제외, 허용·정보 없음이면 표시만."""
+        from nego import qualify
+        from nego.pipeline import Candidate
+
+        def cand(joint_name):
+            c = Candidate.__new__(Candidate)
+            c.region_check = region.from_api([], self.COMPANY)
+            c.region_text = region.from_text(["주된 영업소의 소재지가 경기도에 있는 업체"], self.COMPANY)
+            c.joint = qualify.parse_joint_supply(joint_name)
+            c.is_candidate, c.excluded_reason = True, None
+            return c
+
+        forbidden, allowed, unknown = cand("공동수급불허"), cand("공동이행(전자)"), cand(None)
+        self.assertFalse(forbidden.joint.allowed)
+        self.assertTrue(allowed.joint.allowed)
+        stats = RunStats(screened_in=3, candidates=3)
+        self.assertEqual(drop_region_unmet([forbidden, allowed, unknown], stats), [allowed, unknown])
+        self.assertEqual(forbidden.excluded_reason,
+                         f"지역제한 (경기만 참가 — 지일 {forbidden.region_text.company}, 근거: 첨부 공고문, 공동수급 불허)")
+
 
 class TestExpired(unittest.TestCase):
     """결정 4번 — 기준 마감이 지나면 수집에서 뺀다."""

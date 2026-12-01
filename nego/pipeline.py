@@ -405,10 +405,18 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     지역제한 입찰은 공동수급을 허용해도 구성원 모두가 소재지 요건을 채워야 해서 지일은 들어갈 수 없다.
     **나라장터 참가가능지역 API 판정만** 본다(2026-10-19 통합 결정 7번) — 첨부 공고문 판정은 `region_suspect` 표시만.
     시·군 단위까지 본다(강원 춘천시만 → 정선군 지일은 미달). "미확인"은 남긴다.
+
+    2026-12-01 사용자 결정: 첨부 공고문 판정만 미달이어도 **공동수급이 확실히 불허**(공동수급 칸 값이 있고 불허)면 제외 —
+    공동수급이 허용되거나 정보가 없으면 예전처럼 "지역 제한 의심" 표시만.
     """
     kept = []
     for c in candidates:
         check = c.region_check
+        joint = getattr(c, "joint", None)
+        text = getattr(c, "region_text", None)
+        if (check.status != "미달" and text is not None and text.status == "미달"
+                and joint is not None and joint.raw_value is not None and not joint.allowed):
+            check = text  # 첨부 공고문 판정 + 공동수급 불허
         if check.status != "미달" or getattr(getattr(c, "screen_result", None), "arch_design", False):  # 건축 설계용역은 지역으로 안 뺌(2026-11-30)
             kept.append(c)
             continue
@@ -417,7 +425,8 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
         stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1
         c.is_candidate = False
-        c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source})"
+        tail = ", 공동수급 불허" if check is not c.region_check else ""
+        c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source}{tail})"
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept

@@ -171,7 +171,13 @@ class TestBulk(unittest.TestCase):
                 r.json = lambda: {"ok": True, "result": {"message_id": len(sent)}}
                 return r
 
-        with mock.patch.dict(os.environ, {"COMPANY_DOCS_DIR": str(self.folder), "TELEGRAM_CHAT_ID": "-1"}),                                  mock.patch.object(D, "APPLY_PATH", Path(tempfile.mkdtemp()) / "a.json"):
+        class Day(date):  # 시험 서류 만료일(26.11.30·26.12.1)이 지나도 깨지지 않게 '오늘'을 고정(12/01 매일 실행이 이 시험에서 멈췄음)
+            @classmethod
+            def today(cls):
+                return cls(2026, 11, 23)
+
+        with mock.patch.dict(os.environ, {"COMPANY_DOCS_DIR": str(self.folder), "TELEGRAM_CHAT_ID": "-1"}), \
+                mock.patch.object(D, "APPLY_PATH", Path(tempfile.mkdtemp()) / "a.json"), mock.patch.object(D, "date", Day):
             bot = tb.TelegramBot("T", {"-1"}, lambda: None, Session())
             bot.uploader.download = lambda file_id: b"%PDF-1.4"
             chat = {"chat": {"id": -1}}

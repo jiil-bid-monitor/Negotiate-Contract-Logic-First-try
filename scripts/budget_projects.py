@@ -425,6 +425,9 @@ WIDTHS = [9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 2
 ORDER = {"시설·구입": 0, "보조·이전": 1, "운영비 등": 2}
 
 
+BAD_XML = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\ud800-\\udfff\\ufffe\\uffff]")
+
+
 def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -438,10 +441,8 @@ def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="DDEBF7")
-    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-
-    def safe(v):  # PDF 글에 섞인 제어 문자(\x00 등) — 엑셀이 못 씀
-        return ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v
+    def safe(v):  # PDF 글에 섞인 제어 문자·짝 없는 대리 문자·\ufffe 등 — 엑셀(XML)이 못 씀
+        return BAD_XML.sub("", v) if isinstance(v, str) else v
 
     for c in rows:
         ws.append([safe(c[k]) for k in COLS])

@@ -96,7 +96,7 @@ def test_build_package(tmp_path: Path):
     from quantdocs.build import build
 
     v = vault.load(PW, vault.seal_folder(_company(tmp_path), PW, tmp_path / "c.enc"))
-    out = build([FIXTURES / "jeongseon_culture_center_rfp.hwpx"], v, tmp_path / "o.zip", "정선", dt.date(2026, 8, 20))
+    out = build([FIXTURES / "jeongseon_culture_center_rfp.hwpx"], v, tmp_path / "o.zip", "정선", dt.date(2026, 8, 20), extras=True)
     z = zipfile.ZipFile(out)
     names = z.namelist()
     assert "공고별_준비표.xlsx" in names and "통합본.pdf" in names and "첨부/실적/실적1.pdf" in names
@@ -1948,7 +1948,7 @@ def test_build_survives_hwpx_that_is_not_zip(tmp_path: Path):
     v = vault.load(PW, vault.seal_folder(_company(tmp_path), PW, tmp_path / "c.enc"))
     fake = tmp_path / "붙임_서식.hwpx"
     fake.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600)  # OLE(옛 한글) 머리
-    out = build([FIXTURES / "jeongseon_culture_center_rfp.hwpx", fake], v, tmp_path / "o.zip", "정선", dt.date(2026, 8, 20))
+    out = build([FIXTURES / "jeongseon_culture_center_rfp.hwpx", fake], v, tmp_path / "o.zip", "정선", dt.date(2026, 8, 20), extras=True)
     z = zipfile.ZipFile(out)
     assert "통합서식.hwpx" in z.namelist()
     assert "붙임_서식.hwpx" in z.read("읽어보기.txt").decode()
@@ -3889,6 +3889,9 @@ def test_no_forms_made_warns_why(tmp_path: Path):
     warn: list[str] = []
     out = build.build([plain], vault.Vault({}, info={"회사명": "(주)가상"}), tmp_path / "o.zip", "가상", dt.date(2026, 11, 13), warnings=warn)
     assert any(w.startswith("⚠ 통합서식을 만들지 못함") for w in warn), warn
+    # 12/01 사용자 요청: 준비표·읽어보기는 기본으로 안 만듦
+    assert not {"공고별_준비표.xlsx", "읽어보기.txt"} & set(zipfile.ZipFile(out).namelist())
+    out = build.build([plain], vault.Vault({}, info={"회사명": "(주)가상"}), tmp_path / "o2.zip", "가상", dt.date(2026, 11, 13), extras=True)
     readme = zipfile.ZipFile(out).read("읽어보기.txt").decode()
     assert readme.splitlines()[2].startswith("⚠ 통합서식을 만들지 못함") and "· 통합서식.hwpx" not in readme and "· 서식/" not in readme
 

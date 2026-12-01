@@ -487,8 +487,9 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
           award_method: str = "", contract_method: str = "", licenses: list[str] | None = None,
           notice_no: str = "", staff_pick: list[str] | None = None, license_groups: list | None = None,
           patent_pick: list[str] | None = None, budget: int | None = None, warnings: list[str] | None = None,
-          ref_no: str = "") -> Path:
-    """warnings: 주면 화면에 띄울 경고(⚠)를 여기에 담음 — 통합서식을 못 만든 이유 등(11/13).
+          ref_no: str = "", extras: bool = False) -> Path:
+    """extras: 공고별_준비표.xlsx·읽어보기.txt도 묶음에 넣음 — 12/01 사용자 요청으로 기본은 안 넣음(시험이 내용을 볼 때만).
+    warnings: 주면 화면에 띄울 경고(⚠)를 여기에 담음 — 통합서식을 못 만든 이유 등(11/13).
     staff_pick: 화면에서 고른 기술인력 이름 — 주면 그 사람만 자기평점 기술인력 점수에(None이면 인력목록 전체).
     patent_pick: 화면에서 고른 특허(파일 경로 등 key) — 주면 그 특허만 자기평점·통합본에(None이면 공고 인정 분야에 이름이 맞는 특허)."""
     import copy
@@ -672,11 +673,12 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
             todo += [[m, "", "묶음 확인"] for m in missing] + [[n, "", "참고"] for n in a.notes]
             table(wb.create_sheet("준비 필요"), ["서류", "할 일", "비고"], todo, [40, 40, 30])
 
-        sheet_path = write_sheet(a.sheet, work, ref=notice_date, tracks=vault.tracks, extra=extra)
+        sheet_path = write_sheet(a.sheet, work, ref=notice_date, tracks=vault.tracks, extra=extra) if extras else None
         out_zip = Path(out_zip)
         out_zip.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(sheet_path, "공고별_준비표.xlsx")
+            if sheet_path:
+                z.write(sheet_path, "공고별_준비표.xlsx")
             if merged:
                 z.write(merged, "통합본.pdf")
             for p in merged_forms:  # 문서가 하나면 '통합서식.hwpx'
@@ -691,7 +693,8 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
             for f in files:
                 z.write(f, f"공고문/{f.name}")
             from nego.nodash import no_dash
-            z.writestr("읽어보기.txt", no_dash(_readme(f"{notice_title} [{guide(a.kind)['name']}]", reports, attach, missing, a.notes, manual,
+            if extras:
+                z.writestr("읽어보기.txt", no_dash(_readme(f"{notice_title} [{guide(a.kind)['name']}]", reports, attach, missing, a.notes, manual,
                                               per_form, bool(merged_forms))))
         return out_zip
     finally:

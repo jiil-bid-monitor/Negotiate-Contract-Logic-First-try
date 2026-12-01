@@ -103,3 +103,11 @@ def test_xlsx_control_characters(tmp_path):
     r = {"file": "080_영덕_2026_예산서.pdf", "sido": "경상북도", "org": "영덕\x00군", "projects": pr}
     out = tmp_path / "x.xlsx"
     assert bp.write_xlsx([r], out, words, exc) == 1
+
+
+def test_ocr_spaced_hangul_joined():
+    raw = "부 서 : 가 족 지 원 과\n정 책 : 행 복 한 보 육 환 경\n단 위 : 보 육 ( 단 위 : 천 원 )\n- 시 간 선 택 153, 120 원\n시 24,750"
+    c = bp.ocr_clean(raw)
+    assert c.split("\n")[0] == "부서 : 가족지원과" and "시간선택 153,120 원" in c and c.endswith("시 24,750")
+    assert bp._page_heads(c)["단위"].startswith("보육")
+    assert bp.ocr_clean("부서: 가족 지원과") == "부서: 가족 지원과"  # 띄워 읽지 않은 쪽은 그대로

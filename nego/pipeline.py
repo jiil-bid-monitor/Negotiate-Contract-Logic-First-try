@@ -351,6 +351,19 @@ def build_candidates(
             stats.rejected.append(record)
             continue
 
+        # 공동수급 불허인데 요구 면허가 일부 빠진 공고도 뺀다(2026-12-01 사용자 결정) — 혼자서 다 채워야 하는데 못 채움.
+        # 나라장터 면허제한·공동수급 칸이 확실한 공고만(첨부에서만 읽은 미달은 오판이 있어 그대로 칩으로), 공동수급 정보 없음은 남김.
+        if (qualification.checked and qualification.missing_count and record.joint.raw_value is not None
+                and not record.joint.allowed and not screen_result.arch_design):
+            reason = "공동수급불가 자격미달"
+            missing = [qualify._row_label(g.allowed_names) if g.allowed_names else "면허 조합" for g in qualification.missing_groups]
+            shown = ", ".join(missing[:4]) + (f" 외 {len(missing) - 4}개" if len(missing) > 4 else "")
+            stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
+            record.is_candidate = False
+            record.excluded_reason = f"{reason} (요구 면허 {shown} 미보유 — 공동수급 불허)"
+            stats.rejected.append(record)
+            continue
+
         stats.screened_in += 1
 
         # 자격 미달은 후보에서 빼지 않는다 (2026-09-28 사용자 결정: 미보유 자격 개수 무시).

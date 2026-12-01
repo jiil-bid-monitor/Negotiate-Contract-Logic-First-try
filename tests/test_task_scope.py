@@ -60,6 +60,21 @@ class ScopeHitTest(unittest.TestCase):
         self.assertIsNone(scope_hit(DOC.format(item="도로 포장 및 보도 조성"), WORDS), "참가자격 절의 '건축'은 안 셈")
         self.assertIsNone(scope_hit("이 과업은 건축법을 따른다", WORDS), "과업 범위 절이 없으면 없음")
 
+    def test_design_scope_numbered_heading(self):
+        """영동 청소년 꿈둥지 조성사업 설계용역 과업지시서 모양 — '1.6 설계의 범위' 제목(2026-12-01)."""
+        doc = """ 1.5 공사예정금액 : 금2,273,700,000원
+  가. 제시된 공사비는 건축, 실내 인테리어 등에 소요되는 총공사비를 의미한다.
+ 1.6 설계의 범위
+  가. 기본사항
+   1) 건축분야
+    가) 외부
+      - 장애인 등 교통약자를 위한 엘리베이터 신설
+    나) 내부
+      - 지하1층 청소년 플레이존 및 개인연습실 조성
+ 1.7 내용적 범위
+"""
+        self.assertEqual(scope_hit(doc, WORDS), ("건축", "건축분야"))
+
     def test_find_reads_task_docs_first(self):
         files = {"공고문.hwp": "입찰 공고", "과업지시서.hwp": DOC.format(item="실내 인테리어 공사 및 놀이공간 조성")}
         notice = SimpleNamespace(attachments=[{"file_name": "공고문.hwp", "url": "a"}, {"file_name": "과업지시서.hwp", "url": "b"}],

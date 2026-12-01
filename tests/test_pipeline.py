@@ -1101,6 +1101,23 @@ class TestAnswers20261013(unittest.TestCase):
         stats = RunStats()
         self.assertEqual(len(build_candidates(notices, config, {}, {}, NOW, stats)), 1)
 
+    def test_joint_forbidden_partial_license_rejected(self):
+        """2026-12-01 사용자 결정: 공동수급 불허인데 요구 면허가 일부 빠지면 제외. 허용·정보 없음은 남김."""
+        config = load_config()
+        rows = [["실내건축공사업/4990"], ["토목공사업/0001"]]
+
+        def run(joint):
+            n = notice_from_raw(fixtures.notice("R26JOINT0001", title="○○체험관 조성공사", cmmnSpldmdMethdNm=joint), "공사")
+            stats = RunStats()
+            got = build_candidates([n], config, {"R26JOINT0001": [qualify.LicenseGroup("1", rows=rows)]}, {}, NOW, stats)
+            return got, stats
+
+        got, stats = run("(없음)공동수급불허")
+        self.assertEqual(got, [])
+        self.assertTrue(stats.rejected[0].excluded_reason.startswith("공동수급불가 자격미달 (요구 면허 토목공사업(0001)"))
+        self.assertEqual(len(run("(전자)공동이행 또는 분담이행")[0]), 1)
+        self.assertEqual(len(run("")[0]), 1, "공동수급 정보 없음은 남김")
+
 
 
 class TestLicenseRoute20261112(unittest.TestCase):

@@ -1,4 +1,5 @@
 """과업 범위 절로 지일 사업 찾기 (2026-12-01 대표님 지시) — 무조건 제외 키워드 바뀐 것, 뒤에서 읽기·목록에 싣기."""
+import json
 import sys
 import tempfile
 import time
@@ -88,6 +89,41 @@ class ScopeHitTest(unittest.TestCase):
             hit = find_task_scope(notice, WORDS, None)
         self.assertEqual(read, ["과업지시서.hwp"])
         self.assertEqual((hit["word"], hit["file"]), ("실내", "과업지시서.hwp"))
+
+
+class IgnorePhraseTest(unittest.TestCase):
+    """2026-12-01 사용자 — 건축협의·건축사 같은 절차·자격 낱말 속 '건축'은 안 셈(울릉 양식장 설계용역)."""
+
+    def test_line_hit_ignores_procedure_words(self):
+        from nego.task_scope import line_hit
+
+        self.assertIsNone(line_hit("관련조사 및 건축협의에 필요한 도면과 구비서류", WORDS))
+        self.assertIsNone(line_hit("건축사법에 의한 건축사 면허소지자", WORDS))
+        self.assertIsNone(line_hit("건축허가·건축신고 대행", WORDS))
+        self.assertEqual(line_hit("건축분야 설계", WORDS), "건축")
+        self.assertEqual(line_hit("건축사업 추진 및 건축협의", WORDS), "건축")
+        self.assertEqual(line_hit("건축협의 및 실내 공간 디자인", WORDS), "실내")
+
+    def test_stale_saved_hit_dropped_and_reread(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "doc_products.json"
+            path.write_text(json.dumps({"B": {"task": {"word": "건축", "line": "건축협의에 필요한 도면", "file": "x"}}}),
+                            encoding="utf-8")
+            calls = []
+
+            def task_finder(n, words, session):
+                calls.append(n.notice_no)
+                return None
+
+            scan = DocScan(path, finder=lambda *a: ([], None), task_finder=task_finder)
+            self.assertEqual(scan.tasks(), {})
+            with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
+                scan.start([SimpleNamespace(notice_no="B", work_type="공사")], set(), WORDS)
+                for _ in range(200):
+                    if not scan.state["running"]:
+                        break
+                    time.sleep(0.02)
+        self.assertEqual(calls, ["B"], "예전 규칙으로 찾은 결과는 다시 읽음")
 
 
 class DocScanTaskTest(unittest.TestCase):

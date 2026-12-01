@@ -28,14 +28,28 @@ def _squash(text: str | None) -> str:
     return re.sub(r"\s+", "", text or "")
 
 
+# 절차·자격 낱말 속 '건축'은 지일 사업으로 안 셈(2026-12-01 사용자 — 울릉 양식장 설계 '건축협의에 필요한 도면', '건축사 면허소지자'가 걸렸음).
+# 띄어쓰기를 지운 항목에서 이 낱말을 지운 뒤 비교한다. '건축사업'은 건축사가 아니라 그대로 둠.
+IGNORE_PHRASES = ("건축협의", "건축허가", "건축신고", "건축심의", "건축위원회", "건축법", "건축물대장", "건축사")
+_IGNORE_RE = re.compile("|".join(f"{p}(?!업)" if p == "건축사" else p for p in IGNORE_PHRASES))
+
+
+def line_hit(line: str, words: list[str]) -> str | None:
+    """항목 한 줄에서 처음 맞은 낱말 — 절차·자격 낱말(IGNORE_PHRASES) 속 글자는 빼고 본다."""
+    flat = _IGNORE_RE.sub("", _squash(line))
+    for word in words:
+        key = _squash(word)
+        if key and key in flat:
+            return word
+    return None
+
+
 def scope_hit(text: str, words: list[str]) -> tuple[str, str] | None:
     """과업 범위·내용 절에서 처음 맞은 (낱말, 그 항목). 절을 못 찾거나 낱말이 없으면 None."""
-    keys = [(w, _squash(w)) for w in words if _squash(w)]
     for line in extract_scope_items(text or ""):
-        flat = _squash(line)
-        for word, key in keys:
-            if key in flat:
-                return word, line
+        word = line_hit(line, words)
+        if word:
+            return word, line
     return None
 
 

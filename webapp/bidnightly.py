@@ -467,8 +467,8 @@ def _rank_text(e: dict[str, Any]) -> str:
     return f"{own['rank']}위 / {r.get('bidderCount', '-')}곳{tag}"
 
 
-def direction_stats(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """개찰된 지일 투찰 숫자 — direction 글과 개발자 탭 '숫자 뜻'이 같이 씀(12/01 — 화면이 글에서 숫자를 뽑지 않게)."""
+def direction(entries: list[dict[str, Any]]) -> list[str]:
+    """개찰된 지일 투찰로 본 보정 방향 — 미달이 많으면 높이는 쪽, 통과했는데 1위보다 비쌌으면 낮추는 쪽."""
     from webapp.bidresult import effective_own
     done = []
     for e in entries:   # 비교 기록은 웹앱 기록 금액으로 본 등수·1위와 차이(11/13 — 계산기 보정용)
@@ -477,26 +477,19 @@ def direction_stats(entries: list[dict[str, Any]]) -> dict[str, Any]:
         if own:
             gap = (r.get("recorded") or {}).get("gapToWinner") if own.get("recorded") else r.get("gapToWinner")
             done.append({**r, "own": own, "gapToWinner": gap})
+    if not done:
+        return ["아직 개찰된 투찰이 없어 판단할 수 없음"]
     under = [r for r in done if r["own"].get("rank") is None]
     passed = [r for r in done if r["own"].get("rank") is not None]
     dear = [r for r in passed if r["own"]["rank"] > 1 and (r.get("gapToWinner") or 0) > 0]
     diffs = [r["rateDiff"] for r in done if r.get("rateDiff") is not None]
-    return {"n": len(done), "pass": len(passed), "under": len(under), "wins": sum(1 for r in passed if r["own"]["rank"] == 1),
-            "dear": len(dear), "rateDiff": statistics.median(diffs) if diffs else None,
-            "gap": statistics.median([r["gapToWinner"] for r in dear]) if dear else None}
-
-
-def direction(entries: list[dict[str, Any]]) -> list[str]:
-    """개찰된 지일 투찰로 본 보정 방향 — 미달이 많으면 높이는 쪽, 통과했는데 1위보다 비쌌으면 낮추는 쪽."""
-    s = direction_stats(entries)
-    if not s["n"]:
-        return ["아직 개찰된 투찰이 없어 판단할 수 없음"]
-    mid = f" (기준 사정률이 실제보다 가운데값 {s['rateDiff']:+.3f}%p)" if s["rateDiff"] is not None else ""
-    lines = [f"개찰 {s['n']}건 중 하한선 통과 {s['pass']}건 · 미달 {s['under']}건 · 1순위 {s['wins']}건{mid}"]
-    if s["under"] > s["pass"]:
+    mid = f" (기준 사정률이 실제보다 가운데값 {statistics.median(diffs):+.3f}%p)" if diffs else ""
+    lines = [f"개찰 {len(done)}건 중 하한선 통과 {len(passed)}건 · 미달 {len(under)}건 · 1순위 {sum(1 for r in passed if r['own']['rank'] == 1)}건{mid}"]
+    if len(under) > len(passed):
         lines.append("→ 기준 사정률을 높이는 쪽: 실제 사정률보다 낮게 잡아 하한선에 못 미친 투찰이 더 많음")
-    elif s["pass"] and s["dear"] * 2 > s["pass"]:
-        lines.append(f"→ 기준 사정률을 조금 낮추는 쪽: 통과한 투찰 대부분이 1위보다 비쌈(1위와 차이 가운데값 {s['gap']:,.0f}원)")
+    elif passed and len(dear) * 2 > len(passed):
+        gaps = [r["gapToWinner"] for r in dear]
+        lines.append(f"→ 기준 사정률을 조금 낮추는 쪽: 통과한 투찰 대부분이 1위보다 비쌈(1위와 차이 가운데값 {statistics.median(gaps):,.0f}원)")
     else:
         lines.append("→ 지금 수준 유지: 미달과 비싼 투찰이 한쪽으로 몰리지 않음")
     return lines

@@ -19,7 +19,7 @@ from typing import Any
 from nego.bidrecommend import bid_amount
 from nego.config import load_config
 
-from .bidnightly import direction, direction_stats
+from .bidnightly import direction
 from .bidresult import simulate
 from .rulepreview import Change, apply_change, compare
 
@@ -84,7 +84,7 @@ def rate_offsets(entries: list[dict[str, Any]], bidders_of) -> dict[str, Any]:
         rows.append({"at": str(e.get("openingAt") or e.get("recordedAt") or ""), "ranks": ranks, "bidders": n_bid})
     rows.sort(key=lambda r: r["at"])
     out = _offset_summary(rows)
-    out.update({"missing": missing, "noInput": no_input, "smallBidders": SMALL_BIDDERS, "offsets": OFFSETS})
+    out.update({"missing": missing, "noInput": no_input})
     # 소규모·대규모 따로(2026-11-30 사용자 결정): 1위 틈이 넓은 소규모 공고만 낮추기 효과가 있을 수 있어서 — 실제 참가 수로 나눔
     out["small"] = _offset_summary([r for r in rows if r["bidders"] < SMALL_BIDDERS])
     out["large"] = _offset_summary([r for r in rows if r["bidders"] >= SMALL_BIDDERS])
@@ -168,7 +168,7 @@ def analyze(store, company: str | None, bid_entries: list[dict[str, Any]], chang
                          "dropTitles": [c.get("title") or "" for c in drop[:5]],
                          "moved": [r["c"].get("notice_no") for r in rows if r["before"] == "목록" and r["after"] == "검토 필요"],
                          "add": sum(1 for r in rows if r["before"].startswith("빠짐"))})
-    return {"runAt": (run or {}).get("finished_at"), "previews": previews, "bid": direction(bid_entries), "bidStats": direction_stats(bid_entries),
+    return {"runAt": (run or {}).get("finished_at"), "previews": previews, "bid": direction(bid_entries),
             "offset": rate_offsets(bid_entries, bidders_of) if bidders_of else None, "proposals": proposals(store),
             "config": {"keywords": list(cfg.keywords), "keywordWork": cfg.keyword_work_types, "licenseWork": cfg.license_work_types,
                        "excludes": list(cfg.exclude_keywords) + list(cfg.hard_exclude_keywords)}}

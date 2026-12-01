@@ -98,12 +98,6 @@ class RulePreviewTest(unittest.TestCase):
         self.assertIn("R1", res["previews"][0]["drop"])
         self.assertEqual(res["previews"][1:], [None, None, None])   # 이상한 변경은 건너뜀(서버가 끊기지 않게)
         self.assertEqual(res["bid"], ["아직 개찰된 투찰이 없어 판단할 수 없음"])
-        self.assertEqual((res["bidStats"]["n"], res["bidStats"]["rateDiff"]), (0, None))   # '숫자 뜻'은 이 숫자를 그대로 씀(12/01)
-        from webapp.bidnightly import direction_stats
-        done = [{"result": {"status": "완료", "own": {"rank": 3}, "gapToWinner": 1_000_000, "rateDiff": 0.4}},
-                {"result": {"status": "완료", "own": {"rank": None}, "rateDiff": -0.2}}]
-        self.assertEqual({k: direction_stats(done)[k] for k in ("n", "pass", "under", "dear", "gap")},
-                         {"n": 2, "pass": 1, "under": 1, "dear": 1, "gap": 1_000_000})
 
     def test_rate_offset_holdout(self):
         """기준 사정률 폭(11/27): 실제 1위보다 살짝 비싸게 낸 개찰이 이어지면, 앞 절반으로 고른 '낮추는' 폭이 뒤 절반에서도 1순위를 늘림."""

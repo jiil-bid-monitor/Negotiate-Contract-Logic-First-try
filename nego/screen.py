@@ -497,6 +497,7 @@ class Schedule:
     # 팝업에 같이 보여줄 일시(카드 마감 계산엔 안 씀) — 공고 게시·개찰, 첨부 공고문에서 찾은 참가등록·제출 마감 전부(2026-10-02 요청)
     posted_at: datetime | None = None
     opening_at: datetime | None = None
+    bid_begin_at: datetime | None = None   # 투찰 시작(입찰서 제출 시작) — 팝업에만(2026-12-01)
     # 현장설명회 — 마감 계산엔 안 쓰고 팝업 일정·카드 칩에만(2026-11-24)
     site_briefing_at: datetime | None = None
     attachment_deadlines: list = field(default_factory=list)
@@ -543,6 +544,7 @@ class Schedule:
             ("공고 게시", self.posted_at),
             ("자격등록 마감", self.qualification_deadline),
             ("공동수급협정 마감", self.joint_agreement_deadline),
+            ("투찰 시작", self.bid_begin_at),
             ("입찰 마감", self.bid_deadline),
             ("의견등록 마감", self.opinion_deadline),
             ("개찰", self.opening_at),
@@ -575,5 +577,6 @@ def build_schedule(notice: Notice) -> Schedule:
         opinion_deadline=parse_datetime(notice.opinion_deadline),
         posted_at=parse_datetime(getattr(notice, "posted_at", None)),
         opening_at=parse_datetime(getattr(notice, "opening_at", None)),
+        bid_begin_at=parse_datetime(getattr(notice, "bid_begin_at", None)),
         site_briefing_at=parse_datetime(getattr(notice, "site_briefing_at", None)),
     )

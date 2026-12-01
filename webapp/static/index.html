@@ -3798,7 +3798,7 @@ function deadlineTip(n) {
   const rows = list
     .map(([label, iso]) => {
       const star = label === n.deadlineKind && dtText(iso) === dtText(n.deadline);
-      const dd = label === "공고 게시" || label === "개찰" ? "" : left(iso);
+      const dd = label === "공고 게시" || label === "개찰" || label === "투찰 시작" ? "" : left(iso);
       return `<li${star ? ' class="on"' : ""}><span>${esc(label)}</span><b>${esc(dtText(iso))}${dd}</b></li>`;
     })
     .join("");

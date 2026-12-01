@@ -1,0 +1,425 @@
+"""예산서 PDF에서 세부사업을 읽어 지일 사업 후보를 엑셀로 뽑는다 (2026-12-01 사용자 요청 — 예산서 영업 1단계).
+
+budget_survey.py로 서식을 가린 뒤, 사업명세서를 읽을 수 있는 두 서식만 읽는다:
+  표준(e호조)  '세출예산 사업명세서' — 줄 끝 금액 셋(올해·전년·증감), 편성목 '401 시설비및부대비 …', 통계목 '01 시설비 …',
+               재원 '국 243,000' 같은 한 글자 줄, 산출내역 '○…' (금액이 다음 줄일 수 있음). 실국·부서·정책·단위·세부사업 줄은
+               이름 + 금액 셋으로 모양이 같아, 바로 뒤가 편성목 줄이면 세부사업, 아니면 위 단계로 보고 아래에서부터 단위·정책·부서·실국.
+  서울식       '부서 :'·'정책 :'·'단위 :' 머리가 적힘, 세부사업 금액은 전년·올해·증감 순서, 편성목 '(100-401-01) 시설비 123,690'.
+금액은 천원. 세부사업 이름이나 산출내역에 config/budget_words.json 낱말이 있으면 후보.
+
+실행 (서버 PC, 저장소 폴더에서):
+  py scripts\\budget_projects.py "C:\\Users\\HJE\\Desktop\\99_영업자료\\1.예산서"
+  → 같은 폴더에 '예산서_지일사업.xlsx'. 다시 돌리면 이미 읽은 파일은 건너뜀(같은 폴더 '_사업추출_기록.json').
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import budget_survey as bs  # noqa: E402
+
+VERSION = 1
+WORDS_FILE = Path(__file__).resolve().parent.parent / "config" / "budget_words.json"
+
+AMT = r"(?:△|-)?[\d,]+"
+TRIPLE = re.compile(rf"^(.*?)\s*({AMT})\s+({AMT})\s+({AMT})$")
+ONE = re.compile(rf"^(.*?)\s*({AMT})$")
+CODE3 = re.compile(r"^(\d{3})\s+(\D.*)$")
+CODE2 = re.compile(r"^(\d{2})\s+(\D.*)$")
+FUND = re.compile(rf"^(국|도|시|군|구|균|기|특|광|소)\s+({AMT})$")
+PAGE_NO = re.compile(r"^-\s*\d+\s*-$")
+CALC_LINE = re.compile(r"원\s*[*×x]|^[\d,]+원$")
+SEOUL_CODE = re.compile(rf"^\((\d{{3}})-(\d{{3}})-(\d{{2}})\)\s*(.*?)\s*({AMT})?$")
+SEOUL_LEVEL = re.compile(r"^(부서|정책|단위)\s*:\s*(.*)$")
+PAREN_AMT = re.compile(r"\((?:[가-힣A-Z]{1,2})?△?[\d,]+\)")
+ITEM_CALC = re.compile(r"\s*(?:[\d,.]+\s*원|=).*$")
+UNIT_TAIL = re.compile(r"\(\s*단위\s*:\s*천원\s*\)")
+
+# 편성목 묶음 — 지일 일이 될 수 있는 돈
+BUILD = {"401": "시설비", "405": "자산취득"}
+TRANSFER = {"402": "민간자본이전", "403": "자치단체자본이전", "307": "민간이전", "308": "자치단체이전"}
+
+
+def num(s: str) -> int:
+    s = s.replace(",", "")
+    neg = s.startswith(("△", "-"))
+    v = int(s.lstrip("△-") or 0)
+    return -v if neg else v
+
+
+def load_words(path: Path = WORDS_FILE) -> tuple[list[str], dict[str, list[str]]]:
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return d["words"], d.get("except", {})
+
+
+def hits(text: str, words: list[str], exc: dict[str, list[str]]) -> list[str]:
+    t = re.sub(r"\s", "", text)
+    out = []
+    for w in words:
+        if w not in t:
+            continue
+        rest = t
+        for e in exc.get(w, ()):
+            rest = rest.replace(e, "")
+        if w in rest:
+            out.append(w)
+    return out
+
+
+def _clean(line: str) -> str:
+    return line.replace("\r", "").replace("\u3000", " ").strip()
+
+
+def _body_standard(page: str) -> list[str]:
+    """머리(‘(단위:천원)’ 줄까지)를 뺀 줄."""
+    lines = [_clean(l) for l in page.split("\n")]
+    cut = 0
+    for i, l in enumerate(lines[:14]):
+        if UNIT_TAIL.search(l):
+            cut = i + 1
+            break
+    return [l for l in lines[cut:] if l and not PAGE_NO.match(l) and not CALC_LINE.search(l)]
+
+
+def _logical(lines: list[str]) -> list[tuple[str, str, list[int]]]:
+    """줄을 (종류, 글, 금액들)로. 금액 없는 글 줄은 다음 금액 줄 이름 앞에 붙임(줄바꿈된 이름)."""
+    out: list[tuple[str, str, list[int]]] = []
+    buf: list[str] = []
+    for l in lines:
+        m = FUND.match(l)
+        if m:
+            out.append(("fund", m.group(1), [num(m.group(2))]))
+            continue
+        m = TRIPLE.match(l)
+        if m and (m.group(1) or buf):
+            name = " ".join(buf + [m.group(1)]).strip()
+            buf = []
+            out.append(("tri", name, [num(m.group(2)), num(m.group(3)), num(m.group(4))]))
+            continue
+        m = ONE.match(l)
+        if m and re.search(r"\d", m.group(2)):
+            name = " ".join(buf + [m.group(1)]).strip()
+            buf = []
+            out.append(("one", name, [num(m.group(2))]))
+            continue
+        if l.startswith(("○", "ㅇ")) and buf:
+            out.append(("text", " ".join(buf), []))
+            buf = []
+        buf.append(l)
+    if buf:
+        out.append(("text", " ".join(buf), []))
+    return out
+
+
+class _Proj:
+    def __init__(self, levels: dict, name: str, cur: int, prev: int, diff: int, page: int):
+        name = re.sub(r"\s+", " ", PAREN_AMT.sub("", name)).strip()
+        self.d = {**levels, "사업": name, "2026": cur, "2025": prev, "증감": diff, "쪽": page,
+                  "편성목": [], "재원": [], "내역": []}
+        self._last = None
+        self._code = ""
+
+    def add_code(self, code: str, name: str, amt: int):
+        self.d["편성목"].append([code, name, amt])
+        self._last = "code"
+        self._code = code
+
+    def add_fund(self, k: str, amt: int):
+        if self._last in (None, "fund_top"):  # 세부사업 바로 뒤 재원만 사업 재원
+            self.d["재원"].append([k, amt])
+            self._last = "fund_top"
+
+    def add_item(self, text: str, amt: int | None):
+        if len(self.d["내역"]) < 60:
+            text = ITEM_CALC.sub("", text.lstrip("○ㅇ·－―- ")).strip()
+            self.d["내역"].append([text, amt, self._code])
+        self._last = "item"
+
+
+def parse_standard(pages: list[tuple[int, str]]) -> list[dict]:
+    rows = []
+    for pno, page in pages:
+        for kind, text, amts in _logical(_body_standard(page)):
+            rows.append((pno, kind, text, amts))
+    projects: list[dict] = []
+    levels = {"실국": "", "부서": "", "정책": "", "단위": ""}
+    run: list[str] = []
+    cur: _Proj | None = None
+
+    def next_sig(i: int):
+        for j in range(i + 1, min(i + 12, len(rows))):
+            if rows[j][1] != "fund":
+                return rows[j]
+        return None
+
+    for i, (pno, kind, text, amts) in enumerate(rows):
+        if kind == "fund":
+            if cur:
+                cur.add_fund(text, amts[0])
+            continue
+        if kind == "tri":
+            m3, m2 = CODE3.match(text), CODE2.match(text)
+            if m3:
+                if cur:
+                    cur.add_code(m3.group(1), m3.group(2).strip(), amts[0])
+                continue
+            if m2:
+                if cur:
+                    cur._last = "code"
+                continue
+            nx = next_sig(i)
+            if nx and nx[1] == "tri" and CODE3.match(nx[2]):
+                if run:
+                    for lv, nm in zip(("단위", "정책", "부서", "실국"), reversed(run)):
+                        levels[lv] = nm
+                    run = []
+                cur = _Proj(dict(levels), text, amts[0], amts[1], amts[2], pno)
+                projects.append(cur.d)
+            else:
+                run.append(text)
+                cur = None
+            continue
+        if cur is None:
+            continue
+        if kind == "one":
+            cur.add_item(text, amts[0])
+        elif kind == "text" and text.startswith("○"):
+            cur.add_item(text, None)
+    return projects
+
+
+def parse_seoul(pages: list[tuple[int, str]]) -> list[dict]:
+    rows = []
+    for pno, page in pages:
+        lines = [_clean(l) for l in page.split("\n")]
+        lines = [l for l in lines if l and not PAGE_NO.match(l) and "부서·정책·단위·세부" not in l]
+        keep = []
+        for l in lines:
+            lm = SEOUL_LEVEL.match(l)
+            if lm:
+                nm = PAREN_AMT.sub("", lm.group(2))
+                nm = TRIPLE.match(nm).group(1) if TRIPLE.match(nm) else nm
+                rows.append((pno, "level", lm.group(1), nm.strip()))
+                continue
+            sm = SEOUL_CODE.match(l)
+            if sm:
+                rows.append((pno, "code", sm.group(2), (sm.group(4), num(sm.group(5)) if sm.group(5) else 0)))
+                continue
+            if PAREN_AMT.fullmatch(l.replace(" ", "")) or re.fullmatch(r"(\(\S+\)\s*)+", l):
+                continue
+            keep.append(l)
+            if l.startswith(("ㅇ", "·")) or TRIPLE.match(l):
+                for kind, text, amts in _logical(keep):
+                    rows.append((pno, kind, text, amts))
+                keep = []
+        for kind, text, amts in _logical(keep):
+            if kind != "text":
+                rows.append((pno, kind, text, amts))
+
+    projects: list[dict] = []
+    levels = {"실국": "", "부서": "", "정책": "", "단위": ""}
+    cur: _Proj | None = None
+    for i, (pno, kind, a, b) in enumerate(rows):
+        if kind == "level":
+            levels[a] = b
+            cur = None
+            continue
+        if kind == "code":
+            if cur:
+                cur.add_code(a, b[0], b[1])
+            continue
+        if kind == "tri":
+            nx = rows[i + 1] if i + 1 < len(rows) else None
+            if nx and nx[1] == "code":
+                prev, now, diff = b
+                cur = _Proj(dict(levels), a, now, prev, diff, pno)
+                projects.append(cur.d)
+            continue
+        if cur and kind == "one":
+            m = re.match(r"^(.*?)\s*=?\s*$", a.split(" = ")[0] if " = " in a else a)
+            cur.add_item(m.group(1) if m else a, b[0])
+    return projects
+
+
+def _org(path: Path) -> tuple[str, str]:
+    m = re.match(r"^\d+_(.+?)_20\d\d", path.stem)
+    org = m.group(1) if m else path.stem
+    return org.split(" ")[0], org
+
+
+def extract(path: Path) -> dict:
+    t0 = time.time()
+    try:
+        pages = bs._pages(path)
+    except Exception as err:
+        return {"file": str(path), "error": f"{type(err).__name__}: {err}"[:300]}
+    kinds = [bs.classify_page(p) for p in pages]
+    seen, std, seoul = set(), [], []
+    for i, (k, p) in enumerate(zip(kinds, pages)):
+        if k not in ("표준", "서울식"):
+            continue
+        body = "\n".join(p.split("\n")[3:]).strip()
+        h = hashlib.md5(body.encode("utf-8")).hexdigest()
+        if len(body) >= 200 and h in seen:
+            continue
+        seen.add(h)
+        (std if k == "표준" else seoul).append((i + 1, p))
+    projects = parse_standard(std) if len(std) >= len(seoul) else parse_seoul(seoul)
+    sido, org = _org(path)
+    ok = sum(1 for p in projects if p["편성목"] and sum(c[2] for c in p["편성목"]) == p["2026"])
+    return {"file": str(path), "version": VERSION, "sido": sido, "org": org,
+            "form": "표준" if len(std) >= len(seoul) else "서울식", "pages": len(pages),
+            "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1)}
+
+
+def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
+    out = []
+    for p in result.get("projects", []):
+        in_name = hits(p["사업"], words, exc)
+        items = [it for it in p["내역"] if hits(it[0], words, exc)]
+        in_items = sorted({w for it in items for w in hits(it[0], words, exc)} - set(in_name))
+        if not in_name and not in_items:
+            continue
+        codes = p["편성목"]
+        if in_name:  # 사업 이름에 낱말 — 사업 전체 편성
+            build = sum(a for c, _, a in codes if c in BUILD)
+            trans = sum(a for c, _, a in codes if c in TRANSFER)
+        else:  # 산출내역에만 — 그 항목이 든 편성목만
+            build = sum(it[1] or 0 for it in items if len(it) > 2 and it[2] in BUILD)
+            trans = sum(it[1] or 0 for it in items if len(it) > 2 and it[2] in TRANSFER)
+        shown = items or p["내역"]
+        out.append({
+            "시도": result["sido"], "기관": result["org"], "실국": p["실국"], "부서": p["부서"], "정책": p["정책"],
+            "단위": p["단위"], "세부사업": p["사업"], "2026": p["2026"], "2025": p["2025"], "증감": p["증감"],
+            "신규": "신규" if p["2025"] == 0 and p["2026"] > 0 else "",
+            "시설·구입": build, "보조·이전": trans,
+            "구분": "시설·구입" if build > 0 else ("보조·이전" if trans > 0 else "운영비 등"),
+            "걸린 곳": "사업명" if in_name else "산출내역",
+            "편성목": " · ".join(f"{c} {n} {a:,}" for c, n, a in codes),
+            "재원": " · ".join(f"{k} {a:,}" for k, a in p["재원"]),
+            "낱말": ", ".join(in_name + in_items),
+            "산출내역": " / ".join(f"{it[0]} {it[1]:,}" if it[1] is not None else it[0] for it in shown[:8])[:500],
+            "파일": Path(result["file"]).name, "쪽": p["쪽"],
+        })
+    return out
+
+
+COLS = ["시도", "기관", "구분", "신규", "걸린 곳", "세부사업", "2026", "2025", "증감", "시설·구입", "보조·이전", "낱말", "산출내역",
+        "실국", "부서", "정책", "단위", "편성목", "재원", "파일", "쪽"]
+WIDTHS = [9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 24, 30, 6]
+ORDER = {"시설·구입": 0, "보조·이전": 1, "운영비 등": 2}
+
+
+def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    rows = [c for r in results for c in candidates(r, words, exc)]
+    rows.sort(key=lambda c: (ORDER[c["구분"]], c["걸린 곳"] != "사업명", c["신규"] != "신규", -c["2026"]))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "지일 사업 후보"
+    ws.append(COLS + ["2026·2025·증감 단위: 천원"])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="DDEBF7")
+    for c in rows:
+        ws.append([c[k] for k in COLS])
+    for i, w in enumerate(WIDTHS):
+        ws.column_dimensions[ws.cell(1, i + 1).column_letter].width = w
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            if cell.column in (7, 8, 9, 10, 11):
+                cell.number_format = "#,##0"
+            cell.alignment = Alignment(vertical="top", wrap_text=cell.column in (6, 13, 18))
+    ws.freeze_panes = "G2"
+    ws.auto_filter.ref = f"A1:{ws.cell(1, len(COLS)).column_letter}{ws.max_row}"
+
+    fs = wb.create_sheet("파일별 결과")
+    fs.append(["파일", "기관", "서식", "쪽 수", "세부사업 수", "편성목 합 = 사업 금액", "후보 수", "오류"])
+    for cell in fs[1]:
+        cell.font = Font(bold=True)
+    for r in sorted(results, key=lambda r: r["file"]):
+        n = len(r.get("projects", []))
+        fs.append([Path(r["file"]).name, r.get("org", ""), r.get("form", ""), r.get("pages", ""), n,
+                   f"{r.get('checked', 0)}/{n}" if n else "", len(candidates(r, words, exc)) if n else 0, r.get("error", "")])
+    for col, w in zip("ABCDEFGH", (42, 20, 8, 8, 10, 16, 8, 40)):
+        fs.column_dimensions[col].width = w
+    fs.auto_filter.ref = fs.dimensions
+    wb.save(out)
+    return len(rows)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="예산서 PDF에서 지일 사업 후보 뽑기")
+    ap.add_argument("folder", help="예산서 PDF 폴더(하위 폴더 포함)")
+    ap.add_argument("--out", help="결과 엑셀(기본: 그 폴더/예산서_지일사업.xlsx)")
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    args = ap.parse_args(argv)
+
+    root = Path(args.folder).expanduser().resolve()
+    if not root.is_dir():
+        print(f"폴더가 없습니다: {root}")
+        return 1
+    out = Path(args.out) if args.out else root / "예산서_지일사업.xlsx"
+    forms: dict = {}
+    fp = root / "_서식정리_기록.json"
+    if fp.exists():
+        try:
+            forms = json.loads(fp.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            forms = {}
+    cache_path = root / "_사업추출_기록.json"
+    cache: dict = {}
+    if cache_path.exists():
+        try:
+            cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            cache = {}
+
+    files = sorted(p for p in root.rglob("*") if p.suffix.lower() == ".pdf" and not p.name.startswith("~"))
+    # 서식 정리 결과가 있으면 표준·서울식만
+    if forms:
+        files = [p for p in files if str(p) not in forms
+                 or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식"))]
+    todo = [p for p in files if cache.get(str(p), {}).get("version") != VERSION]
+    print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")
+    done = 0
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        futs = {ex.submit(extract, p): p for p in todo}
+        for fut in as_completed(futs):
+            p = futs[fut]
+            try:
+                r = fut.result()
+            except Exception as err:
+                r = {"file": str(p), "error": f"{type(err).__name__}: {err}"[:300]}
+            cache[str(p)] = r
+            done += 1
+            print(f"[{done}/{len(todo)}] {p.name} — 세부사업 {len(r.get('projects', []))}개"
+                  f"{'' if 'error' not in r else ' ' + r['error']}", flush=True)
+            if done % 5 == 0 or done == len(todo):
+                cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+
+    words, exc = load_words()
+    results = [cache[str(p)] for p in files if str(p) in cache]
+    try:
+        n = write_xlsx(results, out, words, exc)
+    except PermissionError:
+        out = out.with_name(out.stem + time.strftime("_%H%M%S") + out.suffix)
+        n = write_xlsx(results, out, words, exc)
+    print(f"완료 — 후보 {n}건 — {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

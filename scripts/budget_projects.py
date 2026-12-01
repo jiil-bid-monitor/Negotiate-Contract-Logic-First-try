@@ -286,8 +286,20 @@ def _org(path: Path) -> tuple[str, str]:
     return org.split(" ")[0], org
 
 
+def _unspace(text: str) -> str:
+    """Tesseract 판에 따라 한글을 '단 위 : 인 력 운 영 비'처럼 한 글자씩 띄워 읽음(11/30 서버 PC) — 그런 쪽만 한글 사이 빈칸을 지움."""
+    toks = re.findall(r"[가-힣]+", text)
+    if not toks or sum(len(t) == 1 for t in toks) < len(toks) * 0.6:
+        return text
+    text = re.sub(r"(?<=[가-힣]) +(?=[가-힣])", "", text)
+    text = re.sub(r"\( +", "(", text)
+    text = re.sub(r" +\)", ")", text)
+    return re.sub(r"(?<=\d,) (?=\d{3}(?!\d))", "", text)  # '153, 120' → '153,120'
+
+
 def ocr_clean(text: str) -> str:
     """OCR 글 다듬기 — '스855,341'(△), '25,.366,773'·'6,044,27/4'(숫자 사이 잡음), 줄머리 '('(○), 표 선 조각('|'·낱 자모)."""
+    text = _unspace(text)
     out = []
     for l in text.split("\n"):
         l = re.sub(r"[|｜¦＊*_~\[\]{}]", " ", l)
@@ -347,7 +359,8 @@ def ocr_pages(path: Path, which: list[int], dpi: int = 300) -> dict[int, str] | 
 def _ocr_kind(text: str) -> str:
     """OCR 쪽 — 머리 표 이름 줄이 빠지는 일이 많아 '부서:'·'단위:' 줄로 표준 쪽을 가림."""
     k = bs.classify_page(text)
-    if k == "기타" and re.search(r"(?m)^부서\s*[:;]", text[:400]) and re.search(r"(?m)^단위\s*[:;]", text[:600]):
+    if k == "기타" and re.search(r"(?m)^단위\s*[:;]", text[:600]) and (
+            re.search(r"(?m)^부서\s*[:;]", text[:400]) or len(re.findall(r"(?m)^\d{3} [가-힣]", text)) >= 2):
         return "표준"
     return k
 
@@ -503,7 +516,10 @@ def main(argv: list[str] | None = None) -> int:
     if forms:
         files = [p for p in files if str(p) not in forms
                  or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식", "못 읽음"))]
-    todo = [p for p in files if cache.get(str(p), {}).get("version") != VERSION]
+    def stale(r: dict) -> bool:  # OCR로 읽었는데 0건 — 한 글자씩 띄운 OCR 글(12/01 고침 전)
+        return r.get("version") != VERSION or ("OCR" in r.get("form", "") and not r.get("projects"))
+
+    todo = [p for p in files if stale(cache.get(str(p), {}))]
     print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")
     done = 0
     with ProcessPoolExecutor(max_workers=args.workers) as ex:

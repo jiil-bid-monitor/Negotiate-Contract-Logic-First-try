@@ -56,6 +56,7 @@
   글이 거의 없는 쪽이 절반 넘는 파일은 그 쪽만 OCR(Tesseract 한국어 300dpi, `ocr_pages`, 정량평가서와 같은 .env `TESSERACT_CMD`·`TESSDATA_PREFIX`) → `ocr_clean`('스'→△, 숫자 사이 '.'·'/', 표 선 조각) →
   단계는 쪽 머리 '부서:'·'정책:'·'단위:'(`_page_heads`, 본문 단계 줄은 OCR로 흐트러짐). 동두천 견본 12쪽: 세부사업 11개 편성목 합 모두 일치, 전년 금액 한두 개는 자릿수를 잘못 읽음 →
   후보 줄 'OCR — 금액 원문 확인'. 쪽당 약 1.5초(부천 1,683쪽 ≈ 40분). `VERSION` 2(전 파일 다시 읽음).
+- (이어서 서버 PC 첫 실행) 엑셀 쓰기가 'All strings must be XML compatible'로 멈춤 — PDF 글에 섞인 제어 문자 → 쓰기 전에 지움(`write_xlsx` `safe`). 시험 `test_xlsx_control_characters`.
 
 ## 2026-12-01 — 참가·보류·불참 버튼 바로 반영 (브랜치 `claude/epic-goodall-kw7l0g`, 사용자 '클릭하고 1-2초 뒤에 기록')
 

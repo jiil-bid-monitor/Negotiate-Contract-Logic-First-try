@@ -438,8 +438,13 @@ def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="DDEBF7")
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
+    def safe(v):  # PDF 글에 섞인 제어 문자(\x00 등) — 엑셀이 못 씀
+        return ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v
+
     for c in rows:
-        ws.append([c[k] for k in COLS])
+        ws.append([safe(c[k]) for k in COLS])
     for i, w in enumerate(WIDTHS):
         ws.column_dimensions[ws.cell(1, i + 1).column_letter].width = w
     for row in ws.iter_rows(min_row=2):
@@ -456,8 +461,8 @@ def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
         cell.font = Font(bold=True)
     for r in sorted(results, key=lambda r: r["file"]):
         n = len(r.get("projects", []))
-        fs.append([Path(r["file"]).name, r.get("org", ""), r.get("form", ""), r.get("pages", ""), n,
-                   f"{r.get('checked', 0)}/{n}" if n else "", len(candidates(r, words, exc)) if n else 0, r.get("error", "")])
+        fs.append([safe(x) for x in [Path(r["file"]).name, r.get("org", ""), r.get("form", ""), r.get("pages", ""), n,
+                   f"{r.get('checked', 0)}/{n}" if n else "", len(candidates(r, words, exc)) if n else 0, r.get("error", "")]])
     for col, w in zip("ABCDEFGH", (42, 20, 8, 8, 10, 16, 8, 40)):
         fs.column_dimensions[col].width = w
     fs.auto_filter.ref = fs.dimensions

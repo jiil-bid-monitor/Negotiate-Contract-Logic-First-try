@@ -95,3 +95,11 @@ def test_ocr_clean_and_page_heads():
     assert "○영유아보육료 지원(609명)" in t
     assert "ㄴㄴ" not in t
     assert bp._page_heads(t) == {"부서": "가족지원과", "정책": "행복한 보육환경 조성", "단위": "보육의 공공성 강화"}
+
+
+def test_xlsx_control_characters(tmp_path):
+    words, exc = bp.load_words()
+    pr = bp.parse_standard([(30, STANDARD.replace("신재생에너지전시관 운영", "신재생에너지\x0b전시관 운영"))])
+    r = {"file": "080_영덕_2026_예산서.pdf", "sido": "경상북도", "org": "영덕\x00군", "projects": pr}
+    out = tmp_path / "x.xlsx"
+    assert bp.write_xlsx([r], out, words, exc) == 1

@@ -5029,7 +5029,7 @@ async function devAnalyze() {
         now: `${c}번 바로 답 못 함`, goal: "", evidence: `${HELP_SETS[tab]?.name || tab} 탭에서 ${c}번 바로 답하지 못함`, effect: "", text: `도우미: '${q}' ${to ? `→ '${to}'` : "새 질문"} (${c}번)` });
     }
     DEV_LAST = { props, head: `판단 ${judged.length}건 기준${judged.length < LOG_AGG_MIN ? ` (${LOG_AGG_MIN}건 미만: 비율이 흔들릴 수 있음)` : ""}${res.runAt ? ` · 최근 수집 ${fmtDT(res.runAt)}` : ""} · 외부 AI 없이 계산`,
-      bid: first.bid || [], off: first.offset, reqs: DEV_HELP.filter((r) => devIn(r.at, since) && r.result === "요청").slice(-5).reverse() };
+      bid: first.bid || [], stats: first.bidStats, off: first.offset, reqs: DEV_HELP.filter((r) => devIn(r.at, since) && r.result === "요청").slice(-5).reverse() };
     renderDevAnalysis();
   } catch (e) {
     out.innerHTML = `<div class="sub">분석하지 못했습니다: ${esc(String(e.message || e))}</div>`;
@@ -5061,7 +5061,7 @@ function devBidDir() {
   const note = cand ? [off.n < off.min ? `개찰 ${off.n} / ${off.min}건` : "", h && !h.better ? `최근 ${h.testN}건에선 효과 없음` : ""].filter(Boolean).join(" · ") : "";
   return { short: off.ok ? s(off.best) : cand ? `${s(off.best)} 후보` : "지금 수준", sub: cand ? `확정 전${off.n < off.min ? ` · 개찰 ${off.n} / ${off.min}건` : ""}` : "",
     head: "", rows: [["지금", z], ...(down ? [[`${s(down.d)} 낮추기`, down]] : []), ...(up ? [[`${s(up.d)} 높이기`, up]] : [])],
-    worse: worse ? `${s(worse.d)}부터는 1순위 ${worse.wins}건` : "", note, facts, n: off.n };
+    worse: worse ? `${s(worse.d)}부터는 1순위 ${worse.wins}건` : "", worseAt: worse, note, facts, n: off.n };
 }
 // 분석 결과 = 요약 칸 + 한 줄 표(단계 · 항목 · 지금 · 제안 기준) + 투찰 방향 · 요청 (11/30 사용자 '한눈에 알아볼 수 있게')
 function renderDevAnalysis() {
@@ -5090,27 +5090,22 @@ function renderDevAnalysis() {
     + (shown.length ? `<ul class="ana-list"><li class="ana-head" aria-hidden="true"><span>단계</span><span>항목</span><span>지금</span><span>제안 기준</span><span></span></li>${shown.map(row).join("")}</ul>` : "")
     + (nHidden ? `<button type="button" class="linkish" data-prop-toggle>${DEV_SHOW_HIDDEN ? "숨긴 것 가리기" : `숨긴 것 ${nHidden}건 보기`}</button>` : "")
     + `<h5>투찰 방향</h5><div class="ana-bid">${dir.rows.length ? devDirTable(dir) : dir.head ? `<b>${esc(dir.head)}</b>` : ""}${dir.facts ? `<div class="sub">${esc(dir.facts)}</div>` : ""}`
-    + (dir.rows.length ? `<details class="viz-basis" data-fold="dir-meaning"${DEV_OPEN.has("dir-meaning") ? " open" : ""}><summary>숫자 뜻</summary>${DEV_DIR_MEANING}</details>` : "") + `</div>`
+    + (dir.rows.length ? `<details class="viz-basis" data-fold="dir-meaning"${DEV_OPEN.has("dir-meaning") ? " open" : ""}><summary>숫자 뜻</summary>${devDirMeaning(dir)}</details>` : "") + `</div>`
     + (reqs.length ? `<h5>요청</h5><ul class="ana-req">${reqs.map((r) => `<li>${esc(r.q)}${r.who ? ` <span class="sub">${esc(r.who)}</span>` : ""}</li>`).join("")}</ul>` : "");
   $("devAnalysisCopy").hidden = false;
 }
-// 투찰 방향 표의 숫자 뜻(12/01 사용자 요청 — devanalysis.rate_offsets · bidnightly.direction과 같은 규칙)
-const DEV_DIR_MEANING = `<table><tbody>
-  <tr><th>대상</th><td>투찰내역 중 개찰 결과와 투찰 업체 목록이 있는 공고(같은 공고는 최근 기록 하나)</td></tr>
-  <tr><th>다시 순위</th><td>기록한 기준 사정률을 옮겨 투찰 계산기와 같은 식(순공사원가 조건 포함)으로 금액을 다시 내고, 실제 예정가격·다른 업체 금액으로 순위를 매김(지일 실제 줄은 뺌)</td></tr>
-  <tr><th>지금</th><td>기록한 기준 사정률 그대로</td></tr>
-  <tr><th>낮추기 · 높이기</th><td>−0.05~−0.50%p · +0.05~+0.50%p를 0.05씩 넣어 본 것 중 가장 나은 폭(1순위 → 5위 안 → 하한선 통과 → 덜 옮긴 쪽 순)</td></tr>
-  <tr><th>1순위</th><td>낙찰하한가 이상이고 그보다 싼 통과 업체가 없는 공고 수</td></tr>
-  <tr><th>5위 안</th><td>낙찰하한가 이상이고 1~5등인 공고 수</td></tr>
-  <tr><th>하한선 통과</th><td>낙찰하한가(A값 + (실제 예정가격 − A값) × 하한율) 이상인 공고 수, 하한가를 못 구하면 순위 있는 업체 중 가장 싼 금액으로</td></tr>
-  <tr><th>작은 숫자</th><td>지금과 차이, 굵은 초록 = 지금보다 나음</td></tr>
-  <tr><th>N%p부터는 1순위 M건</th><td>더 낮추면 1순위가 지금보다 줄어드는 첫 폭</td></tr>
-  <tr><th>개찰 a / 30건</th><td>폭을 제안하려면 업체 목록이 있는 개찰 30건이 필요</td></tr>
-  <tr><th>최근 N건에선 효과 없음</th><td>시간 순으로 반 나눠 옛 절반으로 고른 폭을 최근 절반에 적용했더니 1순위·5위 안이 지금보다 안 늘었음</td></tr>
-  <tr><th>통과 · 미달 · 1순위</th><td>웹앱 기록 금액으로 본 실제 개찰 결과</td></tr>
-  <tr><th>가운데값 ±%p</th><td>공고마다 (웹앱 기준 사정률 − 실제 사정률)의 가운데값, +면 웹앱이 높게 잡음(실제 사정률이 기준보다 낮으면 통과)</td></tr>
-  <tr><th>1위보다 비쌈</th><td>통과한 투찰 중 절반 넘게 1위가 아니고 1위보다 금액이 높음</td></tr></tbody></table>
-  <p>등수는 금액으로 매긴 개찰 순위(적격심사 전)라 실제 낙찰과 다를 수 있음.</p>`;
+// 투찰 방향 표 칸 숫자 뜻 — 표 숫자로 바로 만든 짧은 풀이(12/01 사용자 '칸에 있는 +1·−1 같은 숫자 뜻')
+function devDirMeaning(dir) {
+  const z = dir.rows[0][1], name = { wins: "1순위", top5: "5위 안", pass: "하한선 통과" }, ex = [];
+  for (const [lab, x] of dir.rows.slice(1)) for (const k of Object.keys(name)) {   // 예: 늘어난 칸 하나, 줄어든 칸 하나
+    const d = x[k] - z[k];
+    if (d && !ex.some((e) => (e.d > 0) === (d > 0))) ex.push({ lab, k, x, d });
+  }
+  const say = (e) => `<p>예) ${esc(e.lab)}의 ${name[e.k]} '${e.x[e.k]} ${e.d > 0 ? "+" : "−"}${Math.abs(e.d)}': 기준 사정률을 ${Math.abs(e.x.d).toFixed(2)}%p ${e.x.d < 0 ? "낮췄다면" : "높였다면"} `
+    + `${name[e.k]} ${e.x[e.k]}건, 지금(${z[e.k]}건)보다 ${Math.abs(e.d)}건 ${e.d > 0 ? "많음" : "적음"}</p>`;
+  return `<p>큰 숫자: 개찰 ${dir.n}건을 그 기준 사정률로 다시 순위 매겼을 때 1순위·5위 안·하한선 통과인 공고 수</p>`
+    + `<p>작은 숫자: '지금' 줄과의 차이(+ 늘어남, − 줄어듦), 굵은 초록 = 지금보다 나음</p>` + ex.map(say).join("");
+}
 $("devAnalysis").addEventListener("toggle", (e) => {   // 접힌 칸은 다시 그려도 연 채로
   const f = e.target.dataset?.fold;
   if (f) e.target.open ? DEV_OPEN.add(f) : DEV_OPEN.delete(f);

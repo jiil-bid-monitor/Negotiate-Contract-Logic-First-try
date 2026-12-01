@@ -65,13 +65,13 @@ def main(argv: list[str] | None = None) -> int:
         rows.append(round(r, 4))
         r += args.step
     if actual:
-        rows.append(round(actual, 3))
+        rows.append(actual)
     for rate in sorted(set(rows)):
         sim = simulate(bidders, entry, res, math.ceil(bid_amount(basis, rate, lower, a)))
         rank = sim.get("rank")
         rank_txt = "-" if rank is None else (f"{rank}등" if rank > 0 else f"미달({rank})")
         gap = sim.get("gapToFloor")
-        mark = "  ← 실제 사정률" if actual and abs(rate - round(actual, 3)) < 1e-9 else ""
+        mark = "  ← 실제 사정률" if actual and rate == actual else ""
         print(f"{rate:>9.3f}%  {sim['amount']:>14,}  {rank_txt:>8}  {'' if gap is None else f'{gap:+,}':>14}{mark}")
     return 0
 

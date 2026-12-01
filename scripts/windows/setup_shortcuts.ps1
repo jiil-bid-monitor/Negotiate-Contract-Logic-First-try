@@ -1,4 +1,4 @@
-﻿# 서버 PC: 바탕화면 아이콘 + 로그인하면 웹앱 자동으로 켜기.
+﻿# 서버 PC: 바탕화면 아이콘.
 #
 #   Git Bash에서 (저장소 폴더):  powershell -ExecutionPolicy Bypass -File scripts/windows/setup_shortcuts.ps1
 #   되돌리기:                   powershell -ExecutionPolicy Bypass -File scripts/windows/setup_shortcuts.ps1 -Remove
@@ -8,7 +8,7 @@
 #   바탕화면  '지일 입찰 공고 (팀원용)'   — 사내 주소로 여는 아이콘(이 PC용)
 #   바탕화면  '지일 입찰 공고 (팀원용 설치).cmd' — 팀원에게 보내는 파일. 팀원이 두 번 누르면 그 PC에 아이콘 그림을 풀어 놓고
 #             바탕화면 '지일 입찰 공고'를 만듦(Windows는 NAS·인터넷 위치의 아이콘 그림을 바탕화면에 안 그려서 — 그림을 파일 안에 담음)
-#   시작프로그램 '지일 웹앱 서버'         — Windows에 로그인하면 웹앱을 최소화한 창으로 켬
+#   (12/01 사용자 결정) 로그인 때 웹앱 자동 실행은 안 만듦 — 예전에 만든 시작프로그램 '지일 웹앱 서버'가 있으면 지움
 # .env(PORT·APP_TOKEN)는 읽기만 한다. 토큰은 아이콘 파일에만 들어가고 저장소엔 안 올라감.
 
 param([switch]$Remove)
@@ -149,10 +149,9 @@ Start-Sleep -Seconds 3
     Write-Host "만듦: $teamCmd"
 }
 else { Write-Host '!! 이 PC의 사내 주소를 찾지 못해 팀원용 아이콘은 만들지 않았습니다.' }
-Write-Lnk $autoLnk   "--cd=`"$repo`" -c `"bash webapp/start.sh`"" $true
+if (Test-Path $autoLnk) { Remove-Item $autoLnk; Write-Host "지움(자동 실행): $autoLnk" }
 
 Write-Host ''
 Write-Host '끝났습니다.'
-Write-Host ' - 다음에 Windows에 로그인하면 웹앱이 최소화한 창으로 저절로 켜집니다(그 창은 닫지 마세요).'
 Write-Host ' - 바탕화면 ''지일 입찰 공고''를 누르면 최신 코드를 받아 웹앱을 다시 켜고 브라우저로 엽니다.'
 if ($lanIp) { Write-Host " - 팀원에게는 '지일 입찰 공고 (팀원용 설치).cmd'를 보내 두 번 누르게 하면 됨 (주소 http://${lanIp}:$port/)" }

@@ -130,21 +130,24 @@ class TestDesignatedPrespecOnly(unittest.TestCase):
 
 
 class TestDesignContest(unittest.TestCase):
-    """결정 5번 — 낙찰방법에만 '설계공모'가 있어도 수집 범위 밖."""
+    """2026-12-01 사용자 결정 — 설계공모도 '입찰' 유형으로 수집(10/16 결정 5번 '수집 안 함'을 대체)."""
 
-    def test_award_method_design_contest_dropped(self):
+    def test_award_method_design_contest_kept_as_bid(self):
         n = _notice(title="신안갯벌박물관 리모델링 기본 및 실시설계 용역", award="설계공모-일반설계공모")
-        self.assertIsNone(scope.bid_category(n))
-        result = scope.apply_scope([n])
-        self.assertEqual(result.dropped_design_contest, 1)
-        self.assertEqual(result.dropped_private, 0)
+        self.assertEqual(scope.bid_category(n), "입찰")
+        self.assertEqual(len(scope.apply_scope([n]).kept), 1)
 
-    def test_design_contest_with_private_contract_counted_as_design_contest(self):
-        """설계공모는 당선자와 수의계약이라 계약방법이 '수의계약'이어도 설계공모로 센다(10/19 실수집 로그 "설계공모 0건")."""
+    def test_design_contest_with_private_contract_is_bid(self):
+        """설계공모는 당선자와 수의계약이라 계약방법이 '수의계약'이어도 수의계약이 아니라 '입찰'로 센다."""
         n = _notice(title="OO도서관 건립 설계공모", award="설계공모-일반설계공모")
         n.contract_method = "수의계약"
-        result = scope.apply_scope([n])
-        self.assertEqual((result.dropped_design_contest, result.dropped_private), (1, 0))
+        self.assertEqual(scope.bid_category(n), "입찰")
+
+    def test_designated_design_contest_still_dropped(self):
+        n = _notice(title="OO도서관 건립 설계공모", award="설계공모-일반설계공모")
+        n.contract_method = "지명경쟁"
+        self.assertIsNone(scope.bid_category(n))
+        self.assertEqual(scope.apply_scope([n]).dropped_designated, 1)
 
     def test_proposal_contest_by_negotiation_kept(self):
         n = _notice(title="거제 지심도 산마루문화놀이터 명소화 사업 제안공모")

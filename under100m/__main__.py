@@ -62,8 +62,10 @@ WHOLE_FORM_CHARS = 6000
 
 
 def is_target(candidate) -> bool:
-    """수집기 후보 중 본공고(사전규격은 낙찰방법·입찰 서류가 아직 없어 뺌)."""
-    return bool(candidate.is_candidate and candidate.notice.kind == "본공고")
+    """수집기 후보 중 본공고(사전규격은 낙찰방법·입찰 서류가 아직 없어 뺌). 설계공모도 뺌 — 2026-12-01부터 '입찰'로 수집되지만
+    1억 미만 폴더는 적격심사·최저가 투찰 서류용이라."""
+    from nego.scope import is_design_contest
+    return bool(candidate.is_candidate and candidate.notice.kind == "본공고" and not is_design_contest(candidate.notice))
 
 
 def over_by_api(notice) -> bool:

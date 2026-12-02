@@ -126,7 +126,8 @@ def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any]
         "productCodes": prods,
         "productName": c.get("product_name"),
         "bidMethod": c.get("award_method"),
-        "bidMethodCategory": METHOD.get(c.get("category") or ""),
+        # 설계공모는 '입찰' 탭에 두되 칩은 '설계공모'(2026-12-01부터 수집)
+        "bidMethodCategory": "설계공모" if "설계공모" in re.sub(r"[\s·ㆍ.,]", "", f"{c.get('award_method') or ''}{c.get('contract_method') or ''}") else METHOD.get(c.get("category") or ""),
         "contractMethod": c.get("contract_method"),
         "reNotice": bool(c.get("is_re_notice")),
         "confidence": c.get("confidence") or "참고용",

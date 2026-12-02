@@ -86,7 +86,8 @@ class TestScope(unittest.TestCase):
             (fixtures.NEGO_SW, "일반경쟁", "협상"),
             ("규격가격동시입찰-규격가격동시입찰", "제한경쟁", "규격가격동시입찰"),
             (fixtures.QUALIFY, "제한경쟁", "입찰"),
-            (fixtures.DESIGN_CONTEST, "일반경쟁", None),  # 설계공모는 수집 안 함(2026-10-16 통합 결정 5번)
+            (fixtures.DESIGN_CONTEST, "일반경쟁", "입찰"),  # 설계공모도 수집(2026-12-01 사용자 결정)
+            (fixtures.DESIGN_CONTEST, "수의계약", "입찰"),  # 당선자와 수의계약이어도 설계공모는 '입찰'
             (fixtures.QUALIFY, "수의계약", "수의계약"),  # 2026-11-12부터 수집(사용자 결정)
             (fixtures.QUALIFY, "수의(소액)", "수의계약"),
         ]
@@ -667,6 +668,16 @@ class TestScreen(unittest.TestCase):
             res = screen.screen(notice_from_raw(fixtures.notice("H", title=title), "용역"), config)
             self.assertEqual((res.matched, res.excluded_by), (False, "제외키워드"), title)
 
+    def test_special_exhibition_and_design_contest_collected_20261201(self):
+        """2026-12-01 미팅 뒤 사용자 결정: 특별전·순회전은 무조건 제외에서 뺌, '설계공모'도 제외 키워드에서 뺌 — 일단 수집하고 담당자가 판단."""
+        from nego.config import load_config
+
+        real = load_config().screen
+        self.assertFalse({"특별전", "순회전"} & set(real.hard_exclude_keywords + real.exclude_keywords))
+        self.assertNotIn("설계공모", real.exclude_keywords)
+        for title in ("○○어린이박물관 특별전시 전시물 제작 및 설치", "○○박물관 순회전 전시물 제작", "○○박물관 건립 설계공모"):
+            self.assertTrue(screen.screen(notice_from_raw(fixtures.notice("H", title=title), "용역"), real).matched, title)
+
     def test_godohwa_is_conditional_exclude(self):
         """'고도화' 단독은 조건부 제외(2026-10-01) — 관심 키워드가 있으면 웹앱 "검토 필요", 없으면 제외(사유는 '고도화' — 10/13 IT 표현 8개 뺌)."""
         from dataclasses import replace
@@ -996,7 +1007,7 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIn("R26TEST00008", numbers)
         self.assertNotIn("R26TEST00003", numbers, "취소공고")
         self.assertNotIn("R26TEST00004", numbers, "협상 아님")
-        self.assertNotIn("R26TEST00005", numbers, "설계공모")
+        self.assertNotIn("R26TEST00005", numbers, "설계공모는 '입찰' 유형이라 협상 실행에서 빠진다")
         self.assertNotIn("R26TEST00006", numbers, "제외키워드")
         self.assertIn("R26TEST00007", numbers, "예산이 작아도 수집 (2026-10-27 최소 예산 없앰)")
         self.assertIn("R26TEST00009", numbers, "자격 미충족 2그룹이어도 제외하지 않는다 (공동수급 보완 가능)")
@@ -1006,19 +1017,18 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIn("자격 미달", flagged.qualification.summary)
         self.assertEqual(stats.cancelled, 1)
         self.assertEqual(stats.qualification_flagged, 1)
-        self.assertEqual(stats.other_category, 1, "적격심사는 '입찰' 유형이라 협상 실행에서 빠진다")
-        self.assertEqual(stats.design_contest, 1, "설계공모는 수집 범위 밖(2026-10-16 통합 결정 5번)")
+        self.assertEqual(stats.other_category, 2, "적격심사·설계공모는 '입찰' 유형이라 협상 실행에서 빠진다")
         self.assertTrue(all(c.category == "협상" for c in candidates))
 
     def test_all_categories_include_competitive_bids(self):
-        """유형을 고르지 않으면 적격심사(입찰)도 후보가 될 수 있다. 설계공모는 수집 범위 밖."""
+        """유형을 고르지 않으면 적격심사(입찰)도 후보가 될 수 있다. 설계공모도 '입찰'(2026-12-01부터 수집)."""
         config = load_config()
         config.screen.keywords = ["전시관", "박물관"]
         stats = RunStats()
         candidates = build_candidates(_notices(), config, {}, {}, NOW, stats)
         by_no = {c.notice.notice_no: c.category for c in candidates}
         self.assertEqual(by_no.get("R26TEST00004"), "입찰")
-        self.assertNotIn("R26TEST00005", by_no)
+        self.assertEqual(by_no.get("R26TEST00005"), "입찰")
         self.assertEqual(by_no.get("R26TEST00002"), "협상")
 
     def test_sorted_by_deadline_first(self):

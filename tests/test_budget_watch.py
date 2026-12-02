@@ -91,3 +91,14 @@ def test_broken_pdf_not_saved():
     assert bw._looks_ok(b"%PDF-1.7 ... %%EOF\n", "a.pdf")
     assert not bw._looks_ok(b"%PDF-1.7 ... cut", "a.pdf")
     assert not bw._looks_ok(b"<html>error</html>", "a.pdf")
+
+
+def test_draft_menu_checked(monkeypatch):
+    """12/02 원주 — 2027 본예산안이 '예산서 공개'가 아니라 옆 메뉴 '예산안 공개'에만"""
+    pad = "<p>내용</p>" * 100
+    pages = {"https://w.go.kr/budget": "<a href='/draft'>예산안 공개</a><a href='/x'>예산서 공개</a><p>2026년 2025년 2024년</p>" + pad,
+             "https://w.go.kr/draft": "<a href='/view?n=7'>2027년도 본예산안 공개(3)</a>" + pad}
+    monkeypatch.setattr(bw, "fetch", lambda u, timeout=25: pages[u])
+    row = bw.check({"No": "118", "지역명": "강원", "자치단체명": "강원원주시", "URL": "https://w.go.kr/budget"}, "2027")
+    assert row["상태"] == "있음" and row["_page"] == "https://w.go.kr/draft"
+    assert bw.draft_menus(pages["https://w.go.kr/budget"], "https://w.go.kr/budget") == ["https://w.go.kr/draft"]

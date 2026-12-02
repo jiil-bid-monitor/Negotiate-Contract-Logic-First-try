@@ -121,19 +121,47 @@ def find_year(page: str, year: str, base: str) -> dict:
 
 
 SAVE_HTML: Path | None = None
+_DRAFT_MENU = re.compile(r"예산\s*\(?안\)?\s*(?:공개|공시|게시|보기)?$|본예산\s*\(?안\)?")
+
+
+def draft_menus(page: str, base: str) -> list[str]:
+    """예산서 게시판 화면의 메뉴 중 '예산안 공개'처럼 확정 전 예산안을 따로 올리는 메뉴(12/02 원주 — 2027 본예산안이 '예산안 공개'에만)."""
+    host = urllib.parse.urlparse(base).netloc
+    out: list[str] = []
+    for m in re.finditer(r"(?is)<a\b([^>]*)>(.*?)</a>", page):
+        txt = _text(m.group(2))
+        if not txt or len(txt) > 15 or not _DRAFT_MENU.search(txt) or re.search(r"\d{4}", txt):
+            continue
+        href = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1))
+        if not href:
+            continue
+        h = htmllib.unescape(href.group(1)).strip()
+        if h.lower().startswith(("javascript", "#", "mailto")):
+            continue
+        u = urllib.parse.urljoin(base, h)
+        if urllib.parse.urlparse(u).netloc == host and u.split("#")[0] != base.split("#")[0] and u not in out:
+            out.append(u)
+    return out[:3]
 
 
 def check(board: dict, year: str) -> dict:
     row = {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "", "근거": "",
            "링크": "", "확인한 주소": ""}
     errs = []
-    for u in urls_for(board.get("URL", ""), year):
+    queue = urls_for(board.get("URL", ""), year)
+    first = True
+    select_at = ""
+    while queue:
+        u = queue.pop(0)
         try:
             page = fetch(u)
         except Exception as e:  # noqa: BLE001
             errs.append(f"{type(e).__name__}: {e}"[:120])
             continue
         r = find_year(page, year, u)
+        if first:  # 처음 연 게시판의 '예산안 공개' 메뉴도 뒤에 봄
+            first = False
+            queue += [d for d in draft_menus(page, u) if d not in queue]
         row["확인한 주소"] = u
         if SAVE_HTML and not (r["links"] or r["hits"]):  # 못 찾은 곳의 화면 — 놓친 이유를 볼 근거
             SAVE_HTML.mkdir(parents=True, exist_ok=True)
@@ -142,10 +170,13 @@ def check(board: dict, year: str) -> dict:
             row.update({"상태": "있음", "근거": " / ".join(r["hits"][:2]),
                         "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5]), "_links": r["links"], "_page": u})
             return row
-        if r["select"]:
-            row.update({"상태": "연도 목록에 있음", "근거": f"연도 고르기 목록에 {year}이 있음 — 골라 보면 자료가 있을 수 있음"})
-            return row
-        row["상태"] = "화면 비어 있음" if r["chars"] < 300 else "없음"
+        if r["select"]:  # '예산안' 메뉴까지 본 뒤에 정함
+            select_at = select_at or u
+        if row["상태"] in ("", "화면 비어 있음"):
+            row["상태"] = "화면 비어 있음" if r["chars"] < 300 else "없음"
+    if select_at:
+        row.update({"상태": "연도 목록에 있음", "근거": f"연도 고르기 목록에 {year}이 있음 — 골라 보면 자료가 있을 수 있음",
+                    "확인한 주소": select_at})
     if not row["상태"]:
         row.update({"상태": "접속 실패", "근거": " / ".join(errs)})
     return row

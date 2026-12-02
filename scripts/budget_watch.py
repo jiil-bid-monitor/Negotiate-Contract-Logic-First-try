@@ -31,6 +31,11 @@ _CTX = ssl.create_default_context()
 _LOOSE = ssl.create_default_context()  # 관공서 인증서 사슬이 빠진 곳이 있어 두 번째 시도는 검증 없이(읽기만)
 _LOOSE.check_hostname = False
 _LOOSE.verify_mode = ssl.CERT_NONE
+try:  # 오래된 보안 연결만 받는 곳(12/02 강원 고성·동해·속초·성남·용인·영동 — handshake failure)
+    _LOOSE.set_ciphers("DEFAULT:@SECLEVEL=0")
+except ssl.SSLError:
+    pass
+_LOOSE.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
 
 
 def load_boards(path: Path = BOARDS) -> list[dict]:
@@ -55,7 +60,7 @@ def fetch(url: str, timeout: int = 25) -> str:
                 raw = r.read(4_000_000)
                 cs = r.headers.get_content_charset()
             break
-        except ssl.SSLError as e:
+        except (ssl.SSLError, ConnectionResetError) as e:
             last = e
         except urllib.error.URLError as e:
             if isinstance(e.reason, ssl.SSLError):
@@ -80,23 +85,30 @@ def _text(fragment: str) -> str:
 
 
 def find_year(page: str, year: str, base: str) -> dict:
-    """페이지에서 '{연도}' + 예산이 함께 나오는 글·링크."""
+    """페이지에서 '{연도}'(앞뒤가 숫자가 아니고 '2023-2027' 같은 기간 끝이 아닌 것) 바로 뒤 20자 안에 '예산'이 나오는 글·링크,
+    그리고 연도 고르기 목록('2027 2026 2025 …')에 연도가 있는지. (12/02 — 배너 '2027 딸기엑스포'·파일 번호 속 2027·중기재정계획을 잘못 찾았음)"""
     body = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", page)
     plain = _text(body)
+    prev = str(int(year) - 1)
+    yr = re.compile(rf"(?<![\d\-~∼])(?<!\d[\-~∼] )(?<!\d\s[\-~∼] ){year}(?!\d)")
+    near = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)\s*(?:년도|년|회계연도)?[^0-9]{{0,20}}?예산")
     hits, links = [], []
-    yr = re.compile(rf"{year}\s*(?:년|년도|회계연도)?")
     for m in re.finditer(r"(?is)<a\b([^>]*)>(.*?)</a>", body):
         txt = _text(m.group(2))
         href = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1))
         h = htmllib.unescape(href.group(1)) if href else ""
-        blob = txt + " " + urllib.parse.unquote(h)
-        if yr.search(blob) and ("예산" in blob or re.search(r"\.(pdf|hwp|hwpx|zip)\b", blob, re.I)):
+        file_ok = re.search(rf"(?<!\d){year}(?!\d)[^/]*\.(?:pdf|hwp|hwpx|zip)\b", urllib.parse.unquote(h), re.I) and "예산" in (txt + h + "budget")
+        if near.search(txt) or (yr.search(txt) and re.search(r"\.(pdf|hwp|hwpx|zip)\b", txt, re.I)) or file_ok:
+            if "추가경정" in txt or "추경" in txt:
+                continue
             links.append((txt[:80], urllib.parse.urljoin(base, h) if h and not h.lower().startswith("javascript") else h[:120]))
-    for m in yr.finditer(plain):
-        ctx = plain[max(0, m.start() - 40): m.end() + 60]
-        if "예산" in ctx and "추가경정" not in ctx and "추경" not in ctx:
+    tight = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)(?:\s*(?:년도|년|회계연도)[^0-9]{{0,12}}?|\s*[^0-9\s]{{0,3}})예산")
+    for m in tight.finditer(plain):  # 화면 글은 '2027년 본예산'처럼 바로 붙은 것만 — 배너 '2027 ○○엑스포 … 예산현황' 빼려고
+        ctx = plain[max(0, m.start() - 20): m.end() + 40]
+        if "추가경정" not in ctx and "추경" not in ctx:
             hits.append(ctx)
-    return {"chars": len(plain), "hits": hits[:5], "links": links[:10]}
+    select = bool(re.search(rf"(?<!\d){year}(?:\s*년)?\s+{prev}(?:\s*년)?\s+{int(prev) - 1}(?!\d)", plain))
+    return {"chars": len(plain), "hits": hits[:5], "links": links[:10], "select": select}
 
 
 def check(board: dict, year: str) -> dict:
@@ -115,6 +127,9 @@ def check(board: dict, year: str) -> dict:
             row.update({"상태": "있음", "근거": " / ".join(r["hits"][:2]),
                         "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5])})
             return row
+        if r["select"]:
+            row.update({"상태": "연도 목록에 있음", "근거": f"연도 고르기 목록에 {year}이 있음 — 골라 보면 자료가 있을 수 있음"})
+            return row
         row["상태"] = "화면 비어 있음" if r["chars"] < 300 else "없음"
     if not row["상태"]:
         row.update({"상태": "접속 실패", "근거": " / ".join(errs)})
@@ -131,7 +146,7 @@ def write_xlsx(rows: list[dict], path: Path) -> None:
     ws.append(cols)
     for c in ws[1]:
         c.font = Font(bold=True)
-    order = {"있음": 0, "없음": 1, "화면 비어 있음": 2, "접속 실패": 3}
+    order = {"있음": 0, "연도 목록에 있음": 1, "없음": 2, "화면 비어 있음": 3, "접속 실패": 4}
     for r in sorted(rows, key=lambda r: (order.get(r["상태"], 9), r["지역"], r["자치단체"])):
         ws.append([r.get(c, "") for c in cols])
         if r["상태"] == "있음":
@@ -180,7 +195,7 @@ def main(argv=None) -> int:
     except PermissionError:
         path = path.with_name(path.stem + time.strftime("_%H%M%S") + path.suffix)
         write_xlsx(rows, path)
-    cnt = {s: sum(1 for r in rows if r["상태"] == s) for s in ("있음", "없음", "화면 비어 있음", "접속 실패")}
+    cnt = {s: sum(1 for r in rows if r["상태"] == s) for s in ("있음", "연도 목록에 있음", "없음", "화면 비어 있음", "접속 실패")}
     print("완료 — " + " · ".join(f"{k} {v}" for k, v in cnt.items()) + f" → {path}")
     if new:
         print("오늘 새로 보임: " + ", ".join(new))

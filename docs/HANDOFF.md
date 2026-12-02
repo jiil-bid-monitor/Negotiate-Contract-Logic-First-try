@@ -14,9 +14,11 @@
 ## 12/02 저녁 — 2027 예산안 자동 수집 세션 종료 시점 (다음 세션은 여기부터)
 
 - 먼저 읽을 것: `CLAUDE.md`(12/02 '2027 예산안 자동 수집'·'예산서 OCR' 절), 이 파일, `docs/worklog/2026-12-02.md`.
-- main 마지막(이 세션): #900(목록 상자 속 파일 — 실국별 세출). 브랜치 `claude/jolly-cori-mgh7yy`(이 기록만 더함).
+- main 마지막(이 세션): #900(목록 상자 속 파일 — 실국별 세출). #901(이 인수인계).
 - 서버 PC: main 반영함. 12/02 저녁 기존 2027 자료를 지우고 **전수 수집을 다시 함 — 수집은 끝남**(사용자). 후보 뽑기는 아직.
 - **다음 날 오전에 할 것(서버 PC Git Bash, 저장소 폴더에서 — 예산서 폴더에서 돌리면 '파일 없음' 오류)**:
+  ⓪ 수집(다시 받아야 할 때만 — 끊겼으면 같은 명령을 다시 돌리면 받은 파일은 건너뜀, 진단 기록이 필요하면 끝에 `--debug`)
+  `cd "/c/Users/HJE/나라장터 수집/Negotiate-Contract-Logic-First-try" && py scripts/budget_crawl.py "C:\Users\HJE\Desktop\99_영업자료\1.예산서\2027게시확인"`
   ① 후보 뽑기
   `cd "/c/Users/HJE/나라장터 수집/Negotiate-Contract-Logic-First-try" && py scripts/budget_projects.py "C:\Users\HJE\Desktop\99_영업자료\1.예산서\2027게시확인\받은 예산서"`
   ② `받은 예산서\예산서_지일사업.xlsx`·`2027게시확인\예산서_2027_자동수집.xlsx`를 받아 곳마다 세부사업이 읽혔는지·못 받은 곳의 공통 원인 확인

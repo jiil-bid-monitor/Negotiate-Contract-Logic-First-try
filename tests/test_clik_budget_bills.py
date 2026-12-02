@@ -36,3 +36,12 @@ def test_page_info_finds_org_and_links():
     info = cb.page_info(page)
     assert info["org"] == "서울특별시 서초구의회"
     assert info["links"] == ["/potal/common/fileDown.do?fileId=1&sn=0", "JS:fnFileDown('ab12','1')"]
+
+
+def test_drm_params_like_browser():
+    call = ("JS:fn_drm_file_download('CLIKC1^1', 'bill', '120', '서초구의회 예산안( )', '', '002016', '', "
+            "'/clikr-collection/bill/002016/10/2026/CLIKC1_1.pdf');")
+    p = cb.drm_params(call)
+    assert p.startswith("cn=CLIKC1^1&collection=bill&doctype=120&title=%25EC%2584")
+    assert p.endswith("&rasmbly_id=002016&filepath=%2Fclikr-collection%2Fbill%2F002016%2F10%2F2026%2FCLIKC1_1.pdf")
+    assert cb.drm_params("JS:other('a')") is None

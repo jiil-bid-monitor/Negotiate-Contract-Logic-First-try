@@ -172,6 +172,43 @@ def page_info(page: str) -> dict:
     return {"org": org, "links": out}
 
 
+BASE = "https://clik.nanet.go.kr"
+
+
+def _js_escape(t: str) -> str:
+    return urllib.parse.quote(t, safe="@*_+-./")
+
+
+def _js_uri_component(t: str) -> str:
+    return urllib.parse.quote(t, safe="-_.!~*'()")
+
+
+def drm_params(call_: str) -> str | None:
+    """화면 함수 fn_drm_file_download('cn','collection','doctype','title','query','rasmblyId','vol','filePath')와 같은 요청 글."""
+    if not call_.startswith("JS:fn_drm_file_download"):
+        return None
+    a = re.findall(r"'((?:[^'\\]|\\.)*)'", call_)
+    if len(a) < 8:
+        return None
+    cn, coll, dtype, title, query, rid, _vol, path = a[:8]
+    return (f"cn={cn}&collection={coll}&doctype={dtype}&title={_js_escape(_js_uri_component(title))}"
+            f"&query={_js_escape(_js_uri_component(query))}&rasmbly_id={rid}&filepath={_js_uri_component(path)}")
+
+
+def drm_url(op, call_: str, referer: str) -> str | None:
+    params = drm_params(call_)
+    if params is None:
+        return None
+    try:  # 화면처럼 먼저 확인(errorCode 0이면 받을 수 있음) — 실패해도 내려받기는 해 봄
+        req = urllib.request.Request(BASE + "/cmm/fms/FileDownloadCheck.do", data=params.encode("ascii"),
+                                     headers={**UA, "Referer": referer, "X-Requested-With": "XMLHttpRequest",
+                                              "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
+        op.open(req, timeout=60).read()
+    except Exception:  # noqa: BLE001
+        pass
+    return BASE + "/cmm/fms/FileDownload.do?" + urllib.parse.quote(params, safe=";,/?:@&=+$-_.!~*'()#")
+
+
 def _safe(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name).strip(" ._")[:80] or "의안"
 
@@ -215,17 +252,21 @@ def download(items: list[dict], out: Path, wait: float = 0.5) -> list[dict]:
         folder = out / "첨부" / _safe(f"{info['org'] or field(it['list'], 'RASMBLY_ID')}_{title}")
         got, bad, size = [], [], 0
         for n, link in enumerate(info["links"], 1):
-            if link.startswith("JS:"):
+            target = drm_url(op, link, url) if link.startswith("JS:") else urllib.parse.urljoin(url, link)
+            if not target:
                 bad.append(link)
                 continue
             try:
-                resp = get(op, urllib.parse.urljoin(url, link), referer=url)
+                resp = get(op, target, referer=url)
                 if resp.headers.get_content_type() == "text/html":
                     bad.append(link)
                     continue
                 data = resp.read()
                 folder.mkdir(parents=True, exist_ok=True)
                 name = _filename(resp, n)
+                if name.startswith("첨부") and "." not in name:
+                    m = re.search(r"\.(\w{2,5})'\s*\)\s*;?$", link)
+                    name += f".{m.group(1)}" if m else ""
                 (folder / name).write_bytes(data)
                 got.append(name)
                 size += len(data)

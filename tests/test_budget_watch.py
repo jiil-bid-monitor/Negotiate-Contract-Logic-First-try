@@ -112,3 +112,18 @@ def test_draft_menu_first(monkeypatch):
     monkeypatch.setattr(bw, "fetch", lambda u, timeout=25: pages[u])
     row = bw.check({"No": "1", "지역명": "강원", "자치단체명": "강원원주시", "URL": "https://w.go.kr/budget"}, "2027")
     assert row["어디서"] == "예산안 메뉴" and row["_page"] == "https://w.go.kr/draft"
+
+
+def test_form_file_links_daegu_20261202():
+    pad = "<p>내용</p>" * 100
+    page = """<form id="filedownForm" method="post" action="/x.do"><input type="hidden" name="CSRFToken" value="t1">
+    <input type="hidden" id="fileName" name="fileName" value=""></form>
+    <a class="filedownload" href="#none" filename="2027_본예산안_1_1_예산총칙.pdf">예산총칙</a>
+    세출예산서(<a class="filedownload" href="#none" filename="2027_본예산안_1_4_세출예산서_일반회계.pdf">일반회계</a>)
+    <a class="filedownload" href="#none" filename="2027_본예산안_2_2_라_문화체육관광국_세입.pdf">세입</a>,
+    <a class="filedownload" href="#none" filename="2027_본예산안_2_2_라_문화체육관광국_세출.pdf">세출</a>""" + pad
+    r = bw.find_year(page, "2027", "https://jumin.daegu.go.kr/budget/information/informationBudgetBill.do")
+    files = [u[9:] for _, u in r["links"] if u.startswith("FORMFILE:")]
+    assert len(files) == 4
+    assert [f for f in files if not bw.skip_part(f)] == ["2027_본예산안_1_4_세출예산서_일반회계.pdf", "2027_본예산안_2_2_라_문화체육관광국_세출.pdf"]
+    assert not bw.skip_part("2027년도 세입세출예산서.pdf") and bw.skip_part("2027_본예산안_1_2_다_세출총괄표_기능별_일반회계.pdf")

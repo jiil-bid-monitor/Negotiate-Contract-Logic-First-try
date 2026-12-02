@@ -98,12 +98,19 @@ def find_year(page: str, year: str, base: str) -> dict:
     hits, links = [], []
     for m in re.finditer(r"(?is)<a\b([^>]*)>(.*?)</a>", body):
         title = re.search(r"""title\s*=\s*["']([^"']+)["']""", m.group(1))  # 아이콘만 있는 링크(12/02 고창 — 파일 이름이 title에만)
-        txt = (_text(m.group(2)) + " " + (htmllib.unescape(title.group(1)) if title else "")).strip()
+        fattr = re.search(r"""file[_-]?name\s*=\s*["']([^"']+)["']""", m.group(1), re.I)  # 12/02 대구 — <a href="#none" filename="2027_본예산안_…pdf">
+        txt = (_text(m.group(2)) + " " + (htmllib.unescape(title.group(1)) if title else "")
+               + " " + (htmllib.unescape(fattr.group(1)) if fattr else "")).strip()
         href = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1))
         h = htmllib.unescape(href.group(1)) if href else ""
+        if fattr and (not h or h.startswith("#") or "#" in h or h.lower().startswith("javascript")):
+            h = "FORMFILE:" + htmllib.unescape(fattr.group(1))  # 화면 안 숨은 양식으로 받는 파일
         file_ok = re.search(rf"(?<!\d){year}(?!\d)[^/]*\.(?:pdf|hwp|hwpx|zip)\b", urllib.parse.unquote(h), re.I) and "예산" in (txt + h + "budget")
         if near.search(txt) or (yr.search(txt) and re.search(r"\.(pdf|hwp|hwpx|zip)\b", txt, re.I)) or file_ok:
             if "추가경정" in txt or "추경" in txt:
+                continue
+            if h.startswith("FORMFILE:"):
+                links.append((txt[:160], h))
                 continue
             links.append((txt[:80], urllib.parse.urljoin(base, h) if h and not h.lower().startswith("javascript") else h[:120]))
     tight = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)(?:\s*(?:년도|년|회계연도)[^0-9]{{0,12}}?|\s*[^0-9]{{0,8}}?)예산")
@@ -117,7 +124,8 @@ def find_year(page: str, year: str, base: str) -> dict:
     y = r"(?:\s*년도?)?"
     select = bool(re.search(rf"(?<!\d){year}{y}\s+{prev}{y}\s+{p2}(?!\d)", plain)  # '2027년도 2026년도 …'(12/02 유성·영동)
                   or re.search(rf"(?<!\d){p2}{y}\s+{prev}{y}\s+{year}(?!\d)", plain))  # 오름차순 '… 2025 2026'(옥천)
-    return {"chars": len(plain), "hits": hits[:5], "links": links[:20], "select": select}
+    links = [x for x in links if x[1].startswith("FORMFILE:")][:300] + [x for x in links if not x[1].startswith("FORMFILE:")][:20]
+    return {"chars": len(plain), "hits": hits[:5], "links": links, "select": select}
 
 
 SAVE_HTML: Path | None = None
@@ -251,6 +259,10 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
     got: list[str] = []
     targets: list[tuple[str, str]] = []
     for txt, url in row.get("_links", []):
+        if url.startswith("FORMFILE:"):
+            if not skip_part(url[9:]):
+                targets.append((txt, url))
+            continue
         if not url.lower().startswith("http"):
             continue
         if _FILE.search(url) or _FILE.search(txt) or _DOWNISH.search(url):
@@ -274,19 +286,25 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
             continue
         seen_now.add(url)
         try:
-            raw, headers = _open(url, timeout=300, limit=600_000_000, referer=str(row.get("_page", "")))
-        except Exception:  # noqa: BLE001
+            if url.startswith("FORMFILE:"):
+                raw, headers = form_file(str(row.get("_page", "")), url[9:])
+            else:
+                raw, headers = _open(url, timeout=300, limit=600_000_000, referer=str(row.get("_page", "")))
+        except Exception as e:  # noqa: BLE001
+            bad.append(f"{url[:120]} ({type(e).__name__})")
             continue
         if headers.get_content_type() == "text/html":
             continue
         name = _fname(headers, url, n)
+        if url.startswith("FORMFILE:") and name.startswith("첨부"):
+            name = re.sub(r'[\\/:*?"<>|]+', "_", url[9:])[:150]
         if name.lower().endswith(".pdf") and b"%PDF" in raw[:1024] and not _looks_ok(raw, name) and len(raw) > 1_000_000:
             name = name[:-4] + "_끝표시없음.pdf"  # PDF 머리는 맞는 큰 파일(12/02 보성 21MB) — 읽기 도구가 열어 보게 남김
         elif not _looks_ok(raw, name):  # 오류 화면·끊긴 파일을 PDF 이름으로 저장하던 것(12/02 보성 budget_2027.pdf '손상된 문서')
             bad.append(f"{name} ({len(raw):,}바이트, 파일 모양 아님) — {url}")
             continue
         other = re.findall(r"20[1-3]\d", name)
-        if _SKIP_NAME.search(name) or (other and year not in other):  # 이름에 다른 해만 있는 파일(2026 예산서 등)
+        if _SKIP_NAME.search(name) or skip_part(name) or (other and year not in other):  # 이름에 다른 해만 있는 파일(2026 예산서 등)
             done[url] = name
             continue
         folder.mkdir(parents=True, exist_ok=True)
@@ -302,6 +320,60 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
         got.append(path.name)
         time.sleep(0.3)
     return got
+
+
+_PART_SKIP = re.compile(r"예산총칙|예산규모|총괄|인건비|계속비|명시이월|채무부담")
+_PART_IN = re.compile(r"_세입(?!세출)|세입예산서|\(세입\)|세입\.")
+
+
+def skip_part(name: str) -> bool:
+    """예산서를 장·부서별로 나눠 올린 곳(12/02 대구·울산 중구)에서 사업명세서와 상관없는 조각 — 총칙·총괄표·세입·인건비 등.
+    '세입세출예산서'처럼 한 권짜리는 받음."""
+    if _PART_SKIP.search(name):
+        return True
+    return bool(_PART_IN.search(name)) and "세출" not in name.replace("세입세출", "")
+
+
+def form_file(page_url: str, fname: str):
+    """화면 안 숨은 양식(fileName 칸)으로 받는 파일 — 그 화면을 다시 열어 세션·CSRF 값을 받고, 스크립트에 적힌 받는 주소로 보냄."""
+    import http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    last = None
+    for ctx in (_CTX, _LOOSE):
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=ctx))
+        try:
+            with op.open(urllib.request.Request(page_url, headers=UA), timeout=40) as r:
+                page = r.read(4_000_000).decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+            break
+        except Exception as e:  # noqa: BLE001
+            last = e
+    else:
+        raise last  # type: ignore[misc]
+    form = None
+    for fm in re.finditer(r"(?is)<form\b([^>]*)>(.*?)</form>", page):
+        if re.search(r"""name\s*=\s*["']fileName["']""", fm.group(2), re.I):
+            form = fm
+            break
+    fields: dict[str, str] = {}
+    action = ""
+    if form:
+        for inp in re.finditer(r"(?is)<input\b([^>]*)>", form.group(2)):
+            nm = re.search(r"""name\s*=\s*["']([^"']+)["']""", inp.group(1))
+            val = re.search(r"""value\s*=\s*["']([^"']*)["']""", inp.group(1))
+            if nm:
+                fields[nm.group(1)] = htmllib.unescape(val.group(1)) if val else ""
+        a = re.search(r"""action\s*=\s*["']([^"']+)["']""", form.group(1))
+        action = a.group(1) if a else ""
+    js = re.search(r"""fileName.{0,400}?attr\(\s*['"]action['"]\s*,\s*['"]([^'"]+)['"]""", page, re.S)
+    if js:
+        action = js.group(1)
+    fields["fileName"] = fname
+    url = urllib.parse.urljoin(page_url, action or page_url)
+    data = urllib.parse.urlencode(fields).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={**UA, "Referer": page_url,
+                                                          "Content-Type": "application/x-www-form-urlencoded"})
+    with op.open(req, timeout=300) as r:
+        return r.read(600_000_000), r.headers
 
 
 def _looks_ok(raw: bytes, name: str) -> bool:

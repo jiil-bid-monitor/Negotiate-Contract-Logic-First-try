@@ -150,3 +150,9 @@ def test_check_words_marked_for_review(tmp_path):
     assert c["확인"] == ""
     assert bp.hits("기획전략실 운영", words, exc) == [] and bp.hits("생태관광 활성화", words, exc) == []
     assert bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc, check) == 1
+
+
+def test_org_from_council_folder():
+    from pathlib import Path
+    assert bp._org(Path("첨부/서울특별시 서초구의회_2027년도 예산안/첨부1.pdf")) == ("서울특별시", "서울특별시 서초구")
+    assert bp._org(Path("080_경상북도 영덕군_2026_예산서.pdf")) == ("경상북도", "경상북도 영덕군")

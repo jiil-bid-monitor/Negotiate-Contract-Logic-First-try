@@ -228,21 +228,39 @@ def _save_bytes(name: str, raw: bytes, folder: Path, year: str, got: list[str], 
     got.append(path.name)
 
 
+def _dbg(dbg: Path | None, line: str, page=None, tag: str = "") -> None:
+    """--debug: 사이트마다 '_진단/{폴더}/' 에 기록·화면 원문·화면 사진(실패 원인을 사이트별 맞춤 없이 찾으려고)."""
+    if not dbg:
+        return
+    dbg.mkdir(parents=True, exist_ok=True)
+    with open(dbg / "기록.txt", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    if page is not None and tag:
+        try:
+            (dbg / f"{tag}.html").write_text(page.content(), "utf-8")
+            page.screenshot(path=str(dbg / f"{tag}.png"), full_page=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _try_items(ctx, page, items: list[dict], folder: Path, year: str, got, bad, posts: list[str],
-               deadline: float, download: bool, reopen) -> None:
+               deadline: float, download: bool, reopen, dbg: Path | None = None) -> None:
     for e in items:
+        n_before = len(got)
         if time.time() > deadline:
             return
         if not download:
             return
         before = page.url
+        label = f"{(e['text'] or '')[:50]!r} {e['attrs'][:80]!r}"
         try:
             with page.expect_download(timeout=6000) as dl:
                 _click(page, e["idx"])
             _save(dl.value, folder, year, got, bad)
+            _dbg(dbg, f"  눌러 받음 {label} → {dl.value.suggested_filename}")
             continue
-        except Exception:  # noqa: BLE001 — 받아지지 않음: 새 창·같은 창에 파일이 열렸는지, 게시글로 넘어갔는지 봄
-            pass
+        except Exception as err:  # noqa: BLE001 — 받아지지 않음: 새 창·같은 창에 파일이 열렸는지, 게시글로 넘어갔는지 봄
+            why = type(err).__name__
         if len(ctx.pages) > 1:  # 새 창
             for p in ctx.pages[1:]:
                 try:
@@ -257,10 +275,13 @@ def _try_items(ctx, page, items: list[dict], folder: Path, year: str, got, bad, 
                     p.close()
                 except Exception:  # noqa: BLE001
                     pass
-        if page.url != before:
+        moved = page.url != before
+        if moved:
             u = page.url
             if not _fetch_if_file(ctx, u, folder, year, got, bad, e["text"]) and u not in posts:
                 posts.append(u)
+        _dbg(dbg, f"  눌렀음 {label} → 내려받기 없음({why}), 새 창 {len(ctx.pages) - 1}, 화면 이동 {page.url if moved else '없음'}, 받은 파일 +{len(got) - n_before}")
+        if moved:
             reopen()
 
 
@@ -269,11 +290,14 @@ def _fetch_if_file(ctx, url: str, folder: Path, year: str, got, bad, hint: str =
     return _fetch_file(ctx, url, folder, year, got, bad, hint)
 
 
-def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
+def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: bool = False) -> dict:
     from playwright.sync_api import sync_playwright
     row = {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "", "어디서": "",
            "근거": "", "링크": "", "확인한 주소": "", "받은 파일": ""}
     folder = Path(out) / "받은 예산서" / bw.board_dir(board, year)
+    dbg = Path(out) / "_진단" / bw.board_dir(board, year) if debug else None
+    if dbg and (dbg / "기록.txt").exists():
+        (dbg / "기록.txt").unlink()
     got: list[str] = []
     bad: list[str] = []
     deadline = time.time() + SITE_SECONDS
@@ -302,6 +326,7 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
                         page.goto(u, wait_until="domcontentloaded", timeout=30000)
                         _settle(page)
                         choose_year(page, year)
+                        _elements(page)  # 다시 연 화면에 누를 표시(data-bc-idx)를 다시 붙임 — 없으면 뒤 클릭이 모두 헛돎(12/02 울산본청 1개만)
                     except Exception:  # noqa: BLE001
                         pass
 
@@ -312,6 +337,8 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
                     continue
                 picked = choose_year(page, year)
                 els = _elements(page)
+                _dbg(dbg, f"[화면] {where} {u} → {page.url} · 연도 고름 {picked} · 누를 수 있는 것 {len(els)}개", page,
+                     "화면" + str((starts + [url0]).index(u) + 1 if u in starts + [url0] else 0))
                 plain = page.inner_text("body")[:200000] if page.locator("body").count() else ""
                 seen_year = bool(re.search(rf"(?<![\d\-~∼]){year}(?!\d)\s*(?:년도|년)?[^0-9]{{0,12}}?예산", plain))
                 items = candidates(els, year, picked or seen_year)
@@ -322,7 +349,8 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
                 posts: list[str] = []
                 files = [e for e in items if e["kind"] == "file"]
                 post_items = [e for e in items if e["kind"] == "post"]
-                _try_items(ctx, page, files + post_items, folder, year, got, bad, posts, deadline, download, reopen)
+                _dbg(dbg, f"  후보 파일 {len(files)} · 글 {len(post_items)} · 화면에 '{year}…예산' {seen_year}")
+                _try_items(ctx, page, files + post_items, folder, year, got, bad, posts, deadline, download, reopen, dbg)
                 for pu in posts[:10]:  # 게시글 — 그 안의 첨부
                     if time.time() > deadline or not download:
                         break
@@ -332,8 +360,16 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
                     except Exception:  # noqa: BLE001
                         continue
                     att = [e for e in candidates(_elements(page), year, True) if e["kind"] == "file"]
-                    _try_items(ctx, page, att, folder, year, got, bad, [], deadline, download,
-                               lambda pu=pu: page.goto(pu, wait_until="domcontentloaded", timeout=30000))
+                    def reopen_post(pu=pu):
+                        try:
+                            page.goto(pu, wait_until="domcontentloaded", timeout=30000)
+                            _settle(page)
+                            _elements(page)
+                        except Exception:  # noqa: BLE001
+                            pass
+
+                    _dbg(dbg, f"[게시글] {pu} — 첨부 후보 {len(att)}개", page, "글" + str(posts.index(pu) + 1))
+                    _try_items(ctx, page, att, folder, year, got, bad, [], deadline, download, reopen_post, dbg)
                 if got or not download:
                     break
             if not row["상태"]:
@@ -347,9 +383,9 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:
     return row
 
 
-def _run(board: dict, year: str, out: str, download: bool) -> dict:
+def _run(board: dict, year: str, out: str, download: bool, debug: bool = False) -> dict:
     try:
-        return crawl_site(board, year, out, download)
+        return crawl_site(board, year, out, download, debug)
     except Exception as e:  # noqa: BLE001
         return {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "오류",
                 "근거": f"{type(e).__name__}: {e}"[:200], "받은 파일": "", "링크": "", "확인한 주소": board.get("URL", ""), "어디서": ""}
@@ -359,17 +395,19 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="output")
     ap.add_argument("--year", default=str(date.today().year + 1))
-    ap.add_argument("--only", default="")
+    ap.add_argument("--only", default="", help="지역·자치단체 이름 일부, 쉼표로 여럿(예: 고양,과천,청주)")
+    ap.add_argument("--debug", action="store_true", help="'_진단' 폴더에 화면·클릭 기록")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--no-download", action="store_true")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    boards = [b for b in bw.load_boards() if not a.only or a.only in b.get("지역명", "") + b.get("자치단체명", "")]
+    keys = [k.strip() for k in a.only.split(",") if k.strip()]
+    boards = [b for b in bw.load_boards() if not keys or any(k in b.get("지역명", "") + b.get("자치단체명", "") for k in keys)]
     print(f"게시판 {len(boards)}곳 — {a.year}년도 예산(안) 브라우저로 확인·받기 (동시에 {a.workers}곳)")
     rows = []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = {ex.submit(_run, b, a.year, str(out), not a.no_download): b for b in boards}
+        futs = {ex.submit(_run, b, a.year, str(out), not a.no_download, a.debug): b for b in boards}
         for i, f in enumerate(as_completed(futs), 1):
             r = f.result()
             rows.append(r)

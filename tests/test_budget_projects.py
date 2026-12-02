@@ -111,3 +111,26 @@ def test_ocr_spaced_hangul_joined():
     assert c.split("\n")[0] == "부서 : 가족지원과" and "시간선택 153,120 원" in c and c.endswith("시 24,750")
     assert bp._page_heads(c)["단위"].startswith("보육")
     assert bp.ocr_clean("부서: 가족 지원과") == "부서: 가족 지원과"  # 띄워 읽지 않은 쪽은 그대로
+
+
+def test_ocr_slash_seven_triangle_space_and_code_fix():
+    c = bp.ocr_clean("부모급여지원 3,905,032 3, 189,89/\n도 6,044,27/4\n보육의공공성강화 16,181,935 16,655,513 스 4/3,578\n"
+                     "영유아보육료지원 7,194,428 8,239,555 △ 1,045,127")
+    assert "3,189,897" in c and "도 6,044,274" in c  # 세 자리 묶음이 되는 쪽: 7 / 지움
+    assert "16,655,513 △473,578" in c and "8,239,555 △1,045,127" in c
+    assert bp.fix_code("208", "업무추진비") == "203" and bp.fix_code("308", "포상금") == "303"
+    assert bp.fix_code("308", "자치단체등이전") == "308" and bp.fix_code("401", "알 수 없는 이름") == "401"
+    pr = bp.parse_standard([(1, "부서: 가족지원과\n(단위:천원)\n보육지원 1,000 900 100\n208 업무추진비 1,000 900 100\n")])
+    assert pr[0]["편성목"][0][:2] == ["203", "업무추진비"]
+
+
+def test_unline_removes_table_lines_keeps_text():
+    from PIL import Image, ImageDraw
+    img = Image.new("L", (600, 200), 255)
+    dr = ImageDraw.Draw(img)
+    dr.line((10, 50, 590, 50), fill=0, width=2)    # 가로 표 선
+    dr.line((300, 10, 300, 190), fill=0, width=2)   # 세로 표 선
+    dr.rectangle((40, 80, 60, 100), fill=0)         # 글자 획(짧음)
+    out = bp.unline(img)
+    assert out.getpixel((200, 50)) == 255 and out.getpixel((300, 150)) == 255
+    assert out.getpixel((50, 90)) == 0

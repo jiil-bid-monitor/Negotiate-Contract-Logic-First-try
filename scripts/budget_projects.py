@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import budget_survey as bs  # noqa: E402
 
 VERSION = 2
+OCR_VERSION = 3  # 12/02 표 선 지우기·'/'=7·△ 빈칸·편성목 번호 바로잡기 — OCR 파일만 다시 읽음
 WORDS_FILE = Path(__file__).resolve().parent.parent / "config" / "budget_words.json"
 
 AMT = r"(?:△|-)?[\d,]+"
@@ -44,6 +45,26 @@ SEOUL_LEVEL = re.compile(r"^(부서|정책|단위)\s*:\s*(.*)$")
 PAREN_AMT = re.compile(r"\((?:[가-힣A-Z]{1,2})?△?[\d,]+\)")
 ITEM_CALC = re.compile(r"\s*(?:[\d,.]+\s*원|=).*$")
 UNIT_TAIL = re.compile(r"\(\s*단위\s*:\s*천원\s*\)")
+
+# 편성목 이름 → 번호(OCR이 '203 업무추진비'를 '208'로, '303 포상금'을 '308'로 읽는 일 — 이름이 확실하면 번호를 바로잡음)
+CODE_NAMES = {
+    "인건비": "101", "일반운영비": "201", "여비": "202", "업무추진비": "203", "직무수행경비": "204", "의회비": "205",
+    "재료비": "206", "연구개발비": "207", "일반보전금": "301", "이주및재해보상금": "302", "포상금": "303", "연금지급금": "304",
+    "배상금등": "305", "출연금": "306", "민간이전": "307", "자치단체등이전": "308", "자치단체이전": "308", "전출금": "309",
+    "국외이전": "310", "차입금이자": "311", "기타이자": "312", "시설비및부대비": "401", "민간자본이전": "402",
+    "자치단체등자본이전": "403", "자치단체자본이전": "403", "공기관등에대한자본적위탁사업비": "404", "자산취득비": "405",
+    "기타자본이전": "406", "국외자본이전": "407", "융자금": "501", "출자금": "502", "국내차입금상환": "601",
+    "국외차입금상환": "602", "예비비": "701",
+}
+
+
+def fix_code(code: str, name: str) -> str:
+    """이름이 아는 편성목이고 번호가 한 자리만 다르면(OCR 잘못 읽음) 이름에 맞는 번호로."""
+    want = CODE_NAMES.get(re.sub(r"\s+", "", name))
+    if want and want != code and sum(a != b for a, b in zip(want, code)) == 1:
+        return want
+    return code
+
 
 # 편성목 묶음 — 지일 일이 될 수 있는 돈
 BUILD = {"401": "시설비", "405": "자산취득"}
@@ -192,7 +213,7 @@ def parse_standard(pages: list[tuple[int, str]], head_levels: bool = False) -> l
             m3, m2 = CODE3.match(text), CODE2.match(text)
             if m3:
                 if cur:
-                    cur.add_code(m3.group(1), m3.group(2).strip(), amts[0])
+                    cur.add_code(fix_code(m3.group(1), m3.group(2)), m3.group(2).strip(), amts[0])
                 continue
             if m2:
                 if cur:
@@ -297,14 +318,29 @@ def _unspace(text: str) -> str:
     return re.sub(r"(?<=\d,) (?=\d{3}(?!\d))", "", text)  # '153, 120' → '153,120'
 
 
+def _slash(m: re.Match) -> str:
+    """OCR이 숫자 7을 '/'로 읽음('3,189,89/'·'4/3,578'). 쉼표 뒤 묶음이 세 자리가 되는 쪽(7 또는 지움)을 고르고, 모르면 7."""
+    tok = m.group(0)
+    seven, drop = tok.replace("/", "7"), tok.replace("/", "")
+
+    def ok(t: str) -> bool:
+        parts = t.split(",")
+        return all(len(x) == 3 for x in parts[1:]) and 1 <= len(parts[0]) <= 3 if len(parts) > 1 else True
+    return drop if not ok(seven) and ok(drop) else seven
+
+
 def ocr_clean(text: str) -> str:
     """OCR 글 다듬기 — '스855,341'(△), '25,.366,773'·'6,044,27/4'(숫자 사이 잡음), 줄머리 '('(○), 표 선 조각('|'·낱 자모)."""
     text = _unspace(text)
+    text = re.sub(r"(?<=\d), (?=\d{3}(?![\d/]))", ",", text)  # '3, 189,897' → '3,189,897'
+    text = re.sub(r"(?<=\d), (?=\d{2}/)", ",", text)
+    text = re.sub(r"\d[\d,/]*/[\d,/]*", _slash, text)
     out = []
     for l in text.split("\n"):
         l = re.sub(r"[|｜¦＊*_~\[\]{}]", " ", l)
         l = re.sub(r"(?<![가-힣])[ㄱ-ㅎㅏ-ㅣ]+(?![가-힣])", " ", l)
         l = re.sub(r"스(?=\s*\d)", "△", l)
+        l = re.sub(r"△\s+(?=\d)", "△", l)
         l = re.sub(r"(?<=\d)[./]+(?=[\d,])", "", l)
         l = re.sub(r"(?<=\d)/+(?=\s|$)", "", l)
         l = re.sub(r",\.|\.,", ",", l)
@@ -319,6 +355,27 @@ def ocr_clean(text: str) -> str:
             continue
         out.append(l)
     return "\n".join(out)
+
+
+def unline(img, min_len: int = 120):
+    """긴 가로·세로 선(표 테두리)을 지움 — 세부사업·편성목 줄을 둘러싼 칸 선을 Tesseract가 글자로 읽어
+    '201 일반운영비'가 '001 외바무떠비'처럼 깨졌음(12/02 동두천·금천). 300dpi에서 글자 획은 120점보다 짧음."""
+    import numpy as np
+    from PIL import Image
+
+    g = np.asarray(img.convert("L")).copy()
+    dark = g < 128
+    for a, horiz in ((dark, True), (dark.T, False)):
+        d = np.diff(np.pad(a.astype(np.int8), ((0, 0), (1, 1))), axis=1)
+        rs, starts = np.nonzero(d == 1)
+        _, ends = np.nonzero(d == -1)  # 줄마다 시작·끝이 같은 순서로 짝지어짐
+        for r, c0, c1 in zip(rs, starts, ends):
+            if c1 - c0 >= min_len:
+                if horiz:
+                    g[r, c0:c1] = 255
+                else:
+                    g[c0:c1, r] = 255
+    return Image.fromarray(g)
 
 
 def ocr_pages(path: Path, which: list[int], dpi: int = 300) -> dict[int, str] | None:
@@ -345,7 +402,7 @@ def ocr_pages(path: Path, which: list[int], dpi: int = 300) -> dict[int, str] | 
     try:
         for i in which:
             page = doc[i]
-            img = page.render(scale=dpi / 72).to_pil().convert("L")
+            img = unline(page.render(scale=dpi / 72).to_pil().convert("L"))
             page.close()
             try:
                 out[i] = ocr_clean(pytesseract.image_to_string(img, lang="kor", config="--psm 6"))
@@ -396,7 +453,8 @@ def extract(path: Path) -> dict:
     ok = sum(1 for p in projects if p["편성목"] and sum(c[2] for c in p["편성목"]) == p["2026"])
     return {"file": str(path), "version": VERSION, "sido": sido, "org": org,
             "form": ("표준" if len(std) >= len(seoul) else "서울식") + (" (OCR)" if ocr else ""), "pages": len(pages),
-            "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1)}
+            "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1),
+            **({"ocr_version": OCR_VERSION} if ocr else {})}
 
 
 def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
@@ -516,8 +574,8 @@ def main(argv: list[str] | None = None) -> int:
     if forms:
         files = [p for p in files if str(p) not in forms
                  or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식", "못 읽음"))]
-    def stale(r: dict) -> bool:  # OCR로 읽었는데 0건 — 한 글자씩 띄운 OCR 글(12/01 고침 전)
-        return r.get("version") != VERSION or ("OCR" in r.get("form", "") and not r.get("projects"))
+    def stale(r: dict) -> bool:  # OCR 파일은 OCR 읽기를 고친 판(OCR_VERSION)이 바뀌면 다시 — 표준 파일은 그대로
+        return r.get("version") != VERSION or ("OCR" in r.get("form", "") and r.get("ocr_version") != OCR_VERSION)
 
     todo = [p for p in files if stale(cache.get(str(p), {}))]
     print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")

@@ -44,3 +44,12 @@ def test_view_carries_briefing():
 def test_screen_puts_upcoming_briefing_first():
     html = (ROOT / "webapp" / "static" / "index.html").read_text(encoding="utf-8")
     assert "briefingBadge(n)" in html and re.search(r"\[\.\.\.ahead, \.\.\.sorted\.filter", html)
+
+
+def test_bid_begin_in_schedule_popup():
+    """투찰 시작(입찰서 제출 시작) — 팝업 일정에만, 카드 마감 계산엔 안 씀(2026-12-01 사용자 요청)."""
+    raw = fixtures.notice("R26BK01855683", bidBeginDt="2026-12-04 00:00:00", bidClseDt="2026-12-08 10:00:00")
+    n = notice_from_raw(raw, "공사")
+    s = build_schedule(n)
+    assert dict(s.all_deadlines)["투찰 시작"] == datetime(2026, 12, 4, 0, 0)
+    assert s.earliest[0] != "투찰 시작"

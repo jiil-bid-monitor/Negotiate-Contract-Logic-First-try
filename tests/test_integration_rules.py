@@ -73,6 +73,21 @@ class TestDesignServiceVariants(unittest.TestCase):
                 self.assertTrue(result.matched, result.excluded_reason)
                 self.assertIn("공사 설계 용역", result.matched_keywords)
 
+    def test_design_service_keyword(self):
+        """2026-12-01 사용자 요청 — '디자인 용역'(띄어쓰기 무시)도 관심 키워드."""
+        for title in ("OO시 공공디자인 용역", "OO군 캐릭터 디자인용역", "OO 브랜드 디자인 개발 용역"):
+            with self.subTest(title=title):
+                result = screen.screen(_notice(title=title, presmptPrce="30000000", asignBdgtAmt="33000000"), _screen_config())
+                self.assertTrue(result.matched, result.excluded_reason)
+                self.assertIn("디자인 용역", result.matched_keywords)
+
+    def test_sculpture_keyword(self):
+        """2026-12-01 사용자 요청 — '조형물' 관심 키워드(대구 들안길 미디어 조형물 디자인 및 실시설계 용역)."""
+        title = "들안예술마을인(IN)미식거리 들안길 미디어 조형물 디자인 및 실시설계 용역(긴급)(재공고)"
+        result = screen.screen(_notice(title=title, presmptPrce="87715455", asignBdgtAmt="96487000"), _screen_config())
+        self.assertTrue(result.matched, result.excluded_reason)
+        self.assertEqual(sorted(result.matched_keywords), ["디자인 용역", "조형물"])
+
     def test_small_budget_is_collected(self):
         """2026-10-27 회의 결정 — 최소 예산 없음(설계 용역 예외도 같이 없앰)."""
         n = _notice(title="OO전시관 전시물 제작", presmptPrce="30000000", asignBdgtAmt="33000000")
@@ -299,6 +314,27 @@ class TestRegion(unittest.TestCase):
         self.assertEqual(c.region_suspect, "지역 제한 의심: 경기")
         stats = RunStats(screened_in=1)
         self.assertEqual(drop_region_unmet([c], stats), [c])
+
+    def test_text_unmet_and_joint_forbidden_excluded(self):
+        """2026-12-01 사용자 결정 — 첨부 공고문 지역 미달 + 공동수급 불허면 제외, 허용·정보 없음이면 표시만."""
+        from nego import qualify
+        from nego.pipeline import Candidate
+
+        def cand(joint_name):
+            c = Candidate.__new__(Candidate)
+            c.region_check = region.from_api([], self.COMPANY)
+            c.region_text = region.from_text(["주된 영업소의 소재지가 경기도에 있는 업체"], self.COMPANY)
+            c.joint = qualify.parse_joint_supply(joint_name)
+            c.is_candidate, c.excluded_reason = True, None
+            return c
+
+        forbidden, allowed, unknown = cand("공동수급불허"), cand("공동이행(전자)"), cand(None)
+        self.assertFalse(forbidden.joint.allowed)
+        self.assertTrue(allowed.joint.allowed)
+        stats = RunStats(screened_in=3, candidates=3)
+        self.assertEqual(drop_region_unmet([forbidden, allowed, unknown], stats), [allowed, unknown])
+        self.assertEqual(forbidden.excluded_reason,
+                         f"지역제한 (경기만 참가 — 지일 {forbidden.region_text.company}, 근거: 첨부 공고문, 공동수급 불허)")
 
 
 class TestExpired(unittest.TestCase):

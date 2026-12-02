@@ -42,6 +42,10 @@ def _squash(text: str | None) -> str:
 _DESIGN_SERVICE_VARIANT_RE = re.compile(r"공사(?:기본및실시|기본[·ㆍ.,]?실시|기본|실시)설계용역")
 
 
+# '디자인 … 용역'(사이에 다른 낱말이 껴도) = 관심 키워드 '디자인 용역'(2026-12-01 사용자 요청 — '미디어 조형물 디자인 및 실시설계 용역')
+_DESIGN_GAP_RE = re.compile(r"디자인.*용역")
+
+
 def _canonical_title(text: str | None) -> str:
     return _DESIGN_SERVICE_VARIANT_RE.sub("공사설계용역", _squash(text))
 
@@ -50,7 +54,7 @@ def _canonical_title(text: str | None) -> str:
 class ScreenConfig:
     keywords: list[str] = field(default_factory=list)
     exclude_keywords: list[str] = field(default_factory=list)
-    # 무조건 제외 — 관심 키워드가 함께 있어도 "검토 필요"로 올리지 않고 바로 뺀다(2026-10-01 사용자 결정, 특별전·순회전)
+    # 무조건 제외 — 관심 키워드가 함께 있어도 "검토 필요"로 올리지 않고 바로 뺀다(2026-10-01 사용자 결정 — 12/01부터 보수공사·청소·미화·폐기물)
     hard_exclude_keywords: list[str] = field(default_factory=list)
     # 제외 키워드의 예외 — {"건축": ["실내건축"]}이면 공고명의 "실내건축"은 "건축"으로 안 본다(2026-10-13 대리님 답변:
     # "건축"은 일반 건축공사를 거르려던 것이고 실내건축 공고까지 빼려던 건 아님). 다른 곳에 "건축"이 또 있으면 그대로 제외.
@@ -67,8 +71,8 @@ class ScreenConfig:
     # 위 업무 한정의 예외 — 공고명에 이 낱말이 있으면 그 밖 업무(물품·용역)도 보유 면허 경로로 받음(2026-11-23 미리 보기: 옛 전남도청 미디어파사드
     # 제작·설치, 예술의전당 전시연출 설계·제작·설치 용역이 같이 빠졌음 — 지일 일)
     license_keep_words: list[str] = field(default_factory=list)
-    # 건축 설계 탭에 넣을 설계 대상 시설 낱말(keywords.json archFacilityWords, 2026-11-30)
-    arch_facility_words: list[str] = field(default_factory=list)
+    # 과업 문서 '과업 범위·내용' 절에서 지일 사업으로 볼 낱말(keywords.json taskScopeWords, 2026-12-01 — 설계 용역·공고명 키워드 미달 공고)
+    task_scope_words: list[str] = field(default_factory=list)
     product_codes: list[dict[str, str]] = field(default_factory=list)
     industry_codes: list[dict[str, str]] = field(default_factory=list)
     # 키워드 없이 받는 그 회사 소재지 기관의 입찰 공고 — 지일 '정선'(기본). 빈 글자면 이 경로 끔(그리다, 2026-11-24)
@@ -76,8 +80,8 @@ class ScreenConfig:
     # 제외 키워드와 관심 키워드가 공고명에 함께 있으면 빼지 않고 "검토 필요"로 남긴다(2026-09-30 사용자 결정 —
     # 담당자 판단을 쌓아 제외 키워드를 고치려고). 웹앱만 켠다 — CLI·자동 발송은 예전처럼 제외.
     review_conflicts: bool = False
-    # 공고명이 건축 설계용역이면 제외 키워드 '건축'을 안 따지고 관심 키워드로 받아 '건축 설계' 탭에(2026-11-30 사용자 결정 —
-    # 설계 뒤 공사까지 이어지게 영업 차원에서 볼 공고). 웹앱만 켠다 — CLI·자동 발송은 예전처럼 제외.
+    # 공고명이 설계 용역인데 조건부 제외 키워드로 빠지거나 관심 키워드가 없으면 '설계 용역' 탭 후보로(2026-11-30 건축 설계 → 12/01 대표님 지시로
+    # 설계 용역 전체) — 과업 문서 확인(pipeline.drop_arch_unfit)을 통과해야 남음. 웹앱만 켠다 — CLI·자동 발송은 예전처럼.
     arch_design: bool = False
 
 
@@ -112,8 +116,10 @@ class ScreenResult:
     local_match: str | None = None
     # 그 경로의 지역 이름 — 지일 '정선', 그리다 '파주'(회사 보유 자격 파일 localRoutePlace, 2026-11-24). 표시 '정선 사업'·'파주 사업'
     local_place: str | None = None
-    # 건축 설계용역 — 웹앱 '건축 설계' 탭에만(보유 면허·지역 제한으로 빼지 않음)
+    # 설계 용역 — 웹앱 '설계 용역' 탭에만(보유 면허·지역 제한으로 빼지 않음)
     arch_design: bool = False
+    # 설계 용역 탭 후보가 원래 빠졌던 이유 — 과업 문서 확인에서 떨어지면 이 이유로 제외 탭에('제외키워드 (건축)'·'미매칭')
+    design_origin: str | None = None
 
     @property
     def section(self) -> str | None:
@@ -149,7 +155,10 @@ def _skipped(word: str, notice: Notice, skip_when: dict[str, list[str]] | None,
 
 def _match_keywords(notice: Notice, keywords: list[str], skip_when: dict[str, list[str]] | None = None,
                     work_types: dict[str, list[str]] | None = None) -> list[str]:
-    haystack = _canonical_title(notice.title) + _squash(notice.product_class_name)
+    title = _canonical_title(notice.title)
+    if "디자인용역" not in title and _DESIGN_GAP_RE.search(title):
+        title += "|디자인용역|"
+    haystack = title + _squash(notice.product_class_name)
     return [w for w in keywords if _squash(w) and _squash(w) in haystack and not _skipped(w, notice, skip_when, work_types)]
 
 
@@ -312,26 +321,10 @@ def _no_match_detail(notice: Notice, config: ScreenConfig, industry_hits: list[s
     }
 
 
-ARCH_WORD = "건축"
-
-
-def is_arch_design(notice: Notice, config: ScreenConfig) -> bool:
-    """공고명이 건축 설계용역인가 — '건축'(예외 '실내건축' 빼고)·'설계'·'용역'이 모두 있음(띄어쓰기 무시)."""
+def is_design_service(notice: Notice) -> bool:
+    """공고명이 설계 용역인가 — '설계'·'용역'이 모두 있음(띄어쓰기 무시). 설계공모는 수집 범위 밖이라 여기 오지 않는다."""
     title = _squash(notice.title)
-    return ("설계" in title and "용역" in title
-            and _match_exclude(notice, [ARCH_WORD], config.exclude_exceptions) is not None)
-
-
-ARCH_TEXT_HEAD = 4000  # 첨부는 앞부분(사업 개요·시설 용도)만 본다 — 뒤쪽 참고 문장에 걸리지 않게
-
-
-def arch_facility(title: str, text: str, words: list[str]) -> str | None:
-    """건축 설계용역의 설계 대상 시설이 지일 분야인가 — 공고명, 없으면 첨부 앞부분에서 처음 찾은 시설 낱말(띄어쓰기 무시)."""
-    for hay in (_squash(title), _squash((text or "")[:ARCH_TEXT_HEAD])):
-        for w in words:
-            if _squash(w) and _squash(w) in hay:
-                return w
-    return None
+    return "설계" in title and "용역" in title
 
 
 def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
@@ -339,18 +332,23 @@ def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
     if hard_word:
         return ScreenResult(matched=False, confidence=None, excluded_by="제외키워드", excluded_reason=hard_word)
     excluded_word = _match_exclude(notice, config.exclude_keywords, config.exclude_exceptions)
-    if excluded_word and config.arch_design and is_arch_design(notice, config):
-        # '건축'만 빼고 다시 봄 — 다른 제외 키워드가 있으면 예전처럼(검토 필요·제외).
-        # 관심 키워드가 없어도 받음(2026-11-30 사용자 '14일치에 1건도 없으면 무의미' — 처음엔 관심 키워드가 있을 때만)
-        rest = replace(config, arch_design=False,
-                       exclude_keywords=[w for w in config.exclude_keywords if _squash(w) != ARCH_WORD])
-        result = screen(notice, rest)
-        if result.excluded_by == "미매칭":
-            result = ScreenResult(matched=True, confidence="참고용", overseas_suspect=_overseas_suspect(notice))
-        if result.matched and result.confidence != "검토필요":
-            result.arch_design = True
-            result.confidence = "참고용"
+    if config.arch_design and is_design_service(notice):
+        # 조건부 제외 키워드를 빼고 다시 봄 — 관심 키워드로 그냥 맞는 설계 용역은 예전처럼 일반 후보, 제외 키워드로 빠지거나
+        # 관심 키워드가 없으면 '설계 용역' 탭 후보(과업 문서 확인은 첨부를 읽은 뒤 pipeline.drop_arch_unfit). 해외 개최는 그대로 뺌.
+        result = screen(notice, replace(config, arch_design=False, exclude_keywords=[], review_conflicts=False))
+        if result.matched and not excluded_word:
             return result
+        if result.matched or result.excluded_by == "미매칭":
+            origin = f"제외키워드 ({excluded_word})" if excluded_word else (
+                f"미매칭 ({result.excluded_reason})" if result.excluded_reason else "미매칭")
+            design = ScreenResult(matched=True, confidence="참고용", overseas_suspect=_overseas_suspect(notice),
+                                  arch_design=True, design_origin=origin)
+            if result.matched:
+                design.matched_keywords = result.matched_keywords
+                design.matched_product_codes = result.matched_product_codes
+                design.matched_industry_codes = result.matched_industry_codes
+            return design
+        return result
     if excluded_word and config.review_conflicts and _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types):
         # 관심 키워드도 있다 — 제외하지 않고 아래 해외 조건만 거친 뒤 "검토 필요"로 둔다.
         # (품명코드 일치만으로 올리는 건 2026-10-01 넣었다가 사용자 결정으로 뺌 — 관심 키워드가 있을 때만.)
@@ -414,7 +412,7 @@ def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
 
 def license_route(notice: Notice, config: ScreenConfig, licenses: list[str], missed: ScreenResult) -> ScreenResult | None:
     """키워드·품명코드로 안 걸렸지만(미매칭·조건부 제외 키워드) 지일 공사 면허로 참가 조건을 다 채우는 공고를 후보로(2026-11-12).
-    무조건 제외 키워드(특별전·보수공사 등)와 해외 개최는 그대로 뺀다. 조건부 제외 키워드('정비' 등)는 이 경로에선 안 봄 —
+    무조건 제외 키워드(보수공사·청소 등)와 해외 개최는 그대로 뺀다. 조건부 제외 키워드('정비' 등)는 이 경로에선 안 봄 —
     외주 추천 낙석방지책 '정비'공사가 그 낱말로 빠졌었음."""
     if not licenses or missed.excluded_by not in ("미매칭", "제외키워드"):
         return None
@@ -499,6 +497,7 @@ class Schedule:
     # 팝업에 같이 보여줄 일시(카드 마감 계산엔 안 씀) — 공고 게시·개찰, 첨부 공고문에서 찾은 참가등록·제출 마감 전부(2026-10-02 요청)
     posted_at: datetime | None = None
     opening_at: datetime | None = None
+    bid_begin_at: datetime | None = None   # 투찰 시작(입찰서 제출 시작) — 팝업에만(2026-12-01)
     # 현장설명회 — 마감 계산엔 안 쓰고 팝업 일정·카드 칩에만(2026-11-24)
     site_briefing_at: datetime | None = None
     attachment_deadlines: list = field(default_factory=list)
@@ -545,6 +544,7 @@ class Schedule:
             ("공고 게시", self.posted_at),
             ("자격등록 마감", self.qualification_deadline),
             ("공동수급협정 마감", self.joint_agreement_deadline),
+            ("투찰 시작", self.bid_begin_at),
             ("입찰 마감", self.bid_deadline),
             ("의견등록 마감", self.opinion_deadline),
             ("개찰", self.opening_at),
@@ -577,5 +577,6 @@ def build_schedule(notice: Notice) -> Schedule:
         opinion_deadline=parse_datetime(notice.opinion_deadline),
         posted_at=parse_datetime(getattr(notice, "posted_at", None)),
         opening_at=parse_datetime(getattr(notice, "opening_at", None)),
+        bid_begin_at=parse_datetime(getattr(notice, "bid_begin_at", None)),
         site_briefing_at=parse_datetime(getattr(notice, "site_briefing_at", None)),
     )

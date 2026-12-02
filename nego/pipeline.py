@@ -340,6 +340,19 @@ def build_candidates(
             stats.rejected.append(record)
             continue
 
+        # 공동수급 불허인데 요구 면허가 일부 빠진 공고도 뺀다(2026-12-01 사용자 결정) — 혼자서 다 채워야 하는데 못 채움.
+        # 나라장터 면허제한·공동수급 칸이 확실한 공고만(첨부에서만 읽은 미달은 오판이 있어 그대로 칩으로), 공동수급 정보 없음은 남김.
+        if (qualification.checked and qualification.missing_count and record.joint.raw_value is not None
+                and not record.joint.allowed):  # 설계 용역 탭도(2026-12-01 사용자: 공동수급 불가 + 자격 미달은 어떤 방식으로도 참가 불가)
+            reason = "공동수급불가 자격미달"
+            missing = [qualify._row_label(g.allowed_names) if g.allowed_names else "면허 조합" for g in qualification.missing_groups]
+            shown = ", ".join(missing[:4]) + (f" 외 {len(missing) - 4}개" if len(missing) > 4 else "")
+            stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
+            record.is_candidate = False
+            record.excluded_reason = f"{reason} (요구 면허 {shown} 미보유 — 공동수급 불허)"
+            stats.rejected.append(record)
+            continue
+
         stats.screened_in += 1
 
         # 자격 미달은 후보에서 빼지 않는다 (2026-09-28 사용자 결정: 미보유 자격 개수 무시).
@@ -381,11 +394,21 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     지역제한 입찰은 공동수급을 허용해도 구성원 모두가 소재지 요건을 채워야 해서 지일은 들어갈 수 없다.
     **나라장터 참가가능지역 API 판정만** 본다(2026-10-19 통합 결정 7번) — 첨부 공고문 판정은 `region_suspect` 표시만.
     시·군 단위까지 본다(강원 춘천시만 → 정선군 지일은 미달). "미확인"은 남긴다.
+
+    2026-12-01 사용자 결정: 첨부 공고문 판정만 미달이어도 **공동수급이 확실히 불허**(공동수급 칸 값이 있고 불허)면 제외 —
+    공동수급이 허용되거나 정보가 없으면 예전처럼 "지역 제한 의심" 표시만.
     """
     kept = []
     for c in candidates:
         check = c.region_check
-        if check.status != "미달" or getattr(getattr(c, "screen_result", None), "arch_design", False):  # 건축 설계용역은 지역으로 안 뺌(2026-11-30)
+        joint = getattr(c, "joint", None)
+        text = getattr(c, "region_text", None)
+        if (check.status != "미달" and text is not None and text.status == "미달"
+                and joint is not None and joint.raw_value is not None and not joint.allowed):
+            check = text  # 첨부 공고문 판정 + 공동수급 불허
+        joint_no = joint is not None and joint.raw_value is not None and not joint.allowed
+        # 건축 설계용역은 지역으로 안 뺌(2026-11-30) — 공동수급까지 불허면 참가할 길이 없어 뺌(2026-12-01 사용자)
+        if check.status != "미달" or (getattr(getattr(c, "screen_result", None), "arch_design", False) and not joint_no):
             kept.append(c)
             continue
         reason = "지역제한"
@@ -393,16 +416,18 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
         stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1
         c.is_candidate = False
-        c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source})"
+        tail = ", 공동수급 불허" if check is not c.region_check else ""
+        c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source}{tail})"
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept
 
 
 def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[str]) -> list[Candidate]:
-    """건축 설계용역 중 설계 대상 시설이 지일 분야가 아닌 공고는 예전처럼 '제외 키워드 건축'으로(2026-11-30 사용자 결정).
-    첨부를 읽은 뒤에 부름 — 공고명에 시설 이름이 없으면 첨부 앞부분(사업 개요)에서 찾는다. 찾은 낱말은 `arch_facility`."""
-    from nego.screen import arch_facility
+    """'설계 용역' 탭 후보 중 과업 문서의 '과업 범위·내용' 절에 지일 사업 낱말(taskScopeWords — 건축·실내·인테리어)이 없는 공고는
+    원래 빠졌던 이유로 되돌림(2026-12-01 대표님 지시 — 11/30 '설계 대상 시설 낱말'을 대체). 첨부를 읽은 뒤에 부름 — 싱크로율과 같은
+    과업 문서(`task_text`, 없으면 읽은 첨부 전부). 맞은 낱말은 `arch_facility`, 그 항목은 `arch_scope`."""
+    from nego.task_scope import scope_hit
 
     kept = []
     for c in candidates:
@@ -411,15 +436,17 @@ def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[st
             kept.append(c)
             continue
         text = getattr(c, "task_text", "") or getattr(c, "attachment_text", "") or ""
-        hit = arch_facility(c.notice.title, text, words)
+        hit = scope_hit(text, words)
         if hit:
-            c.arch_facility = hit
+            c.arch_facility, c.arch_scope = hit[0], hit[1][:200]
             kept.append(c)
             continue
-        stats.screened_out["제외키워드"] = stats.screened_out.get("제외키워드", 0) + 1
+        origin = getattr(sr, "design_origin", None) or "미매칭"
+        reason = origin.split(" (", 1)[0]
+        stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
         stats.screened_in -= 1
         c.is_candidate = False
-        c.excluded_reason = "제외키워드 (건축)"
+        c.excluded_reason = origin
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept

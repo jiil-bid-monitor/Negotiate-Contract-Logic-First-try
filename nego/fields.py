@@ -108,6 +108,8 @@ FIELD_CANDIDATES: dict[str, list[str]] = {
     "qualification_deadline": ["bidQlfctRgstDt"],
     "bid_deadline": ["bidClseDt", "bidClseDate"],
     "opening_at": ["opengDt"],
+    # 입찰서 제출 시작(나라장터 '입찰서제출' 시작 일시 = 투찰 시작, 2026-12-01 사용자 요청 — 팝업에만)
+    "bid_begin_at": ["bidBeginDt", "bidBeginDate"],
     # 현장설명회(과업설명회) 일시·장소 — 나라장터 공고 상세 '현장설명일시'(2026-11-24 노원 하나금융공동 직장어린이집 R26BK01836585:
     # 게시 11/19 10:25 → 설명회 11/20 14:00, 참석 업체만 투찰). 칸 이름은 실응답 미확인이라 'dcmtg…' 칸을 넓게 찾는다(`pick_briefing`).
     "site_briefing_at": ["dcmtgOprtnDt", "dcmtgOprtnDate", "dcmtgDt"],

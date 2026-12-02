@@ -93,7 +93,7 @@ class TestDocScan(unittest.TestCase):
 
         with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
             scan = DocScan(path, finder=finder)
-            notices = [SimpleNamespace(notice_no="A"), SimpleNamespace(notice_no="B")]
+            notices = [SimpleNamespace(notice_no="A", work_type="용역"), SimpleNamespace(notice_no="B", work_type="용역")]
             scan.start(notices, HELD_CODES)
             self._wait(scan)
             self.assertEqual(scan.codes(), {"A": ["8214150201"]})
@@ -129,8 +129,8 @@ class FakeScan:
     def __init__(self):
         self.got = None
 
-    def start(self, notices, held):
-        self.got = (notices, held)
+    def start(self, notices, held, words=None):
+        self.got = (notices, held, words)
 
 
 class TestCollectorStartsScan(unittest.TestCase):
@@ -149,9 +149,10 @@ class TestCollectorStartsScan(unittest.TestCase):
     def test_only_keyword_miss_service_notices(self):
         scan = self._collect(attachments=True)
         self.assertIsNotNone(scan.got, "첨부를 읽는 수집이면 확인을 시작한다")
-        notices, held = scan.got
-        self.assertTrue(all(n.work_type == "용역" for n in notices))
+        notices, held, words = scan.got
+        self.assertTrue(notices, "세부품명 미달 공고를 넘긴다(12/01부터 업무 상관없이 — 세부품명은 용역만 DocScan이 가림)")
         self.assertIn("6010989901", held)
+        self.assertEqual(words, ["건축", "실내", "인테리어"])
 
     def test_no_scan_without_attachments(self):
         self.assertIsNone(self._collect(attachments=False).got)

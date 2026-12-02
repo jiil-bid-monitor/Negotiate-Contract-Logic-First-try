@@ -655,11 +655,16 @@ class TestScreen(unittest.TestCase):
                                        replace(self.config, review_conflicts=True)).excluded_by, "제외키워드")
 
     def test_hard_exclude_ignores_interest_keyword(self):
-        """무조건 제외 키워드는 관심 키워드(박물관)가 있어도 웹앱 "검토 필요"로 올리지 않는다(2026-10-01)."""
+        """무조건 제외 — 관심 키워드(박물관)가 있어도 웹앱 "검토 필요"로 올리지 않는다(2026-10-01, 12/01부터 청소·미화·폐기물, 특별전·순회전은 뺌)."""
         from dataclasses import replace
 
-        config = replace(self.config, hard_exclude_keywords=["특별전", "순회전"], review_conflicts=True)
-        for title in ("국립○○박물관 특별전 전시 연출 및 제작설치", "○○박물관 순회전 전시물 제작"):
+        from nego.config import load_config
+
+        real = load_config().screen
+        self.assertFalse({"특별전", "순회전"} & set(real.hard_exclude_keywords))
+        self.assertTrue({"청소", "미화", "폐기물"} <= set(real.hard_exclude_keywords))
+        config = replace(self.config, hard_exclude_keywords=["청소", "폐기물"], review_conflicts=True)
+        for title in ("국립○○박물관 청소 용역", "○○박물관 폐기물 수거"):
             res = screen.screen(notice_from_raw(fixtures.notice("H", title=title), "용역"), config)
             self.assertEqual((res.matched, res.excluded_by), (False, "제외키워드"), title)
 
@@ -1105,6 +1110,23 @@ class TestAnswers20261013(unittest.TestCase):
         self.assertEqual(stats.rejected[0].excluded_reason, "보유면허없음 (요구 면허 토목공사업(0001) — 지일 보유 없음, 공동수급 불가)")
         stats = RunStats()
         self.assertEqual(len(build_candidates(notices, config, {}, {}, NOW, stats)), 1)
+
+    def test_joint_forbidden_partial_license_rejected(self):
+        """2026-12-01 사용자 결정: 공동수급 불허인데 요구 면허가 일부 빠지면 제외. 허용·정보 없음은 남김."""
+        config = load_config()
+        rows = [["실내건축공사업/4990"], ["토목공사업/0001"]]
+
+        def run(joint):
+            n = notice_from_raw(fixtures.notice("R26JOINT0001", title="○○체험관 조성공사", cmmnSpldmdMethdNm=joint), "공사")
+            stats = RunStats()
+            got = build_candidates([n], config, {"R26JOINT0001": [qualify.LicenseGroup("1", rows=rows)]}, {}, NOW, stats)
+            return got, stats
+
+        got, stats = run("(없음)공동수급불허")
+        self.assertEqual(got, [])
+        self.assertTrue(stats.rejected[0].excluded_reason.startswith("공동수급불가 자격미달 (요구 면허 토목공사업(0001)"))
+        self.assertEqual(len(run("(전자)공동이행 또는 분담이행")[0]), 1)
+        self.assertEqual(len(run("")[0]), 1, "공동수급 정보 없음은 남김")
 
 
 

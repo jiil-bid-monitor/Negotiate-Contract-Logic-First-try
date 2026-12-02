@@ -102,3 +102,13 @@ def test_draft_menu_checked(monkeypatch):
     row = bw.check({"No": "118", "지역명": "강원", "자치단체명": "강원원주시", "URL": "https://w.go.kr/budget"}, "2027")
     assert row["상태"] == "있음" and row["_page"] == "https://w.go.kr/draft"
     assert bw.draft_menus(pages["https://w.go.kr/budget"], "https://w.go.kr/budget") == ["https://w.go.kr/draft"]
+
+
+def test_draft_menu_first(monkeypatch):
+    """예산서 게시판에도 2027 글이 있어도 '예산안' 메뉴를 먼저 봄"""
+    pad = "<p>내용</p>" * 100
+    pages = {"https://w.go.kr/budget": "<a href='/draft'>예산안 공개</a><a href='/v?n=1'>2027년 예산서 안내</a>" + pad,
+             "https://w.go.kr/draft": "<a href='/view?n=7'>2027년도 본예산안 공개(1)</a>" + pad}
+    monkeypatch.setattr(bw, "fetch", lambda u, timeout=25: pages[u])
+    row = bw.check({"No": "1", "지역명": "강원", "자치단체명": "강원원주시", "URL": "https://w.go.kr/budget"}, "2027")
+    assert row["어디서"] == "예산안 메뉴" and row["_page"] == "https://w.go.kr/draft"

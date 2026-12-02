@@ -145,35 +145,47 @@ def draft_menus(page: str, base: str) -> list[str]:
 
 
 def check(board: dict, year: str) -> dict:
-    row = {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "", "근거": "",
+    """예산안 먼저(12/02 사용자 — 확정 전엔 '예산안 공개'처럼 따로 올리는 곳이 있음): 예산서 게시판 화면에서 '예산안' 메뉴를 찾아
+    그 메뉴부터 보고, 없으면 예산서 게시판을 봄."""
+    row = {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "", "어디서": "", "근거": "",
            "링크": "", "확인한 주소": ""}
-    errs = []
-    queue = urls_for(board.get("URL", ""), year)
-    first = True
-    select_at = ""
-    while queue:
-        u = queue.pop(0)
+    errs: list[str] = []
+    pages: dict[str, str] = {}
+    boards = urls_for(board.get("URL", ""), year)
+    for u in boards:
         try:
-            page = fetch(u)
+            pages[u] = fetch(u)
         except Exception as e:  # noqa: BLE001
             errs.append(f"{type(e).__name__}: {e}"[:120])
-            continue
+    menus: list[str] = []
+    for u, page in pages.items():
+        menus += [d for d in draft_menus(page, u) if d not in menus and d not in boards]
+    select_at = ""
+    for u in menus + list(pages):
+        where = "예산안 메뉴" if u in menus else "예산서 게시판"
+        if u not in pages:
+            try:
+                pages[u] = fetch(u)
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{type(e).__name__}: {e}"[:120])
+                continue
+        page = pages[u]
         r = find_year(page, year, u)
-        if first:  # 처음 연 게시판의 '예산안 공개' 메뉴도 뒤에 봄
-            first = False
-            queue += [d for d in draft_menus(page, u) if d not in queue]
-        row["확인한 주소"] = u
         if SAVE_HTML and not (r["links"] or r["hits"]):  # 못 찾은 곳의 화면 — 놓친 이유를 볼 근거
             SAVE_HTML.mkdir(parents=True, exist_ok=True)
-            (SAVE_HTML / f"{board.get('No', '0').zfill(3)}_{board.get('자치단체명', '')}.html").write_text(page, "utf-8")
+            tag = "" if where == "예산서 게시판" else "_예산안메뉴"
+            (SAVE_HTML / f"{board.get('No', '0').zfill(3)}_{board.get('자치단체명', '')}{tag}.html").write_text(page, "utf-8")
         if r["links"] or r["hits"]:
-            row.update({"상태": "있음", "근거": " / ".join(r["hits"][:2]),
-                        "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5]), "_links": r["links"], "_page": u})
+            links = sorted(r["links"], key=lambda x: "안" not in x[0])  # 예산안 글을 먼저
+            row.update({"상태": "있음", "어디서": where, "근거": " / ".join(r["hits"][:2]), "확인한 주소": u,
+                        "링크": "\n".join(f"{t} — {h}" for t, h in links[:5]), "_links": links, "_page": u})
             return row
-        if r["select"]:  # '예산안' 메뉴까지 본 뒤에 정함
+        if r["select"]:
             select_at = select_at or u
         if row["상태"] in ("", "화면 비어 있음"):
-            row["상태"] = "화면 비어 있음" if r["chars"] < 300 else "없음"
+            row.update({"상태": "화면 비어 있음" if r["chars"] < 300 else "없음", "확인한 주소": u})
+    if menus:
+        row["어디서"] = "예산안 메뉴도 봄"
     if select_at:
         row.update({"상태": "연도 목록에 있음", "근거": f"연도 고르기 목록에 {year}이 있음 — 골라 보면 자료가 있을 수 있음",
                     "확인한 주소": select_at})
@@ -325,7 +337,7 @@ def write_xlsx(rows: list[dict], path: Path) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "게시 확인"
-    cols = ["지역", "자치단체", "상태", "처음 본 날", "받은 파일", "근거", "링크", "확인한 주소"]
+    cols = ["지역", "자치단체", "상태", "어디서", "처음 본 날", "받은 파일", "근거", "링크", "확인한 주소"]
     ws.append(cols)
     for c in ws[1]:
         c.font = Font(bold=True)
@@ -335,7 +347,7 @@ def write_xlsx(rows: list[dict], path: Path) -> None:
         if r["상태"] == "있음":
             for c in ws[ws.max_row]:
                 c.fill = PatternFill("solid", fgColor="E2EFDA")
-    for col, w in zip("ABCDEFGH", (6, 14, 12, 11, 40, 60, 70, 60)):
+    for col, w in zip("ABCDEFGHI", (6, 14, 12, 12, 11, 40, 60, 70, 60)):
         ws.column_dimensions[col].width = w
     for row in ws.iter_rows(min_row=2):
         for c in row:

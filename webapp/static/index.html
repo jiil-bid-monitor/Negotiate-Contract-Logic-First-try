@@ -1037,6 +1037,7 @@ mark.kw { background: var(--warn-tint); color: var(--warn); font-weight: 700; pa
 /* 입찰 일정 — 카드 마감(기준 마감) 줄만 진하게, 나머지는 연하게 (11/26 사용자, ★ 대신) */
 .qtip ul.due-list.sched li span, .qtip ul.due-list.sched li b { color: var(--muted); font-weight: 400; opacity: .75; }
 .qtip ul.due-list.sched li.on span, .qtip ul.due-list.sched li.on b { color: var(--ink-strong); font-weight: 700; opacity: 1; }
+.qtip ul.due-list.sched li.pair { border-top: 0; padding-top: 0; }  /* 투찰 시작 ↔ 입찰 마감 한 묶음 */
 .rs-promote {
   margin-left: 6px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
   background: var(--brand); color: var(--on-brand); border: 1px solid var(--brand);
@@ -3795,11 +3796,19 @@ function deadlineTip(n) {
     const d = daysLeft(iso);
     return d === null ? "" : d < 0 ? " · 지남" : d === 0 ? " · 오늘" : ` · D-${d}`;
   };
-  const rows = list
-    .map(([label, iso]) => {
+  // 투찰 시작은 입찰 마감 바로 위에 묶어 둠 — 날짜순이면 자격등록 마감보다 위에 와서 '투찰 먼저'로 읽혔음(12/02 사용자)
+  const ordered = list.slice();
+  const bi = ordered.findIndex(([l]) => l === "투찰 시작");
+  if (bi >= 0 && ordered.some(([l]) => l === "입찰 마감")) {
+    const [begin] = ordered.splice(bi, 1);
+    ordered.splice(ordered.findIndex(([l]) => l === "입찰 마감"), 0, begin);
+  }
+  const rows = ordered
+    .map(([label, iso], i) => {
       const star = label === n.deadlineKind && dtText(iso) === dtText(n.deadline);
       const dd = label === "공고 게시" || label === "개찰" || label === "투찰 시작" ? "" : left(iso);
-      return `<li${star ? ' class="on"' : ""}><span>${esc(label)}</span><b>${esc(dtText(iso))}${dd}</b></li>`;
+      const cls = [star ? "on" : "", label === "입찰 마감" && i > 0 && ordered[i - 1][0] === "투찰 시작" ? "pair" : ""].filter(Boolean).join(" ");
+      return `<li${cls ? ` class="${cls}"` : ""}><span>${esc(label)}</span><b>${esc(dtText(iso))}${dd}</b></li>`;
     })
     .join("");
   return { title: "입찰 일정", body: `<ul class="due-list sched">${rows}</ul>` };

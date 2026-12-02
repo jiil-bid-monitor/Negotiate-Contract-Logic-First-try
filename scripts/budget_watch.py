@@ -266,7 +266,8 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
     bad: list[str] = []
     row["_bad"] = bad
     for n, (txt, url) in enumerate(targets, 1):
-        if url in done and (folder / done[url]).exists() and not _looks_ok((folder / done[url]).read_bytes(), done[url]):
+        if url in done and (folder / done[url]).exists() and "_끝표시없음" not in done[url] \
+                and not _looks_ok((folder / done[url]).read_bytes(), done[url]):
             (folder / done[url]).unlink()  # 예전에 깨진 채 받은 파일은 지우고 다시 받음
             done.pop(url)
         if url in seen_now or url in done or _SKIP_NAME.search(txt):
@@ -279,7 +280,9 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
         if headers.get_content_type() == "text/html":
             continue
         name = _fname(headers, url, n)
-        if not _looks_ok(raw, name):  # 오류 화면·끊긴 파일을 PDF 이름으로 저장하던 것(12/02 보성 budget_2027.pdf '손상된 문서')
+        if name.lower().endswith(".pdf") and b"%PDF" in raw[:1024] and not _looks_ok(raw, name) and len(raw) > 1_000_000:
+            name = name[:-4] + "_끝표시없음.pdf"  # PDF 머리는 맞는 큰 파일(12/02 보성 21MB) — 읽기 도구가 열어 보게 남김
+        elif not _looks_ok(raw, name):  # 오류 화면·끊긴 파일을 PDF 이름으로 저장하던 것(12/02 보성 budget_2027.pdf '손상된 문서')
             bad.append(f"{name} ({len(raw):,}바이트, 파일 모양 아님) — {url}")
             continue
         other = re.findall(r"20[1-3]\d", name)

@@ -41,3 +41,34 @@ def test_find_year_false_positives_20261202():
         assert bool(r["links"] or r["hits"]) == want, page
     r = bw.find_year("<select><option>2027</option><option>2026</option><option>2025</option></select>" + pad, "2027", "https://g")
     assert r["select"] and not r["links"] and not r["hits"]
+
+
+def test_file_links_and_board_dir():
+    page = """<a href="/bbs/view.do?id=3">다음 글</a><a href="/common/fileDown.do?atchFileId=A1&sn=0">세출예산사업명세서.pdf</a>
+    <a href="/files/2027_budget.hwp">예산서</a><a href="javascript:void(0)">인쇄</a><a href="/bbs/list.do?page=2">2</a>"""
+    links = bw.file_links(page, "https://g.go.kr/bbs/view.do?id=4")
+    assert [u for _, u in links] == ["https://g.go.kr/common/fileDown.do?atchFileId=A1&sn=0", "https://g.go.kr/files/2027_budget.hwp"]
+    assert bw.board_dir({"No": "2", "지역명": "서울", "자치단체명": "서울종로구"}, "2027") == "002_서울 종로구_2027년"
+    assert bw.board_dir({"No": "1", "지역명": "서울", "자치단체명": "서울본청"}, "2027") == "001_서울 본청_2027년"
+
+
+def test_download_site_skips_list_and_other_year(tmp_path, monkeypatch):
+    import email.message
+    def hdr(ct, fn=""):
+        h = email.message.Message()
+        h["Content-Type"] = ct
+        if fn:
+            h["Content-Disposition"] = f'attachment; filename="{fn}"'
+        return h
+    files = {"https://g/f1.pdf": (b"%PDF1", hdr("application/pdf", "2027 세출예산사업명세서.pdf")),
+             "https://g/f2": (b"%PDF2", hdr("application/pdf", "2026 예산서.pdf")),
+             "https://g/f3": (b"%PDF3", hdr("application/pdf", "2027 성인지예산서.pdf"))}
+    monkeypatch.setattr(bw, "_open", lambda url, timeout=25, limit=0: files[url])
+    monkeypatch.setattr(bw, "fetch", lambda url, timeout=25: (_ for _ in ()).throw(AssertionError("목록은 안 엶")))
+    row = {"_page": "https://g/list.do", "_links": [("2027 예산", "https://g/f1.pdf"), ("2027 예산", "https://g/f2"),
+                                                    ("2027 예산", "https://g/f3"), ("2027 예산 목록", "https://g/bbs/list.do?p=1")]}
+    done = {}
+    got = bw.download_site({"No": "5", "지역명": "서울", "자치단체명": "서울성동구"}, row, "2027", tmp_path, done)
+    assert got == ["2027 세출예산사업명세서.pdf"]
+    assert (tmp_path / "005_서울 성동구_2027년" / "2027 세출예산사업명세서.pdf").read_bytes() == b"%PDF1"
+    assert bw.download_site({"No": "5", "지역명": "서울", "자치단체명": "서울성동구"}, row, "2027", tmp_path, done) == []

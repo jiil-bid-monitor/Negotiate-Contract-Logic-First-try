@@ -4,7 +4,9 @@
   config/budget_boards.csv(지방재정365 '우리 지자체 예산서' — 243곳 게시판 주소, 2026년 기준)의 주소마다
   페이지를 열어, 글이나 링크에 '{연도}'와 '예산'이 함께 나오는지 봄. 주소에 2026이 들어 있으면 2027로 바꾼 주소도 열어 봄.
   → 저장 폴더 '예산서_{연도}_게시확인.xlsx'(상태: 있음 / 없음 / 접속 실패 / 화면 비어 있음) + '_게시확인_기록.json'(처음 본 날).
-게시판 모양은 곳마다 달라서 글을 읽어 내려받진 않음 — '있음'인 곳만 사람이 열어 받거나, 다음 단계에서 맞춤.
+'있음'인 곳은 찾은 링크(파일이면 바로, 게시글이면 그 글의 첨부)를 받아 '받은 예산서/{번호}_{지역} {자치단체}_{연도}년/'에
+  (zip은 풀고, 성인지·성과계획서·추경 파일은 건너뜀, 받은 주소는 '_받은파일_기록.json'에 남겨 다시 안 받음 — --no-download로 끔).
+  받은 폴더는 scripts/budget_projects.py에 그대로 넣으면 됨.
 페이지를 자바스크립트로 그리는 곳은 '화면 비어 있음'으로 나옴.
 """
 
@@ -51,15 +53,13 @@ def urls_for(url: str, year: str) -> list[str]:
     return out
 
 
-def fetch(url: str, timeout: int = 25) -> str:
+def _open(url: str, timeout: int = 25, limit: int = 4_000_000):
     req = urllib.request.Request(url, headers=UA)
     last = None
     for ctx in (_CTX, _LOOSE):
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-                raw = r.read(4_000_000)
-                cs = r.headers.get_content_charset()
-            break
+                return r.read(limit), r.headers
         except (ssl.SSLError, ConnectionResetError) as e:
             last = e
         except urllib.error.URLError as e:
@@ -67,9 +67,12 @@ def fetch(url: str, timeout: int = 25) -> str:
                 last = e
                 continue
             raise
-    else:
-        raise last  # type: ignore[misc]
-    for enc in [cs, "utf-8", "cp949"]:
+    raise last  # type: ignore[misc]
+
+
+def fetch(url: str, timeout: int = 25) -> str:
+    raw, headers = _open(url, timeout)
+    for enc in [headers.get_content_charset(), "utf-8", "cp949"]:
         if not enc:
             continue
         try:
@@ -108,7 +111,7 @@ def find_year(page: str, year: str, base: str) -> dict:
         if "추가경정" not in ctx and "추경" not in ctx:
             hits.append(ctx)
     select = bool(re.search(rf"(?<!\d){year}(?:\s*년)?\s+{prev}(?:\s*년)?\s+{int(prev) - 1}(?!\d)", plain))
-    return {"chars": len(plain), "hits": hits[:5], "links": links[:10], "select": select}
+    return {"chars": len(plain), "hits": hits[:5], "links": links[:20], "select": select}
 
 
 def check(board: dict, year: str) -> dict:
@@ -125,7 +128,7 @@ def check(board: dict, year: str) -> dict:
         row["확인한 주소"] = u
         if r["links"] or r["hits"]:
             row.update({"상태": "있음", "근거": " / ".join(r["hits"][:2]),
-                        "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5])})
+                        "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5]), "_links": r["links"], "_page": u})
             return row
         if r["select"]:
             row.update({"상태": "연도 목록에 있음", "근거": f"연도 고르기 목록에 {year}이 있음 — 골라 보면 자료가 있을 수 있음"})
@@ -136,13 +139,130 @@ def check(board: dict, year: str) -> dict:
     return row
 
 
+_FILE = re.compile(r"\.(pdf|hwp|hwpx|zip)(?:\b|$)", re.I)
+_DOWNISH = re.compile(r"down|file|atch|attach", re.I)
+_SKIP_NAME = re.compile(r"성인지|성과계획|성과보고|추가경정|추경|기금운용|중기지방재정")
+
+
+def _fname(headers, url: str, n: int) -> str:
+    cd = headers.get("Content-Disposition", "") or ""
+    m = re.search(r"filename\*=(?:UTF-8|utf-8)''([^;]+)", cd) or re.search(r'filename="?([^";]+)"?', cd, re.I)
+    name = ""
+    if m:
+        name = urllib.parse.unquote(m.group(1))
+        for enc in ("utf-8", "cp949"):
+            try:
+                name = name.encode("latin-1").decode(enc)
+                break
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                continue
+    if not name:
+        tail = urllib.parse.unquote(urllib.parse.urlparse(url).path.rsplit("/", 1)[-1])
+        name = tail if _FILE.search(tail) else ""
+    name = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name).strip(" ._")[:120]
+    if not name:
+        ct = headers.get_content_type()
+        name = f"첨부{n}" + {"application/pdf": ".pdf", "application/zip": ".zip", "application/x-zip-compressed": ".zip"}.get(ct, "")
+    return name
+
+
+def file_links(page: str, base: str) -> list[tuple[str, str]]:
+    """게시글 화면의 첨부 링크(파일 확장자가 있거나 down·file·atch가 든 주소)."""
+    out = []
+    for m in re.finditer(r"(?is)<a\b([^>]*)>(.*?)</a>", page):
+        href = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1))
+        if not href:
+            continue
+        h = htmllib.unescape(href.group(1)).strip()
+        if h.lower().startswith(("javascript", "#", "mailto")):
+            continue
+        txt = _text(m.group(2))
+        if _FILE.search(h) or _FILE.search(txt) or (_DOWNISH.search(h) and not re.search(r"list|view", h, re.I)):
+            out.append((txt[:100], urllib.parse.urljoin(base, h)))
+    return out
+
+
+def board_dir(board: dict, year: str) -> str:
+    region = board.get("지역명", "")
+    name = board.get("자치단체명", "")
+    rest = name[len(region):] if name.startswith(region) else name
+    no = int(board.get("No") or 0)
+    return f"{no:03d}_{region} {rest or name}_{year}년"
+
+
+def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> list[str]:
+    """'있음'인 곳의 링크를 받음 — 파일 링크는 바로, 게시글 링크는 그 글의 첨부(한 단계만)."""
+    folder = root / board_dir(board, year)
+    got: list[str] = []
+    targets: list[tuple[str, str]] = []
+    for txt, url in row.get("_links", []):
+        if not url.lower().startswith("http"):
+            continue
+        if _FILE.search(url) or _FILE.search(txt) or _DOWNISH.search(url):
+            targets.append((txt, url))
+            continue
+        if url.split("#")[0] == str(row.get("_page", "")).split("#")[0] or re.search(r"list", url, re.I):
+            continue  # 목록 화면으로 가는 링크 — 펼치면 다른 해 파일까지 받게 됨
+        try:
+            targets += file_links(fetch(url), url)
+        except Exception:  # noqa: BLE001
+            continue
+    seen_now = set()
+    for n, (txt, url) in enumerate(targets, 1):
+        if url in seen_now or url in done or _SKIP_NAME.search(txt):
+            continue
+        seen_now.add(url)
+        try:
+            raw, headers = _open(url, timeout=120, limit=600_000_000)
+        except Exception:  # noqa: BLE001
+            continue
+        if headers.get_content_type() == "text/html":
+            continue
+        name = _fname(headers, url, n)
+        other = re.findall(r"20[1-3]\d", name)
+        if _SKIP_NAME.search(name) or (other and year not in other):  # 이름에 다른 해만 있는 파일(2026 예산서 등)
+            done[url] = name
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / name
+        k = 2
+        while path.exists():
+            path = folder / f"{Path(name).stem}_{k}{Path(name).suffix}"
+            k += 1
+        path.write_bytes(raw)
+        if path.suffix.lower() == ".zip":
+            _unzip_pdfs(path)
+        done[url] = path.name
+        got.append(path.name)
+        time.sleep(0.3)
+    return got
+
+
+def _unzip_pdfs(path: Path) -> None:
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            for info in z.infolist():
+                raw_name = info.filename
+                if not (info.flag_bits & 0x800):
+                    try:
+                        raw_name = raw_name.encode("cp437").decode("cp949")
+                    except (UnicodeEncodeError, UnicodeDecodeError):
+                        pass
+                base = Path(raw_name).name
+                if base.lower().endswith(".pdf") and not _SKIP_NAME.search(base):
+                    (path.parent / base).write_bytes(z.read(info))
+    except (zipfile.BadZipFile, OSError):
+        pass
+
+
 def write_xlsx(rows: list[dict], path: Path) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     wb = Workbook()
     ws = wb.active
     ws.title = "게시 확인"
-    cols = ["지역", "자치단체", "상태", "처음 본 날", "근거", "링크", "확인한 주소"]
+    cols = ["지역", "자치단체", "상태", "처음 본 날", "받은 파일", "근거", "링크", "확인한 주소"]
     ws.append(cols)
     for c in ws[1]:
         c.font = Font(bold=True)
@@ -152,7 +272,7 @@ def write_xlsx(rows: list[dict], path: Path) -> None:
         if r["상태"] == "있음":
             for c in ws[ws.max_row]:
                 c.fill = PatternFill("solid", fgColor="E2EFDA")
-    for col, w in zip("ABCDEFG", (6, 14, 12, 11, 60, 70, 60)):
+    for col, w in zip("ABCDEFGH", (6, 14, 12, 11, 40, 60, 70, 60)):
         ws.column_dimensions[col].width = w
     for row in ws.iter_rows(min_row=2):
         for c in row:
@@ -167,6 +287,7 @@ def main(argv=None) -> int:
     ap.add_argument("--year", default=str(date.today().year + 1))
     ap.add_argument("--only", default="", help="지역명(서울·강원 …)이나 자치단체 이름 일부")
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--no-download", action="store_true")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -189,6 +310,24 @@ def main(argv=None) -> int:
                 new.append(r["자치단체"])
             r["처음 본 날"] = seen[k]
     log_path.write_text(json.dumps(seen, ensure_ascii=False, indent=1), "utf-8")
+    if not a.no_download:
+        done_path = out / "_받은파일_기록.json"
+        try:
+            done = json.loads(done_path.read_text("utf-8"))
+        except (OSError, json.JSONDecodeError):
+            done = {}
+        by_name = {b.get("자치단체명", ""): b for b in boards}
+        got_total = 0
+        for r in rows:
+            if r["상태"] != "있음":
+                continue
+            got = download_site(by_name[r["자치단체"]], r, a.year, out / "받은 예산서", done)
+            r["받은 파일"] = "\n".join(got)
+            got_total += len(got)
+            if got:
+                print(f"  {r['자치단체']} — {len(got)}개 받음")
+            done_path.write_text(json.dumps(done, ensure_ascii=False, indent=1), "utf-8")
+        print(f"새로 받은 파일 {got_total}개 → {out / '받은 예산서'}")
     path = out / f"예산서_{a.year}_게시확인.xlsx"
     try:
         write_xlsx(rows, path)

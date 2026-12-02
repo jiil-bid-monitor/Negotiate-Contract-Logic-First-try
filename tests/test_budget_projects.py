@@ -156,6 +156,7 @@ def test_org_from_council_folder():
     from pathlib import Path
     assert bp._org(Path("첨부/서울특별시 서초구의회_2027년도 예산안/첨부1.pdf")) == ("서울특별시", "서울특별시 서초구")
     assert bp._org(Path("080_경상북도 영덕군_2026_예산서.pdf")) == ("경상북도", "경상북도 영덕군")
+    assert bp._org(Path("받은 예산서/005_서울 성동구_2027년/세출예산사업명세서.pdf")) == ("서울", "서울 성동구")
 
 
 def test_year_columns_from_council_folder(tmp_path):

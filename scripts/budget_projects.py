@@ -310,7 +310,10 @@ def parse_seoul(pages: list[tuple[int, str]]) -> list[dict]:
 def _org(path: Path) -> tuple[str, str]:
     m = re.match(r"^\d+_(.+?)_20\d\d", path.stem)
     org = m.group(1) if m else path.stem
-    if not m and "의회_" in path.parent.name:  # 지방의회 첨부(clik_budget_bills.py) — 폴더 '서울특별시 서초구의회_제목'
+    pm = re.match(r"^\d+_(.+?)_20\d\d년$", path.parent.name)
+    if not m and pm:  # 게시판에서 받은 다음 해 예산서(budget_watch.py) — 폴더 '005_서울 성동구_2027년'
+        org = pm.group(1)
+    elif not m and "의회_" in path.parent.name:  # 지방의회 첨부(clik_budget_bills.py) — 폴더 '서울특별시 서초구의회_제목'
         org = re.sub(r"(?:교육비특별회계)?의회$", "", path.parent.name.split("의회_")[0] + "의회").strip()
     return org.split(" ")[0], org
 

@@ -322,7 +322,7 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
     return got
 
 
-_PART_SKIP = re.compile(r"예산총칙|예산규모|총괄|인건비|계속비|명시이월|채무부담")
+_PART_SKIP = re.compile(r"예산총칙|예산규모|총괄|인건비|계속비|명시이월|채무부담|기능별\s*세출|조직별\s*세출|성질별\s*세출")
 _PART_IN = re.compile(r"_세입(?!세출)|세입예산|\(세입\)|세입\.|\s세입$")
 
 

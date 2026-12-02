@@ -156,3 +156,13 @@ def test_org_from_council_folder():
     from pathlib import Path
     assert bp._org(Path("첨부/서울특별시 서초구의회_2027년도 예산안/첨부1.pdf")) == ("서울특별시", "서울특별시 서초구")
     assert bp._org(Path("080_경상북도 영덕군_2026_예산서.pdf")) == ("경상북도", "경상북도 영덕군")
+
+
+def test_year_columns_from_council_folder(tmp_path):
+    from openpyxl import load_workbook
+    words, exc = bp.load_words()
+    r = {"file": "첨부/서울특별시 노원구의회_2027년도 서울특별시 노원구 예산안/첨부2.pdf", "sido": "서울특별시",
+         "org": "서울특별시 노원구", "projects": bp.parse_standard([(30, STANDARD)])}
+    bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc)
+    head = [c.value for c in load_workbook(tmp_path / "x.xlsx")["지일 사업 후보"][1]]
+    assert "2027" in head and "2026" in head and "2025" not in head

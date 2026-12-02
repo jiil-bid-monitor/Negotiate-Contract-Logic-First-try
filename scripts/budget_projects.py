@@ -517,7 +517,11 @@ def write_xlsx(results: list[dict], out: Path, words, exc, check: set[str] | fro
     wb = Workbook()
     ws = wb.active
     ws.title = "지일 사업 후보"
-    ws.append(COLS + ["2026·2025·증감 단위: 천원"])
+    # 지방의회에서 받은 다음 해 예산안(폴더·파일 이름에 그 해)이면 금액 칸 이름도 그 해·전년(12/02 — 2027 예산안이 '2026' 칸에 들어갔음)
+    yrs = {m.group(0) for r in results for m in [re.search(r"20[2-9]\d(?=년)", str(Path(r.get("file", "")).parent.name))] if m}
+    cur = int(yrs.pop()) if len(yrs) == 1 else 2026
+    head = [{"2026": str(cur), "2025": str(cur - 1)}.get(c, c) for c in COLS]
+    ws.append(head + [f"{cur}·{cur - 1}·증감 단위: 천원"])
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="DDEBF7")

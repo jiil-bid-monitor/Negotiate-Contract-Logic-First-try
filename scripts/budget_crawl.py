@@ -28,10 +28,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import budget_watch as bw  # noqa: E402
 
-SITE_SECONDS = 240          # 한 곳에 쓰는 최대 시간
+SITE_SECONDS = 600          # 한 곳에 쓰는 최대 시간(12/02 — 4분이면 울산본청이 과별 파일 1개만 받고 끝났음)
 CLICK_TRIES = 120           # 한 화면에서 눌러 보는 최대 개수
 _EXT = re.compile(r"\.(pdf|hwp|hwpx|zip|xlsx?)(?:$|[?#\s&])", re.I)
-_DOWNWORD = re.compile(r"다운|내려받|download|첨부|파일|원문|바로보기|보기", re.I)
+_DOWNWORD = re.compile(r"다운|내려받|download|첨부|원문|바로보기", re.I)
+# 머리·바닥·메뉴의 흔한 링크(12/02 — '나의 민원보기'·'뷰어 다운로드'·'국가상징 알아보기'를 눌러 보느라 시간을 다 썼음)
+_JUNK = re.compile(r"뷰어|민원|모아보기|국가상징|누리집|메뉴|전화번호|사이트맵|로그인|회원|개인정보|저작권|공유|인쇄|글자|만족도|오류신고|원문정보|신고|제안", re.I)
 _SEARCH_BTN = re.compile(r"^(검색|조회|확인|보기|이동|go)$", re.I)
 
 
@@ -56,8 +58,9 @@ _JS_ELEMENTS = r"""
     const attrs = [];
     for (const a of e.attributes) { if (/^(href|title|onclick|filename|filenm|file_name|data-[\w-]*|value|download)$/i.test(a.name)) attrs.push(a.value); }
     e.setAttribute('data-bc-idx', String(i));
+    const nav = !!e.closest('header, nav, footer, [id*=header i], [id*=footer i], [id*=gnb i], [class*=gnb i], [id*=lnb i], [class*=lnb i], [class*=quick i], [id*=quick i], [class*=util i], [id*=util i], [class*=sitemap i], [class*=skip i], [id*=skip i]');
     out.push({idx: i, text: (e.innerText || e.value || '').trim().slice(0, 200), attrs: attrs.join(' ').slice(0, 600),
-              href: e.getAttribute('href') || '', visible: r.width > 0 && r.height > 0, tag: e.tagName});
+              href: e.getAttribute('href') || '', visible: r.width > 0 && r.height > 0, tag: e.tagName, nav: nav});
     i++;
   }
   return out;
@@ -132,7 +135,7 @@ def candidates(els: list[dict], year: str, year_picked: bool) -> list[dict]:
     out = []
     for e in els:
         blob = f"{e['text']} {e['attrs']}"
-        if not blob.strip():
+        if not blob.strip() or e.get("nav") or _JUNK.search(e["text"] or ""):
             continue
         if bw._SKIP_NAME.search(blob) or bw.skip_part(blob):
             continue
@@ -161,9 +164,45 @@ def draft_menus(els: list[dict]) -> list[str]:
 # ---- 한 곳 처리 --------------------------------------------------------------------------------------
 
 def _save(download, folder: Path, year: str, got: list[str], bad: list[str]) -> None:
-    name = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", download.suggested_filename or "첨부")[:150]
     tmp = download.path()
-    raw = Path(tmp).read_bytes() if tmp else b""
+    _save_bytes(download.suggested_filename or "첨부", Path(tmp).read_bytes() if tmp else b"", folder, year, got, bad)
+
+
+def _fetch_file(ctx, url: str, folder: Path, year: str, got, bad, hint: str = "") -> bool:
+    """새 창·같은 창에 PDF가 바로 열린 경우(12/02 과천·보성) — 그 주소를 브라우저 쿠키 그대로 받아 저장."""
+    try:
+        r = ctx.request.get(url, timeout=300000)
+    except Exception:  # noqa: BLE001
+        return False
+    ct = (r.headers.get("content-type") or "").lower()
+    if "html" in ct or not r.ok:
+        return False
+    body = r.body()
+    name = bw._fname(_Hdr(r.headers), url, 1)
+    if name.startswith("첨부"):  # 이름을 안 주는 곳 — 누른 글('1. 세출예산사업명세서(2027년 본예산안).pdf [4.1 MByte]')로
+        h = re.sub(r"\s*\[[^\]]*\]\s*$", "", hint or "").strip()
+        ext = Path(name).suffix or (".pdf" if "pdf" in ct else "")
+        if h:
+            name = h if Path(h).suffix.lower() == ext.lower() and ext else h + ext
+        elif not Path(name).suffix and ext:
+            name += ext
+    _save_bytes(name, body, folder, year, got, bad)
+    return True
+
+
+class _Hdr(dict):
+    def __init__(self, h):
+        super().__init__({k.lower(): v for k, v in h.items()})
+
+    def get(self, k, d=None):  # noqa: D401
+        return super().get(k.lower(), d)
+
+    def get_content_type(self):
+        return (self.get("content-type") or "").split(";")[0].strip().lower()
+
+
+def _save_bytes(name: str, raw: bytes, folder: Path, year: str, got: list[str], bad: list[str]) -> None:
+    name = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name or "첨부")[:150]
     if bw._SKIP_NAME.search(name) or bw.skip_part(name):
         return
     years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", name))
@@ -198,24 +237,36 @@ def _try_items(ctx, page, items: list[dict], folder: Path, year: str, got, bad, 
             return
         before = page.url
         try:
-            with page.expect_download(timeout=8000) as dl:
+            with page.expect_download(timeout=6000) as dl:
                 _click(page, e["idx"])
             _save(dl.value, folder, year, got, bad)
             continue
-        except Exception:  # noqa: BLE001 — 받아지지 않음: 게시글로 넘어갔는지 봄
+        except Exception:  # noqa: BLE001 — 받아지지 않음: 새 창·같은 창에 파일이 열렸는지, 게시글로 넘어갔는지 봄
             pass
         if len(ctx.pages) > 1:  # 새 창
             for p in ctx.pages[1:]:
-                if p.url and p.url not in posts and p.url.startswith("http"):
-                    posts.append(p.url)
+                try:
+                    p.wait_for_load_state("domcontentloaded", timeout=8000)
+                except Exception:  # noqa: BLE001
+                    pass
+                u = p.url or ""
+                if u.startswith("http"):
+                    if not _fetch_if_file(ctx, u, folder, year, got, bad, e["text"]) and u not in posts:
+                        posts.append(u)
                 try:
                     p.close()
                 except Exception:  # noqa: BLE001
                     pass
         if page.url != before:
-            if page.url not in posts:
-                posts.append(page.url)
+            u = page.url
+            if not _fetch_if_file(ctx, u, folder, year, got, bad, e["text"]) and u not in posts:
+                posts.append(u)
             reopen()
+
+
+def _fetch_if_file(ctx, url: str, folder: Path, year: str, got, bad, hint: str = "") -> bool:
+    """열린 주소가 파일(pdf 등)이면 받음 — 확장자가 없어도 응답이 html이 아니면(HEAD를 안 받는 곳이 있어 바로 GET)."""
+    return _fetch_file(ctx, url, folder, year, got, bad, hint)
 
 
 def crawl_site(board: dict, year: str, out: str, download: bool = True) -> dict:

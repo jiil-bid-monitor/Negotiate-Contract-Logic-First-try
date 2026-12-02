@@ -323,7 +323,7 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
 
 
 _PART_SKIP = re.compile(r"예산총칙|예산규모|총괄|인건비|계속비|명시이월|채무부담")
-_PART_IN = re.compile(r"_세입(?!세출)|세입예산서|\(세입\)|세입\.")
+_PART_IN = re.compile(r"_세입(?!세출)|세입예산|\(세입\)|세입\.|\s세입$")
 
 
 def skip_part(name: str) -> bool:

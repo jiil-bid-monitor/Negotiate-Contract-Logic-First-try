@@ -5,13 +5,18 @@
   의안마다 상세(displayType=detail)를 받아 → 저장 폴더 '지방의회_{연도}예산안.xlsx'(의회·제목·제안일·상태·파일 칸)
   + '지방의회_{연도}예산안_원본.json'(받은 그대로 — 응답 칸 이름을 아직 모르는 시험판이라 남김).
 응답 칸 이름(의회 이름·파일 이름 등)은 명세의 출력 표를 못 봐서, 모든 칸을 그대로 열로 씀.
+  --download: 위에서 만든 원본 json의 의안마다 포털 화면(searchView)을 열어 첨부 링크를 찾아 받음
+  → 저장 폴더 '첨부/{의회}_{제목}/', 받은 목록 '지방의회_{연도}예산안_첨부.xlsx', 화면 원문 '_화면/{DOCID}.html'(링크를 못 찾았을 때 고칠 근거).
 결과 파일은 회사 영업 자료 — 저장소에 올리지 않음.
 """
 
 from __future__ import annotations
 
 import argparse
+import html as htmllib
+import http.cookiejar
 import json
+import re
 import sys
 import time
 import urllib.parse
@@ -128,6 +133,134 @@ def write_xlsx(items: list[dict], path: Path) -> None:
     wb.save(path)
 
 
+VIEW = "https://clik.nanet.go.kr/potal/search/searchView.do?collection=bill&DOCID={}"
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+_SKIP = re.compile(r"\.(?:gif|png|jpe?g|css|js|ico|svg)(?:\?|$)|^#|^mailto:|^tel:", re.I)
+
+
+def opener():
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def get(op, url: str, timeout: int = 120, referer: str = ""):
+    req = urllib.request.Request(url, headers={**UA, **({"Referer": referer} if referer else {})})
+    return op.open(req, timeout=timeout)
+
+
+def page_info(page: str) -> dict:
+    """포털 의안 화면에서 제공기관(의회 이름)과 첨부 링크 후보."""
+    m = re.search(r"제공기관.*?<td[^>]*>\s*(?:<[^>]+>\s*)*([^<]+?)\s*<", page, re.S)
+    org = htmllib.unescape(m.group(1)).strip() if m else ""
+    part = page[page.find("첨부파일"):] if "첨부파일" in page else page
+    links = []
+    for href in re.findall(r"""href\s*=\s*["']([^"']+)["']""", part):
+        href = htmllib.unescape(href)
+        if href.lower().startswith("javascript"):
+            continue
+        if not _SKIP.search(href) and re.search(r"down|file|attach", href, re.I):
+            links.append(href)
+    calls = re.findall(r"""(?:onclick|href)\s*=\s*"(?:javascript:)?\s*([A-Za-z_]\w*\s*\([^"]*\))""", part)
+    calls += re.findall(r"""(?:onclick|href)\s*=\s*'(?:javascript:)?\s*([A-Za-z_]\w*\s*\([^']*\))""", part)
+    for call_ in calls:
+        if re.search(r"down|file", call_, re.I):
+            links.append("JS:" + htmllib.unescape(call_))
+    seen, out = set(), []
+    for x in links:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return {"org": org, "links": out}
+
+
+def _safe(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name).strip(" ._")[:80] or "의안"
+
+
+def _filename(resp, n: int) -> str:
+    cd = resp.headers.get("Content-Disposition", "")
+    m = re.search(r"filename\*=UTF-8''([^;]+)", cd, re.I) or re.search(r'filename="?([^";]+)"?', cd, re.I)
+    if m:
+        raw = urllib.parse.unquote(m.group(1))
+        try:
+            raw = raw.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            try:
+                raw = raw.encode("latin-1").decode("cp949")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                pass
+        return _safe(raw)
+    ext = {"application/pdf": ".pdf", "application/zip": ".zip"}.get(resp.headers.get_content_type(), "")
+    return f"첨부{n}{ext}"
+
+
+def download(items: list[dict], out: Path, wait: float = 0.5) -> list[dict]:
+    op = opener()
+    (out / "_화면").mkdir(parents=True, exist_ok=True)
+    rows = []
+    for i, it in enumerate(items, 1):
+        doc = field(it["list"], "DOCID")
+        title = field(it["list"], "BI_SJ")
+        url = VIEW.format(doc)
+        row = {"의회": "", "제목": title, "제안일": field(it["list"], "ITNC_DE"), "DOCID": doc, "받은 파일": "",
+               "크기(MB)": 0, "못 받은 링크": "", "화면": url}
+        try:
+            page = get(op, url).read().decode("utf-8", errors="replace")
+        except Exception as e:  # noqa: BLE001
+            row["못 받은 링크"] = f"화면 열기 실패: {e}"
+            rows.append(row)
+            continue
+        (out / "_화면" / f"{doc}.html").write_text(page, "utf-8")
+        info = page_info(page)
+        row["의회"] = info["org"]
+        folder = out / "첨부" / _safe(f"{info['org'] or field(it['list'], 'RASMBLY_ID')}_{title}")
+        got, bad, size = [], [], 0
+        for n, link in enumerate(info["links"], 1):
+            if link.startswith("JS:"):
+                bad.append(link)
+                continue
+            try:
+                resp = get(op, urllib.parse.urljoin(url, link), referer=url)
+                if resp.headers.get_content_type() == "text/html":
+                    bad.append(link)
+                    continue
+                data = resp.read()
+                folder.mkdir(parents=True, exist_ok=True)
+                name = _filename(resp, n)
+                (folder / name).write_bytes(data)
+                got.append(name)
+                size += len(data)
+            except Exception as e:  # noqa: BLE001
+                bad.append(f"{link} ({e})")
+            time.sleep(wait)
+        row.update({"받은 파일": "\n".join(got), "크기(MB)": round(size / 1e6, 1), "못 받은 링크": "\n".join(bad)})
+        if not info["links"]:
+            row["못 받은 링크"] = "첨부 링크를 못 찾음"
+        print(f"[{i}/{len(items)}] {info['org']} {title} — 받음 {len(got)}개 {row['크기(MB)']}MB" + (f", 못 받음 {len(bad)}" if bad else ""))
+        rows.append(row)
+    return rows
+
+
+def write_rows(rows: list[dict], path: Path) -> None:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "첨부"
+    cols = list(rows[0]) if rows else ["의회"]
+    ws.append(cols)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for r in rows:
+        ws.append([r.get(c, "") for c in cols])
+    for col, w in zip("ABCDEFGH", (20, 40, 10, 24, 50, 9, 40, 60)):
+        ws.column_dimensions[col].width = w
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A2"
+    wb.save(path)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="output")
@@ -135,9 +268,18 @@ def main(argv=None) -> None:
     ap.add_argument("--from", dest="start", default=f"{date.today().year}1001")
     ap.add_argument("--to", dest="end", default=date.today().strftime("%Y%m%d"))
     ap.add_argument("--keyword", default="예산안")
+    ap.add_argument("--download", action="store_true")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    if a.download:
+        src = out / f"지방의회_{a.year}예산안_원본.json"
+        if not src.exists():
+            sys.exit(f"{src}가 없습니다 — 먼저 --download 없이 한 번 돌리세요")
+        rows = download(json.loads(src.read_text("utf-8")), out)
+        write_rows(rows, out / f"지방의회_{a.year}예산안_첨부.xlsx")
+        print(f"완료 — 의안 {len(rows)}건, 파일 받은 의안 {sum(1 for r in rows if r['받은 파일'])}건 → {out / '첨부'}")
+        return
     items = fetch(_key(), a.year, a.start, a.end, a.keyword)
     (out / f"지방의회_{a.year}예산안_원본.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
     write_xlsx(items, out / f"지방의회_{a.year}예산안.xlsx")

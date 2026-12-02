@@ -27,3 +27,12 @@ def test_fetch_filters_budget_bills(tmp_path):
     from openpyxl import load_workbook
     head = [c.value for c in load_workbook(out).active[1]]
     assert "BI_FILE_NM" in head and head[0] in ("RASMBLY_NM", "BI_SJ")
+
+
+def test_page_info_finds_org_and_links():
+    page = """<table><tr><th>제공기관</th><td> 서울특별시 서초구의회 <a href="#">의안 정보시스템 바로가기</a></td></tr>
+    <tr><th>첨부파일</th><td><ul><li><a href="/potal/common/fileDown.do?fileId=1&amp;sn=0"><img src="/images/down.gif">첨부파일.pdf</a></li>
+    <li><a href="javascript:fnFileDown('ab12','1')">첨부파일.pdf</a></li></ul></td></tr></table>"""
+    info = cb.page_info(page)
+    assert info["org"] == "서울특별시 서초구의회"
+    assert info["links"] == ["/potal/common/fileDown.do?fileId=1&sn=0", "JS:fnFileDown('ab12','1')"]

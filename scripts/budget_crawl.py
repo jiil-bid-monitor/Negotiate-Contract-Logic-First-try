@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
@@ -30,7 +31,7 @@ import budget_watch as bw  # noqa: E402
 
 SITE_SECONDS = 600          # 한 곳에 쓰는 최대 시간(12/02 — 4분이면 울산본청이 과별 파일 1개만 받고 끝났음)
 CLICK_TRIES = 120           # 한 화면에서 눌러 보는 최대 개수
-_EXT = re.compile(r"\.(pdf|hwp|hwpx|zip|xlsx?)(?:$|[?#\s&])", re.I)
+_EXT = re.compile(r"\.(pdf|hwp|hwpx|zip|xlsx?)(?![a-z0-9])", re.I)  # '….pdf(2 MB)'도(12/02 고양)
 _DOWNWORD = re.compile(r"다운|내려받|download|첨부|원문|바로보기", re.I)
 # 머리·바닥·메뉴의 흔한 링크(12/02 — '나의 민원보기'·'뷰어 다운로드'·'국가상징 알아보기'를 눌러 보느라 시간을 다 썼음)
 _JUNK = re.compile(r"뷰어|민원|모아보기|국가상징|누리집|메뉴|전화번호|사이트맵|로그인|회원|개인정보|저작권|공유|인쇄|글자|만족도|오류신고|원문정보|신고|제안", re.I)
@@ -76,7 +77,12 @@ def _elements(page) -> list[dict]:
 
 
 def _click(page, idx: int, timeout: int = 6000) -> None:
-    page.locator(f'[data-bc-idx="{idx}"]').first.click(timeout=timeout, force=True)
+    """누르기 — 안 보이는 링크라 막히면 화면 스크립트로 바로 누름(12/02 과천 fn_egov_downFile 링크)."""
+    loc = page.locator(f'[data-bc-idx="{idx}"]').first
+    try:
+        loc.click(timeout=3000, force=True)
+    except Exception:  # noqa: BLE001
+        loc.evaluate("e => e.click()", timeout=timeout)
 
 
 def _settle(page, ms: int = 6000) -> None:
@@ -86,20 +92,46 @@ def _settle(page, ms: int = 6000) -> None:
         pass
 
 
+def _year_option(opts: list, year: str):
+    """연도 select에서 고를 항목 — 글이 '2027'·'2027년'이거나, '2027년도 당초예산(안)'처럼 그 해로 시작(추경 아님, 본예산·당초 먼저)."""
+    exact = [v for v, t in opts if re.fullmatch(rf"\s*{year}\s*(년도|년)?\s*", t or "") or (v or "").strip() == year]
+    if exact:
+        return exact[0]
+    lead = [(v, t) for v, t in opts if re.match(rf"\s*{year}(?!\d)", t or "") and "추경" not in t and "추가경정" not in t]
+    lead.sort(key=lambda x: not re.search(r"당초|본\s*예산|\(안\)", x[1]))
+    return lead[0][0] if lead else None
+
+
+def _fingerprint(page) -> str:
+    try:
+        return page.url + str(len(page.inner_text("body")))
+    except Exception:  # noqa: BLE001
+        return page.url
+
+
 def choose_year(page, year: str) -> bool:
-    """연도 select·연도 탭을 {연도}로 — 고르면 True. 구분 select는 '본예산(안)'·'본예산'을 먼저."""
+    """연도 select·연도 탭을 {연도}로 — 고르면 True. 구분 select는 '본예산(안)'·'본예산'을 먼저.
+    고른 뒤 화면이 그대로면: 검색·조회 버튼 → 없으면 select가 든 양식 제출 → 항목 값이 주소면 그 주소로(12/02 울산본청·울산 북구)."""
     picked = False
+    sel_idx = -1
+    url_value = ""
+    before = _fingerprint(page)
     try:
         selects = page.locator("select")
-        for i in range(min(selects.count(), 8)):
+        for i in range(min(selects.count(), 10)):
             sel = selects.nth(i)
             opts = sel.evaluate("s => Array.from(s.options).map(o => [o.value, (o.text||'').trim()])")
-            hit = [v for v, t in opts if re.fullmatch(rf"\s*{year}\s*(년도|년)?\s*", t or "") or v.strip() == year]
-            if hit:
-                sel.select_option(value=hit[0])
-                picked = True
+            v = _year_option(opts, year)
+            if v is not None:
+                sel.select_option(value=v)
+                picked, sel_idx = True, i
+                if re.match(r"^(https?:)?/|^\.\.?/|\.(do|jsp|html?|asp|php)\b", v or ""):
+                    url_value = v
                 _settle(page, 3000)
-        for i in range(min(selects.count(), 8)):  # 연도를 고르면 바뀌는 구분 select
+                break
+        for i in range(min(selects.count(), 10)):  # 연도를 고르면 바뀌는 구분 select
+            if i == sel_idx:
+                continue
             sel = selects.nth(i)
             opts = sel.evaluate("s => Array.from(s.options).map(o => [o.value, (o.text||'').trim()])")
             best = [v for v, t in opts if re.search(r"본\s*예산\s*\(?안\)?|당초\s*예산\s*\(?안\)?|예산\s*\(안\)", t)] or \
@@ -109,6 +141,8 @@ def choose_year(page, year: str) -> bool:
     except Exception:  # noqa: BLE001
         pass
     if picked:
+        if _fingerprint(page) != before:
+            return True
         for e in _elements(page):
             if e["visible"] and _SEARCH_BTN.match(re.sub(r"\s+", "", e["text"] or "")):
                 try:
@@ -117,6 +151,19 @@ def choose_year(page, year: str) -> bool:
                     break
                 except Exception:  # noqa: BLE001
                     continue
+        if _fingerprint(page) == before and sel_idx >= 0:  # 검색 버튼이 없거나 그림 버튼 — select가 든 양식을 제출
+            try:
+                page.locator("select").nth(sel_idx).evaluate(
+                    "s => { const f = s.form; if (f) { if (f.requestSubmit) f.requestSubmit(); else f.submit(); } }")
+                _settle(page)
+            except Exception:  # noqa: BLE001
+                pass
+        if _fingerprint(page) == before and url_value:  # 항목 값이 주소인 연도 목록(고르면 그 주소로 가는 방식)
+            try:
+                page.goto(urllib.parse.urljoin(page.url, url_value), wait_until="domcontentloaded", timeout=30000)
+                _settle(page)
+            except Exception:  # noqa: BLE001
+                pass
         return True
     for e in _elements(page):  # 연도 탭('2027' 또는 '2027년' 한 낱말)
         if e["visible"] and re.fullmatch(rf"{year}\s*(년도|년)?", (e["text"] or "").strip()):
@@ -260,7 +307,7 @@ def _try_items(ctx, page, items: list[dict], folder: Path, year: str, got, bad, 
             _dbg(dbg, f"  눌러 받음 {label} → {dl.value.suggested_filename}")
             continue
         except Exception as err:  # noqa: BLE001 — 받아지지 않음: 새 창·같은 창에 파일이 열렸는지, 게시글로 넘어갔는지 봄
-            why = type(err).__name__
+            why = f"{type(err).__name__}: {str(err).splitlines()[0][:80] if str(err) else ''}"
         if len(ctx.pages) > 1:  # 새 창
             for p in ctx.pages[1:]:
                 try:

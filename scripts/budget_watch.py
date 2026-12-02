@@ -293,7 +293,7 @@ def _looks_ok(raw: bytes, name: str) -> bool:
     ext = Path(name).suffix.lower()
     head = raw[:1024]
     if ext == ".pdf":
-        return b"%PDF" in head and b"%%EOF" in raw[-2048:]
+        return b"%PDF" in head and b"%%EOF" in raw[-1_000_000:]  # 끝 뒤에 덧붙은 글이 있는 PDF도(12/02 보성 21MB를 깨진 것으로 봤음)
     if ext in (".zip", ".hwpx"):
         return raw[:2] == b"PK"
     if ext == ".hwp":
@@ -388,7 +388,11 @@ def main(argv=None) -> int:
             if r["상태"] != "있음":
                 continue
             got = download_site(by_name[r["자치단체"]], r, a.year, out / "받은 예산서", done)
-            r["받은 파일"] = "\n".join(got) + ("\n[못 받음] " + "\n[못 받음] ".join(r["_bad"]) if r.get("_bad") else "")
+            folder = out / "받은 예산서" / board_dir(by_name[r["자치단체"]], a.year)
+            have = sorted(p.name for p in folder.iterdir()) if folder.exists() else []  # 예전에 받은 것까지
+            r["받은 파일"] = "\n".join(have) + ("\n[못 받음] " + "\n[못 받음] ".join(r["_bad"]) if r.get("_bad") else "")
+            if not have and not r.get("_bad"):
+                r["받은 파일"] = "[첨부 링크 못 찾음]"
             got_total += len(got)
             if got:
                 print(f"  {r['자치단체']} — {len(got)}개 받음")

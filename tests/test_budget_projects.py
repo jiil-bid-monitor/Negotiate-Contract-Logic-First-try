@@ -111,3 +111,59 @@ def test_ocr_spaced_hangul_joined():
     assert c.split("\n")[0] == "부서 : 가족지원과" and "시간선택 153,120 원" in c and c.endswith("시 24,750")
     assert bp._page_heads(c)["단위"].startswith("보육")
     assert bp.ocr_clean("부서: 가족 지원과") == "부서: 가족 지원과"  # 띄워 읽지 않은 쪽은 그대로
+
+
+def test_ocr_slash_seven_triangle_space_and_code_fix():
+    c = bp.ocr_clean("부모급여지원 3,905,032 3, 189,89/\n도 6,044,27/4\n보육의공공성강화 16,181,935 16,655,513 스 4/3,578\n"
+                     "영유아보육료지원 7,194,428 8,239,555 △ 1,045,127")
+    assert "3,189,897" in c and "도 6,044,274" in c  # 세 자리 묶음이 되는 쪽: 7 / 지움
+    assert "16,655,513 △473,578" in c and "8,239,555 △1,045,127" in c
+    assert bp.fix_code("208", "업무추진비") == "203" and bp.fix_code("308", "포상금") == "303"
+    assert bp.fix_code("308", "자치단체등이전") == "308" and bp.fix_code("401", "알 수 없는 이름") == "401"
+    pr = bp.parse_standard([(1, "부서: 가족지원과\n(단위:천원)\n보육지원 1,000 900 100\n208 업무추진비 1,000 900 100\n")])
+    assert pr[0]["편성목"][0][:2] == ["203", "업무추진비"]
+
+
+def test_unline_removes_table_lines_keeps_text():
+    from PIL import Image, ImageDraw
+    img = Image.new("L", (600, 200), 255)
+    dr = ImageDraw.Draw(img)
+    dr.line((10, 50, 590, 50), fill=0, width=2)    # 가로 표 선
+    dr.line((300, 10, 300, 190), fill=0, width=2)   # 세로 표 선
+    dr.rectangle((40, 80, 60, 100), fill=0)         # 글자 획(짧음)
+    out = bp.unline(img)
+    assert out.getpixel((200, 50)) == 255 and out.getpixel((300, 150)) == 255
+    assert out.getpixel((50, 90)) == 0
+
+
+def test_check_words_marked_for_review(tmp_path):
+    """12/02 사용자 — 판단이 필요한 낱말(공연장 등)로만 걸린 후보는 '직접 확인', 권장 낱말이 같이 있으면 일반 후보"""
+    words, exc = bp.load_words()
+    check = bp.load_check()
+    assert {"공연장", "수장고", "기획전"} <= check and "생태관" in words and "공연장" in words
+    mk = lambda name: STANDARD.replace("신재생에너지전시관 운영", name).replace("전시관", "홍보물")
+    r = {"file": "x.pdf", "sido": "", "org": "", "projects": bp.parse_standard([(30, mk("문화예술회관 공연장 개보수"))])}
+    (c,) = bp.candidates(r, words, exc, check)
+    assert c["확인"] == "직접 확인"
+    r["projects"] = bp.parse_standard([(30, mk("공연장 내 전시실 조성"))])
+    (c,) = bp.candidates(r, words, exc, check)
+    assert c["확인"] == ""
+    assert bp.hits("기획전략실 운영", words, exc) == [] and bp.hits("생태관광 활성화", words, exc) == []
+    assert bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc, check) == 1
+
+
+def test_org_from_council_folder():
+    from pathlib import Path
+    assert bp._org(Path("첨부/서울특별시 서초구의회_2027년도 예산안/첨부1.pdf")) == ("서울특별시", "서울특별시 서초구")
+    assert bp._org(Path("080_경상북도 영덕군_2026_예산서.pdf")) == ("경상북도", "경상북도 영덕군")
+    assert bp._org(Path("받은 예산서/005_서울 성동구_2027년/세출예산사업명세서.pdf")) == ("서울", "서울 성동구")
+
+
+def test_year_columns_from_council_folder(tmp_path):
+    from openpyxl import load_workbook
+    words, exc = bp.load_words()
+    r = {"file": "첨부/서울특별시 노원구의회_2027년도 서울특별시 노원구 예산안/첨부2.pdf", "sido": "서울특별시",
+         "org": "서울특별시 노원구", "projects": bp.parse_standard([(30, STANDARD)])}
+    bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc)
+    head = [c.value for c in load_workbook(tmp_path / "x.xlsx")["지일 사업 후보"][1]]
+    assert "2027" in head and "2026" in head and "2025" not in head

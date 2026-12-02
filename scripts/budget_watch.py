@@ -114,6 +114,9 @@ def find_year(page: str, year: str, base: str) -> dict:
     return {"chars": len(plain), "hits": hits[:5], "links": links[:20], "select": select}
 
 
+SAVE_HTML: Path | None = None
+
+
 def check(board: dict, year: str) -> dict:
     row = {"지역": board.get("지역명", ""), "자치단체": board.get("자치단체명", ""), "상태": "", "근거": "",
            "링크": "", "확인한 주소": ""}
@@ -126,6 +129,9 @@ def check(board: dict, year: str) -> dict:
             continue
         r = find_year(page, year, u)
         row["확인한 주소"] = u
+        if SAVE_HTML and not (r["links"] or r["hits"]):  # 못 찾은 곳의 화면 — 놓친 이유를 볼 근거
+            SAVE_HTML.mkdir(parents=True, exist_ok=True)
+            (SAVE_HTML / f"{board.get('No', '0').zfill(3)}_{board.get('자치단체명', '')}.html").write_text(page, "utf-8")
         if r["links"] or r["hits"]:
             row.update({"상태": "있음", "근거": " / ".join(r["hits"][:2]),
                         "링크": "\n".join(f"{t} — {h}" for t, h in r["links"][:5]), "_links": r["links"], "_page": u})
@@ -288,9 +294,12 @@ def main(argv=None) -> int:
     ap.add_argument("--only", default="", help="지역명(서울·강원 …)이나 자치단체 이름 일부")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--no-download", action="store_true")
+    ap.add_argument("--save-html", action="store_true", help="찾지 못한 곳의 화면을 '_못찾은화면' 폴더에 저장")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    global SAVE_HTML
+    SAVE_HTML = out / "_못찾은화면" if a.save_html else None
     boards = [b for b in load_boards() if not a.only or a.only in b.get("지역명", "") + b.get("자치단체명", "")]
     log_path = out / "_게시확인_기록.json"
     try:

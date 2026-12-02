@@ -4404,7 +4404,7 @@ function collectPaths(n) {
 
 /** 판단할 때의 공고 정보 — 판단 기록 CSV와 키워드 조정용 집계에 쓴다 */
 function decisionMeta(noticeNo) {
-  const n = [...lastItems, ...lastHeld, ...lastTitleExcluded].find((x) => x.noticeNo === noticeNo);
+  const n = [...lastItems, ...lastHeld, ...lastArch, ...lastTitleExcluded].find((x) => x.noticeNo === noticeNo);
   if (!n) return undefined;
   return {
     paths: collectPaths(n),
@@ -4510,7 +4510,8 @@ async function postParticipation(box, payload) {
  * 그래서 포커스가 들어가 있는 칸은 건너뛰고, 펼친 대화창은 펼친 채로 둔다.
  */
 function refreshCards(what, force = false, only = null) {
-  const byNo = new Map(lastItems.map((n) => [n.noticeNo, n]));
+  // 목록 밖 세부품명 공고(lastHeld)·'설계 용역 (키워드 외)' 탭(lastArch) 카드도 — 빠져 있어 그 카드에서 참가·보류·불참을 눌러도 안 바뀌었음(12/02 사용자 제보)
+  const byNo = new Map([...lastArch, ...lastHeld, ...lastItems].map((n) => [n.noticeNo, n]));
   // only = 공고번호 하나 — 그 공고 칸만 다시 그림(판단 버튼을 누를 때, 수백 장을 다 다시 그리면 느려서)
   const pick = (sel, key) => only ? document.querySelectorAll(`${sel}[${key}="${CSS.escape(only)}"]`) : document.querySelectorAll(`${sel}[${key}]`);
   if (what === "enrich" || what === "part") {

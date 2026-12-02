@@ -21,7 +21,7 @@ def test_find_year():
     <p>2027년도 제1회 추가경정예산</p>""" + "<p>내용</p>" * 100
     r = bw.find_year(page, "2027", "https://g.go.kr/list.do")
     assert r["links"] == [("2027년도 본예산서", "https://g.go.kr/view.do?id=9")]
-    assert all("추가경정" not in h for h in r["hits"])
+    assert r["hits"] and "본예산서" in r["hits"][0]
     assert bw.find_year("<a href='/a'>2026년도 예산서</a>", "2027", "https://g")["links"] == []
 
 
@@ -72,3 +72,16 @@ def test_download_site_skips_list_and_other_year(tmp_path, monkeypatch):
     assert got == ["2027 세출예산사업명세서.pdf"]
     assert (tmp_path / "005_서울 성동구_2027년" / "2027 세출예산사업명세서.pdf").read_bytes() == b"%PDF1"
     assert bw.download_site({"No": "5", "지역명": "서울", "자치단체명": "서울성동구"}, row, "2027", tmp_path, done) == []
+
+
+def test_find_year_list_pages_20261202():
+    pad = "<p>내용</p>" * 100
+    for page in ["<p>2026년 2회 추경예산 2026년 1회 추경예산 2026년 본예산 2025년 3회 추경예산</p>",  # 추경 목록 사이 본예산
+                 "<p>홈 > 정보공개 > 재정정보 > 예산서 > 2026년</p>",  # 경로
+                 "<p>선택 2026 청양군 본예산 공개 2026 청양군 제1회 추경예산 공개</p>",
+                 "<a href='/f.xls' title='50.상수도총괄표2026년도본예산(961-974).xls 다운'><img src='i.gif'></a>"]:
+        r = bw.find_year(page + pad, "2026", "https://g.go.kr/")
+        assert r["links"] or r["hits"], page
+    assert not bw.find_year("<p>2026년 제2회 추경예산</p>" + pad, "2026", "https://g")["hits"]
+    assert bw.find_year("<p>2027년도 2026년도 2025년도 2024년도</p>" + pad, "2027", "https://g")["select"]
+    assert bw.find_year("<p>2021 2022 2023 2024 2025 2026 검색</p>" + pad, "2026", "https://g")["select"]

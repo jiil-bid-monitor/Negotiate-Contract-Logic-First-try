@@ -97,7 +97,8 @@ def find_year(page: str, year: str, base: str) -> dict:
     near = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)\s*(?:년도|년|회계연도)?[^0-9]{{0,20}}?예산")
     hits, links = [], []
     for m in re.finditer(r"(?is)<a\b([^>]*)>(.*?)</a>", body):
-        txt = _text(m.group(2))
+        title = re.search(r"""title\s*=\s*["']([^"']+)["']""", m.group(1))  # 아이콘만 있는 링크(12/02 고창 — 파일 이름이 title에만)
+        txt = (_text(m.group(2)) + " " + (htmllib.unescape(title.group(1)) if title else "")).strip()
         href = re.search(r"""href\s*=\s*["']([^"']+)["']""", m.group(1))
         h = htmllib.unescape(href.group(1)) if href else ""
         file_ok = re.search(rf"(?<!\d){year}(?!\d)[^/]*\.(?:pdf|hwp|hwpx|zip)\b", urllib.parse.unquote(h), re.I) and "예산" in (txt + h + "budget")
@@ -105,12 +106,17 @@ def find_year(page: str, year: str, base: str) -> dict:
             if "추가경정" in txt or "추경" in txt:
                 continue
             links.append((txt[:80], urllib.parse.urljoin(base, h) if h and not h.lower().startswith("javascript") else h[:120]))
-    tight = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)(?:\s*(?:년도|년|회계연도)[^0-9]{{0,12}}?|\s*[^0-9\s]{{0,3}})예산")
-    for m in tight.finditer(plain):  # 화면 글은 '2027년 본예산'처럼 바로 붙은 것만 — 배너 '2027 ○○엑스포 … 예산현황' 빼려고
-        ctx = plain[max(0, m.start() - 20): m.end() + 40]
-        if "추가경정" not in ctx and "추경" not in ctx:
-            hits.append(ctx)
-    select = bool(re.search(rf"(?<!\d){year}(?:\s*년)?\s+{prev}(?:\s*년)?\s+{int(prev) - 1}(?!\d)", plain))
+    tight = re.compile(rf"(?<![\d\-~∼]){year}(?!\d)(?:\s*(?:년도|년|회계연도)[^0-9]{{0,12}}?|\s*[^0-9]{{0,8}}?)예산")
+    back = re.compile(rf"(?:예산서|예산안|예산\(안\)|본예산|세출예산)[^0-9]{{0,6}}?(?<![\d\-~∼]){year}(?!\d)\s*(?:년도|년)")  # '예산서 > 2027년'(12/02 김제·완주·부안·음성)
+    for rx in (tight, back):  # 화면 글은 '2027년 본예산'처럼 바로 붙은 것만 — 배너 '2027 ○○엑스포 … 예산현황' 빼려고
+        for m in rx.finditer(plain):
+            if "추가경정" in m.group(0) or "추경" in m.group(0):  # 그 글 안에서만 봄 — 앞뒤에 '1회 추경' 목록이 붙어 있어도(12/02 광주·대전·평택 등 놓침)
+                continue
+            hits.append(plain[max(0, m.start() - 20): m.end() + 40])
+    p2 = str(int(prev) - 1)
+    y = r"(?:\s*년도?)?"
+    select = bool(re.search(rf"(?<!\d){year}{y}\s+{prev}{y}\s+{p2}(?!\d)", plain)  # '2027년도 2026년도 …'(12/02 유성·영동)
+                  or re.search(rf"(?<!\d){p2}{y}\s+{prev}{y}\s+{year}(?!\d)", plain))  # 오름차순 '… 2025 2026'(옥천)
     return {"chars": len(plain), "hits": hits[:5], "links": links[:20], "select": select}
 
 

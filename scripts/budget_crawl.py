@@ -208,6 +208,41 @@ def candidates(els: list[dict], year: str, year_picked: bool) -> list[dict]:
     return out[:CLICK_TRIES]
 
 
+_JS_OPTION_FILES = r"""
+() => {
+  const out = [];
+  for (const s of document.querySelectorAll('select')) {
+    const head = [s.title || '', s.getAttribute('aria-label') || '', (s.labels && s.labels[0] ? s.labels[0].innerText : ''),
+                  (s.options[0] ? s.options[0].text : '')].join(' ').trim();
+    for (const o of s.options) {
+      const v = (o.value || '').trim();
+      if (/down|file|atch|attach|\.(pdf|hwp|hwpx|zip)(?![a-z0-9])/i.test(v) && !/list|view/i.test(v)) out.push([head, (o.text || '').trim(), v]);
+    }
+  }
+  return out;
+}
+"""
+
+
+def option_files(page, year: str) -> list[tuple[str, str]]:
+    """목록 상자 항목 값이 파일 주소인 것(12/02 울산 남구 — '─세출예산사업명세서─' 상자에 실국별 파일). (이름, 주소)
+    세입·총칙·총괄 상자는 뺌, 다른 해 이름도 뺌."""
+    try:
+        rows = page.evaluate(_JS_OPTION_FILES)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for head, text, val in rows:
+        name = f"{re.sub(r'[─━-]+', '', head).strip()}_{text}".strip("_")
+        if bw._SKIP_NAME.search(name) or bw.skip_part(name):
+            continue
+        years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", name))
+        if years and year not in years:
+            continue
+        out.append((name, urllib.parse.urljoin(page.url, val)))
+    return out[:CLICK_TRIES]
+
+
 def draft_menus(els: list[dict]) -> list[str]:
     out = []
     for e in els:
@@ -398,7 +433,8 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
                 plain = page.inner_text("body")[:200000] if page.locator("body").count() else ""
                 seen_year = bool(re.search(rf"(?<![\d\-~∼]){year}(?!\d)\s*(?:년도|년)?[^0-9]{{0,12}}?예산", plain))
                 items = candidates(els, year, picked or seen_year)
-                if not items and not seen_year:
+                opt_files = option_files(page, year) if (picked or seen_year) else []
+                if not items and not seen_year and not opt_files:
                     continue
                 row.update({"상태": "있음", "어디서": where + (" · 연도 고름" if picked else ""), "확인한 주소": page.url,
                             "근거": "; ".join((e["text"] or e["attrs"])[:60] for e in items[:3])})
@@ -406,6 +442,11 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
                 files = [e for e in items if e["kind"] == "file"]
                 post_items = [e for e in items if e["kind"] == "post"]
                 _dbg(dbg, f"  후보 파일 {len(files)} · 글 {len(post_items)} · 화면에 '{year}…예산' {seen_year}")
+                for name, ou in opt_files:  # 목록 상자 속 파일 — 주소를 브라우저 쿠키 그대로 받음
+                    if time.time() > deadline or not download:
+                        break
+                    ok = _fetch_file(ctx, ou, folder, year, got, bad, name)
+                    _dbg(dbg, f"  목록 상자 파일 {name!r} {ou[:90]} → {'받음' if ok else '못 받음'}")
                 _try_items(ctx, page, files + post_items, folder, year, got, bad, posts, deadline, download, reopen, dbg)
                 for pu in posts[:10]:  # 게시글 — 그 안의 첨부
                     if time.time() > deadline or not download:

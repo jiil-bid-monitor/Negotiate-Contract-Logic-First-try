@@ -59,9 +59,13 @@ _JS_ELEMENTS = r"""
     const attrs = [];
     for (const a of e.attributes) { if (/^(href|title|onclick|filename|filenm|file_name|data-[\w-]*|value|download)$/i.test(a.name)) attrs.push(a.value); }
     e.setAttribute('data-bc-idx', String(i));
+    const lab = [];
+    for (const a of e.attributes) { if (/^(title|filename|filenm|file_name|download|aria-label)$/i.test(a.name)) lab.push(a.value); }
+    for (const im of e.querySelectorAll('img')) { if (im.alt) lab.push(im.alt); }
     const nav = !!e.closest('header, nav, footer, [id*=header i], [id*=footer i], [id*=gnb i], [class*=gnb i], [id*=lnb i], [class*=lnb i], [class*=quick i], [id*=quick i], [class*=util i], [id*=util i], [class*=sitemap i], [class*=skip i], [id*=skip i]');
     out.push({idx: i, text: (e.innerText || e.value || '').trim().slice(0, 200), attrs: attrs.join(' ').slice(0, 600),
-              href: e.getAttribute('href') || '', visible: r.width > 0 && r.height > 0, tag: e.tagName, nav: nav});
+              href: e.getAttribute('href') || '', visible: r.width > 0 && r.height > 0, tag: e.tagName, nav: nav,
+              label: lab.join(' ').slice(0, 300)});
     i++;
   }
   return out;
@@ -103,8 +107,10 @@ def _year_option(opts: list, year: str):
 
 
 def _fingerprint(page) -> str:
+    """화면 내용 표시 — 목록 상자(select) 글은 빼고(연도를 고르면 구분 목록 글만 바뀌는 곳을 '화면 바뀜'으로 봤음, 12/02 대구)."""
     try:
-        return page.url + str(len(page.inner_text("body")))
+        n = page.evaluate("() => { const c = document.body.cloneNode(true); c.querySelectorAll('select, option, script, style').forEach(x => x.remove()); return c.innerText.length; }")
+        return f"{page.url}|{n}"
     except Exception:  # noqa: BLE001
         return page.url
 
@@ -143,7 +149,7 @@ def choose_year(page, year: str) -> bool:
     if picked:
         if _fingerprint(page) != before:
             return True
-        for e in _elements(page):
+        for e in _elements(page):  # 사람처럼 검색·조회 버튼부터
             if e["visible"] and _SEARCH_BTN.match(re.sub(r"\s+", "", e["text"] or "")):
                 try:
                     _click(page, e["idx"])
@@ -177,24 +183,27 @@ def choose_year(page, year: str) -> bool:
 
 
 def candidates(els: list[dict], year: str, year_picked: bool) -> list[dict]:
-    """누를 것: {연도}+예산이 든 글·링크, 그리고 연도를 고른 화면이면 파일 모양 링크. 추경·성인지 등·다른 해 파일은 뺌."""
+    """누를 것: 글·설명(title·파일 이름·그림 설명)에 {연도}+예산이 든 것, 그리고 연도를 고른 화면이면 파일 모양 링크.
+    추경·성인지 등·총칙·총괄표·세입·다른 해 파일은 뺌. 연도는 글·설명에서만 봄(주소 속 숫자로 잘못 고르지 않게 — 12/02 동래)."""
     yr = _year_re(year)
     out = []
     for e in els:
-        blob = f"{e['text']} {e['attrs']}"
-        if not blob.strip() or e.get("nav") or _JUNK.search(e["text"] or ""):
+        text, label, href = e["text"] or "", e.get("label", ""), e.get("href", "") or ""
+        blob = f"{text} {e['attrs']}"
+        shown = f"{text} {label}"
+        if not blob.strip() or e.get("nav") or _JUNK.search(text):
             continue
-        if bw._SKIP_NAME.search(blob) or bw.skip_part(blob):
+        if bw._SKIP_NAME.search(shown) or bw.skip_part(shown):
             continue
-        years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", blob))
+        years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", f"{shown} {href}"))
         if years and year not in years:
             continue
-        yearish = bool(yr.search(blob)) and "예산" in blob
-        fileish = bool(_EXT.search(blob)) or bool(re.search(r"file[_-]?n(?:a)?m", e["attrs"], re.I)) \
-            or (bool(_DOWNWORD.search(e["text"] or "")) and len(e["text"] or "") <= 12)
+        yearish = bool(yr.search(shown)) and "예산" in shown
+        fileish = bool(_EXT.search(f"{shown} {href}")) or bool(re.search(r"file[_-]?n(?:a)?m", e["attrs"], re.I)) \
+            or (bool(_DOWNWORD.search(text)) and len(text) <= 12) or bool(_DOWNWORD.search(label)) \
+            or (bool(re.search(r"down|file|atch|attach", href, re.I)) and not re.search(r"list|view", href, re.I))  # 12/02 울산 남구 FileDown.do
         if yearish or (year_picked and fileish):
-            e = dict(e, kind="file" if fileish else "post")
-            out.append(e)
+            out.append(dict(e, kind="file" if fileish else "post"))
     out.sort(key=lambda e: (e["kind"] != "file", "안" not in e["text"]))
     return out[:CLICK_TRIES]
 

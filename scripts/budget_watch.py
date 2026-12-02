@@ -53,8 +53,8 @@ def urls_for(url: str, year: str) -> list[str]:
     return out
 
 
-def _open(url: str, timeout: int = 25, limit: int = 4_000_000):
-    req = urllib.request.Request(url, headers=UA)
+def _open(url: str, timeout: int = 25, limit: int = 4_000_000, referer: str = ""):
+    req = urllib.request.Request(url, headers={**UA, **({"Referer": referer} if referer else {})})
     last = None
     for ctx in (_CTX, _LOOSE):
         try:
@@ -220,17 +220,25 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
         except Exception:  # noqa: BLE001
             continue
     seen_now = set()
+    bad: list[str] = []
+    row["_bad"] = bad
     for n, (txt, url) in enumerate(targets, 1):
+        if url in done and (folder / done[url]).exists() and not _looks_ok((folder / done[url]).read_bytes(), done[url]):
+            (folder / done[url]).unlink()  # 예전에 깨진 채 받은 파일은 지우고 다시 받음
+            done.pop(url)
         if url in seen_now or url in done or _SKIP_NAME.search(txt):
             continue
         seen_now.add(url)
         try:
-            raw, headers = _open(url, timeout=120, limit=600_000_000)
+            raw, headers = _open(url, timeout=300, limit=600_000_000, referer=str(row.get("_page", "")))
         except Exception:  # noqa: BLE001
             continue
         if headers.get_content_type() == "text/html":
             continue
         name = _fname(headers, url, n)
+        if not _looks_ok(raw, name):  # 오류 화면·끊긴 파일을 PDF 이름으로 저장하던 것(12/02 보성 budget_2027.pdf '손상된 문서')
+            bad.append(f"{name} ({len(raw):,}바이트, 파일 모양 아님) — {url}")
+            continue
         other = re.findall(r"20[1-3]\d", name)
         if _SKIP_NAME.search(name) or (other and year not in other):  # 이름에 다른 해만 있는 파일(2026 예산서 등)
             done[url] = name
@@ -248,6 +256,18 @@ def download_site(board: dict, row: dict, year: str, root: Path, done: dict) -> 
         got.append(path.name)
         time.sleep(0.3)
     return got
+
+
+def _looks_ok(raw: bytes, name: str) -> bool:
+    ext = Path(name).suffix.lower()
+    head = raw[:1024]
+    if ext == ".pdf":
+        return b"%PDF" in head and b"%%EOF" in raw[-2048:]
+    if ext in (".zip", ".hwpx"):
+        return raw[:2] == b"PK"
+    if ext == ".hwp":
+        return raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    return not head.lstrip().lower().startswith((b"<!doctype", b"<html"))
 
 
 def _unzip_pdfs(path: Path) -> None:
@@ -337,7 +357,7 @@ def main(argv=None) -> int:
             if r["상태"] != "있음":
                 continue
             got = download_site(by_name[r["자치단체"]], r, a.year, out / "받은 예산서", done)
-            r["받은 파일"] = "\n".join(got)
+            r["받은 파일"] = "\n".join(got) + ("\n[못 받음] " + "\n[못 받음] ".join(r["_bad"]) if r.get("_bad") else "")
             got_total += len(got)
             if got:
                 print(f"  {r['자치단체']} — {len(got)}개 받음")

@@ -60,17 +60,17 @@ def test_download_site_skips_list_and_other_year(tmp_path, monkeypatch):
         if fn:
             h["Content-Disposition"] = f'attachment; filename="{fn}"'
         return h
-    files = {"https://g/f1.pdf": (b"%PDF1", hdr("application/pdf", "2027 세출예산사업명세서.pdf")),
-             "https://g/f2": (b"%PDF2", hdr("application/pdf", "2026 예산서.pdf")),
-             "https://g/f3": (b"%PDF3", hdr("application/pdf", "2027 성인지예산서.pdf"))}
-    monkeypatch.setattr(bw, "_open", lambda url, timeout=25, limit=0: files[url])
+    files = {"https://g/f1.pdf": (b"%PDF1 %%EOF", hdr("application/pdf", "2027 세출예산사업명세서.pdf")),
+             "https://g/f2": (b"%PDF2 %%EOF", hdr("application/pdf", "2026 예산서.pdf")),
+             "https://g/f3": (b"%PDF3 %%EOF", hdr("application/pdf", "2027 성인지예산서.pdf"))}
+    monkeypatch.setattr(bw, "_open", lambda url, timeout=25, limit=0, referer="": files[url])
     monkeypatch.setattr(bw, "fetch", lambda url, timeout=25: (_ for _ in ()).throw(AssertionError("목록은 안 엶")))
     row = {"_page": "https://g/list.do", "_links": [("2027 예산", "https://g/f1.pdf"), ("2027 예산", "https://g/f2"),
                                                     ("2027 예산", "https://g/f3"), ("2027 예산 목록", "https://g/bbs/list.do?p=1")]}
     done = {}
     got = bw.download_site({"No": "5", "지역명": "서울", "자치단체명": "서울성동구"}, row, "2027", tmp_path, done)
     assert got == ["2027 세출예산사업명세서.pdf"]
-    assert (tmp_path / "005_서울 성동구_2027년" / "2027 세출예산사업명세서.pdf").read_bytes() == b"%PDF1"
+    assert (tmp_path / "005_서울 성동구_2027년" / "2027 세출예산사업명세서.pdf").read_bytes() == b"%PDF1 %%EOF"
     assert bw.download_site({"No": "5", "지역명": "서울", "자치단체명": "서울성동구"}, row, "2027", tmp_path, done) == []
 
 
@@ -85,3 +85,9 @@ def test_find_year_list_pages_20261202():
     assert not bw.find_year("<p>2026년 제2회 추경예산</p>" + pad, "2026", "https://g")["hits"]
     assert bw.find_year("<p>2027년도 2026년도 2025년도 2024년도</p>" + pad, "2027", "https://g")["select"]
     assert bw.find_year("<p>2021 2022 2023 2024 2025 2026 검색</p>" + pad, "2026", "https://g")["select"]
+
+
+def test_broken_pdf_not_saved():
+    assert bw._looks_ok(b"%PDF-1.7 ... %%EOF\n", "a.pdf")
+    assert not bw._looks_ok(b"%PDF-1.7 ... cut", "a.pdf")
+    assert not bw._looks_ok(b"<html>error</html>", "a.pdf")

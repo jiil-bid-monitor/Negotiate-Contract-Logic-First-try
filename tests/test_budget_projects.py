@@ -134,3 +134,19 @@ def test_unline_removes_table_lines_keeps_text():
     out = bp.unline(img)
     assert out.getpixel((200, 50)) == 255 and out.getpixel((300, 150)) == 255
     assert out.getpixel((50, 90)) == 0
+
+
+def test_check_words_marked_for_review(tmp_path):
+    """12/02 사용자 — 판단이 필요한 낱말(공연장 등)로만 걸린 후보는 '직접 확인', 권장 낱말이 같이 있으면 일반 후보"""
+    words, exc = bp.load_words()
+    check = bp.load_check()
+    assert {"공연장", "수장고", "기획전"} <= check and "생태관" in words and "공연장" in words
+    mk = lambda name: STANDARD.replace("신재생에너지전시관 운영", name).replace("전시관", "홍보물")
+    r = {"file": "x.pdf", "sido": "", "org": "", "projects": bp.parse_standard([(30, mk("문화예술회관 공연장 개보수"))])}
+    (c,) = bp.candidates(r, words, exc, check)
+    assert c["확인"] == "직접 확인"
+    r["projects"] = bp.parse_standard([(30, mk("공연장 내 전시실 조성"))])
+    (c,) = bp.candidates(r, words, exc, check)
+    assert c["확인"] == ""
+    assert bp.hits("기획전략실 운영", words, exc) == [] and bp.hits("생태관광 활성화", words, exc) == []
+    assert bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc, check) == 1

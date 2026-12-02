@@ -79,8 +79,14 @@ def num(s: str) -> int:
 
 
 def load_words(path: Path = WORDS_FILE) -> tuple[list[str], dict[str, list[str]]]:
+    """찾을 낱말(check 낱말 포함)과 예외. check 낱말만으로 걸린 후보는 candidates가 '직접 확인'으로 표시."""
     d = json.loads(path.read_text(encoding="utf-8"))
-    return d["words"], d.get("except", {})
+    return d["words"] + [w for w in d.get("check", []) if w not in d["words"]], d.get("except", {})
+
+
+def load_check(path: Path = WORDS_FILE) -> set[str]:
+    """지일 분야인지 사람이 봐야 하는 낱말(12/02 사용자 — 공연장·수장고·경관조명 등)."""
+    return set(json.loads(path.read_text(encoding="utf-8")).get("check", []))
 
 
 def hits(text: str, words: list[str], exc: dict[str, list[str]]) -> list[str]:
@@ -457,7 +463,7 @@ def extract(path: Path) -> dict:
             **({"ocr_version": OCR_VERSION} if ocr else {})}
 
 
-def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
+def candidates(result: dict, words: list[str], exc: dict, check: set[str] | frozenset = frozenset()) -> list[dict]:
     out = []
     for p in result.get("projects", []):
         in_name = hits(p["사업"], words, exc)
@@ -483,6 +489,7 @@ def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
             "편성목": " · ".join(f"{c} {n} {a:,}" for c, n, a in codes),
             "재원": " · ".join(f"{k} {a:,}" for k, a in p["재원"]),
             "낱말": ", ".join(in_name + in_items),
+            "확인": "직접 확인" if check and set(in_name + in_items) <= check else "",
             "산출내역": " / ".join(f"{it[0]} {it[1]:,}" if it[1] is not None else it[0] for it in shown[:8])[:500],
             "파일": Path(result["file"]).name, "쪽": p["쪽"],
             "OCR": "OCR — 금액 원문 확인" if "OCR" in str(result.get("form", "")) else "",
@@ -490,21 +497,21 @@ def candidates(result: dict, words: list[str], exc: dict) -> list[dict]:
     return out
 
 
-COLS = ["시도", "기관", "구분", "신규", "걸린 곳", "세부사업", "2026", "2025", "증감", "시설·구입", "보조·이전", "낱말", "산출내역",
+COLS = ["확인", "시도", "기관", "구분", "신규", "걸린 곳", "세부사업", "2026", "2025", "증감", "시설·구입", "보조·이전", "낱말", "산출내역",
         "실국", "부서", "정책", "단위", "편성목", "재원", "파일", "쪽", "OCR"]
-WIDTHS = [9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 24, 30, 6, 18]
+WIDTHS = [9, 9, 18, 10, 6, 9, 40, 12, 12, 12, 12, 12, 14, 60, 14, 16, 24, 24, 50, 24, 30, 6, 18]
 ORDER = {"시설·구입": 0, "보조·이전": 1, "운영비 등": 2}
 
 
 BAD_XML = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\ud800-\\udfff\\ufffe\\uffff]")
 
 
-def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
+def write_xlsx(results: list[dict], out: Path, words, exc, check: set[str] | frozenset = frozenset()) -> int:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
-    rows = [c for r in results for c in candidates(r, words, exc)]
-    rows.sort(key=lambda c: (ORDER[c["구분"]], c["걸린 곳"] != "사업명", c["신규"] != "신규", -c["2026"]))
+    rows = [c for r in results for c in candidates(r, words, exc, check)]
+    rows.sort(key=lambda c: (c["확인"] != "", ORDER[c["구분"]], c["걸린 곳"] != "사업명", c["신규"] != "신규", -c["2026"]))
     wb = Workbook()
     ws = wb.active
     ws.title = "지일 사업 후보"
@@ -521,21 +528,24 @@ def write_xlsx(results: list[dict], out: Path, words, exc) -> int:
         ws.column_dimensions[ws.cell(1, i + 1).column_letter].width = w
     for row in ws.iter_rows(min_row=2):
         for cell in row:
-            if cell.column in (7, 8, 9, 10, 11):
+            if cell.column in (8, 9, 10, 11, 12):
                 cell.number_format = "#,##0"
-            cell.alignment = Alignment(vertical="top", wrap_text=cell.column in (6, 13, 18))
-    ws.freeze_panes = "G2"
+            cell.alignment = Alignment(vertical="top", wrap_text=cell.column in (7, 14, 19))
+            if row[0].value:
+                cell.fill = PatternFill("solid", fgColor="FFF2CC")
+    ws.freeze_panes = "H2"
     ws.auto_filter.ref = f"A1:{ws.cell(1, len(COLS)).column_letter}{ws.max_row}"
 
     fs = wb.create_sheet("파일별 결과")
-    fs.append(["파일", "기관", "서식", "쪽 수", "세부사업 수", "편성목 합 = 사업 금액", "후보 수", "오류"])
+    fs.append(["파일", "기관", "서식", "쪽 수", "세부사업 수", "편성목 합 = 사업 금액", "후보 수", "그중 직접 확인", "오류"])
     for cell in fs[1]:
         cell.font = Font(bold=True)
     for r in sorted(results, key=lambda r: r["file"]):
         n = len(r.get("projects", []))
+        cs = candidates(r, words, exc, check) if n else []
         fs.append([safe(x) for x in [Path(r["file"]).name, r.get("org", ""), r.get("form", ""), r.get("pages", ""), n,
-                   f"{r.get('checked', 0)}/{n}" if n else "", len(candidates(r, words, exc)) if n else 0, r.get("error", "")]])
-    for col, w in zip("ABCDEFGH", (42, 20, 8, 8, 10, 16, 8, 40)):
+                   f"{r.get('checked', 0)}/{n}" if n else "", len(cs), sum(1 for c in cs if c["확인"]), r.get("error", "")]])
+    for col, w in zip("ABCDEFGHI", (42, 20, 8, 8, 10, 16, 8, 12, 40)):
         fs.column_dimensions[col].width = w
     fs.auto_filter.ref = fs.dimensions
     wb.save(out)
@@ -596,12 +606,13 @@ def main(argv: list[str] | None = None) -> int:
                 cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
 
     words, exc = load_words()
+    check = load_check()
     results = [cache[str(p)] for p in files if str(p) in cache]
     try:
-        n = write_xlsx(results, out, words, exc)
+        n = write_xlsx(results, out, words, exc, check)
     except PermissionError:
         out = out.with_name(out.stem + time.strftime("_%H%M%S") + out.suffix)
-        n = write_xlsx(results, out, words, exc)
+        n = write_xlsx(results, out, words, exc, check)
     print(f"완료 — 후보 {n}건 — {out}")
     return 0
 

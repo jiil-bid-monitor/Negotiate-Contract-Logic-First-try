@@ -1,0 +1,163 @@
+"""열린재정 — 중앙부처 2027 세부사업 목록을 받아 지일 사업 후보를 고름(12/03, 부처 홈페이지 11곳 대신 한 곳에서).
+
+    py scripts/openfiscal_budget.py "저장 폴더" [--year 2027] [--bulk]
+
+열린재정 '재정사업별 상세설명자료' 화면이 쓰는 자료 주소(selectSactvSearchList.do — 12/03 진단)로 정부안·국회확정 세부사업 전체
+(약 1만 개: 소관·회계·분야·부문·프로그램·단위사업·세부사업·예산액)를 받아 '열린재정_{연도}_세부사업.xlsx':
+  시트 '지일 사업 후보' — 세부사업·단위사업 이름에(인건비·기본경비 등 운영비 빼고) config/budget_words.json 낱말(예산서 후보 뽑기와 같은 낱말)
+  시트 '전체 세부사업' — 모두
+--bulk: 화면의 '일괄다운로드'(그 해·정부안/국회확정 전 부처 사업설명자료 묶음)도 받음 — 오래 걸리고 큼.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import budget_crawl as bc  # noqa: E402
+import budget_projects as bp  # noqa: E402
+
+PAGE = "https://www.openfiscaldata.go.kr/op/ko/bs/UOPKOBSA02"
+API = "https://www.openfiscaldata.go.kr/op/ko/bs/cls/selectSactvSearchList.do"
+KINDS = {"1": "정부안", "2": "국회확정"}
+COLS = [("offcNm", "소관"), ("acntNm", "회계"), ("fldNm", "분야"), ("sectNm", "부문"), ("pgmNm", "프로그램"),
+        ("actvNm", "단위사업"), ("sayNm", "세부사업")]
+
+
+def query(year: str, kind: str) -> dict:
+    return {"opKoBsClsSerDVO": {"pageIndex": 1, "pageSize": "5000", "totalCnt": "0", "acntYr": year, "bdgCfmtnDivCd": kind,
+                                "offcCd": "", "acntCd": "", "fldCd": "", "sectCd": "", "sayNm": "", "chkoffcNm": "Y",
+                                "chkacntNm": "Y", "chkfldNm": "Y", "chksectNm": "Y", "chkpgmNm": "Y", "chkactvNm": "Y"}}
+
+
+def fetch_all(post, year: str, kind: str) -> list[dict]:
+    """post(url, body) → JSON. 5000개씩 쪽을 넘기며 모두."""
+    body = query(year, kind)
+    rows: list[dict] = []
+    total = None
+    while True:
+        res = post(API, body)
+        part = res.get("opKoBsClsSerDVOList") or []
+        rows += part
+        if part and total is None:
+            total = int(part[0].get("totalCnt") or 0)
+        if not part or len(rows) >= (total or 0):
+            return rows
+        body["opKoBsClsSerDVO"]["pageIndex"] += 1
+        body["opKoBsClsSerDVO"]["totalCnt"] = total
+
+
+def key(r: dict) -> tuple:
+    return tuple(r.get(k) for k in ("offcCd", "acntCd", "pgmCd", "actvCd", "sayCd")) + (r.get("sayNm"),)
+
+
+def merge(gov: list[dict], cfm: list[dict]) -> list[dict]:
+    """정부안·국회확정을 세부사업마다 한 줄로 — 금액 칸 둘(국회확정은 확정 뒤에야 금액이 채워짐 — 12/03엔 0)."""
+    out: dict[tuple, dict] = {}
+    for kind, rows in (("정부안", gov), ("국회확정", cfm)):
+        for r in rows:
+            row = out.setdefault(key(r), {lab: r.get(k) or "" for k, lab in COLS})
+            row[kind] = r.get("thyCfmtnMediAmt")
+    return list(out.values())
+
+
+_ADMIN = re.compile(r"인건비|기본경비|건강보험|연금\s*부담|퇴직|전산\s*운영|운영\s*경비|공공요금")
+
+
+def pick(rows: list[dict]) -> list[dict]:
+    """세부사업·단위사업 이름에 지일 낱말 — 인건비·기본경비 같은 운영비는 뺌(과학관 프로그램 아래 '인건비'가 다 걸렸음)."""
+    words, exc = bp.load_words()
+    check = bp.load_check()
+    out = []
+    for r in rows:
+        if _ADMIN.search(str(r["세부사업"])):
+            continue
+        h = bp.hits(" ".join(str(r[c]) for c in ("세부사업", "단위사업")), words, exc)
+        if h:
+            out.append(dict(r, 낱말=", ".join(h), 확인="직접 확인" if set(h) <= check else ""))
+    return out
+
+
+def write_xlsx(path: Path, picked: list[dict], rows: list[dict]) -> None:
+    import openpyxl
+    from openpyxl.styles import Font
+    wb = openpyxl.Workbook()
+    heads = [lab for _, lab in COLS] + ["정부안", "국회확정"]
+    for ws, data, extra in ((wb.active, picked, ["낱말", "확인"]), (wb.create_sheet(), rows, [])):
+        ws.title = "지일 사업 후보" if extra else "전체 세부사업"
+        ws.append(extra + heads)
+        for c in ws[1]:
+            c.font = Font(bold=True)
+        for r in sorted(data, key=lambda r: (r.get("확인", ""), r["소관"], r["프로그램"], r["세부사업"])):
+            ws.append([r.get(h, "") for h in extra + heads])
+        ws.freeze_panes = "A2"
+    wb.save(path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from playwright.sync_api import sync_playwright
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out", nargs="?", default="output")
+    ap.add_argument("--year", default="2027")
+    ap.add_argument("--bulk", action="store_true", help="화면의 '일괄다운로드'(전 부처 사업설명자료 묶음)도 받기")
+    a = ap.parse_args(argv)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    got: dict[str, list[dict]] = {}
+    with sync_playwright() as p:
+        b = p.chromium.launch(**bc._chromium())
+        ctx = b.new_context(ignore_https_errors=True, accept_downloads=True, locale="ko-KR")
+        page = ctx.new_page()
+        page.goto(PAGE, wait_until="domcontentloaded", timeout=60000)  # 쿠키·세션
+        bc._settle(page, 20000)
+
+        def post(url, body):
+            r = ctx.request.post(url, data=body, headers={"Content-Type": "application/json;charset=UTF-8",
+                                                          "X-Requested-With": "XMLHttpRequest", "Referer": PAGE}, timeout=180000)
+            return r.json()
+
+        for kind, name in KINDS.items():
+            try:
+                got[name] = fetch_all(post, a.year, kind)
+            except Exception as e:  # noqa: BLE001
+                got[name] = []
+                print(f"{name} 목록 못 받음: {e}"[:200])
+            print(f"{a.year} {name} 세부사업 {len(got[name])}개", flush=True)
+        if a.bulk:
+            for kind, name in KINDS.items():
+                if not got[name]:
+                    continue
+                try:
+                    page.select_option("#cond_acntYr", a.year)
+                    page.select_option("#cond_bdgCfmtnDivCd", kind)
+                    page.once("dialog", lambda d: d.accept())
+                    btn = page.locator("a, button").filter(has_text="일괄").first
+                    t0 = time.time()
+                    with page.expect_download(timeout=3600000) as d:
+                        btn.click()
+                    f = out / (d.value.suggested_filename or f"{a.year}_사업설명자료_{name}.zip")
+                    d.value.save_as(str(f))
+                    print(f"일괄다운로드 {name}: {f.name} ({f.stat().st_size / 1e6:,.0f}MB, {time.time() - t0:,.0f}초)")
+                except Exception as e:  # noqa: BLE001
+                    print(f"일괄다운로드 {name} 실패: {e}"[:200])
+        b.close()
+    rows = merge(got["정부안"], got["국회확정"])
+    if not rows:
+        print("세부사업 목록을 못 받았습니다")
+        return 1
+    picked = pick(rows)
+    path = out / f"열린재정_{a.year}_세부사업.xlsx"
+    try:
+        write_xlsx(path, picked, rows)
+    except PermissionError:
+        path = path.with_name(path.stem + time.strftime("_%H%M%S") + path.suffix)
+        write_xlsx(path, picked, rows)
+    print(f"완료 — 세부사업 {len(rows)}개 중 지일 후보 {len(picked)}개 — {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

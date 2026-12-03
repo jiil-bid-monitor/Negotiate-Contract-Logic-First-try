@@ -1281,6 +1281,9 @@ def test_main_docs_blank_forms_and_fax_override(tmp_path: Path, monkeypatch):
     # 서식만 따로 담은 첨부도 읽음(11/05 — 공고마다 서식이 다른 곳에 있음)
     assert [p.name for p in main_docs([Path("과업지시서.hwp"), Path("붙임2_제안서 작성 서식.hwp"), Path("별지 양식.hwpx")])[0]] \
         == ["붙임2_제안서 작성 서식.hwp", "별지 양식.hwpx"]
+    # 12/03 — 이름에 '제안서'가 든 첨부('…_제안서 및 과업지시서')도 처음부터 읽음(나머지 첨부로 다시 찾기에 기대지 않게)
+    assert [p.name for p in main_docs([Path("공고문.hwpx"), Path("전시 설계 용역_제안서 및 과업지시서.hwpx"), Path("긴급입찰사유서.hwpx")])[0]] \
+        == ["공고문.hwpx", "전시 설계 용역_제안서 및 과업지시서.hwpx"]
     assert all(is_manual(n) for n in ("서면질의서", "질의서", "공동수급표준협정서(분담이행방식)", "공동수급 대표자 선임계", "공동수급체 합의각서"))
     assert not is_manual("입찰보증금 지급 확약서") and not is_manual("사업수행능력 자기평가 심사표")
     monkeypatch.setattr(vault, "ENV_FILE", tmp_path / "none.env")

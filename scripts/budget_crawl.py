@@ -328,6 +328,11 @@ def _save_bytes(name: str, raw: bytes, folder: Path, year: str, got: list[str], 
         else:
             bad.append(f"{name} ({len(raw):,}바이트, 파일 모양 아님)")
             return
+    if name.lower().endswith(".pdf") or raw[:5] == b"%PDF-":
+        doc = bw.doc_years(raw)  # 이름에 연도 없는 '08.pdf'도 첫 쪽에 적힌 해로(12/03 보성 2026 본예산)
+        if doc and year not in doc:
+            bad.append(f"{name} (다른 연도 {', '.join(sorted(doc))})")
+            return
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
     if path.exists() and path.stat().st_size == len(raw):
@@ -498,6 +503,8 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
             browser.close()
     have = sorted(x.name for x in folder.iterdir()) if folder.exists() else []
     row["받은 파일"] = "\n".join(have) + ("\n[못 받음] " + "\n[못 받음] ".join(bad) if bad else "")
+    if row["상태"] == "있음" and download and not have and bad and all("(다른 연도 " in b for b in bad):
+        row["상태"] = "없음"  # 화면엔 예산 파일이 있었지만 모두 다른 해(첫 쪽 연도)
     if row["상태"] == "있음" and download and not have and not bad:
         row["받은 파일"] = "[받기 실패 — 눌러도 파일이 안 나옴]"
     return row

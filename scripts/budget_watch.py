@@ -394,6 +394,28 @@ def _looks_ok(raw: bytes, name: str) -> bool:
     return False  # 예산서가 아닌 종류(점자 .brf 등, 12/03 서울 중구)
 
 
+_DOC_YEAR = re.compile(r"(20[1-3]\d)(?:년도|회계연도)[가-힣()]{0,10}?(?:예산|세입|세출|일반회계|특별회계|기금)")
+
+
+def doc_years(src) -> set[str]:
+    """PDF 첫 두 쪽에 적힌 예산 연도('2026년도 본예산' → {'2026'}) — 파일 이름에 연도가 없어도 다른 해 예산서를 가리려고
+    (12/03 보성: 2027 예산안으로 받은 52개가 '2026년도 본예산'). 글이 없는 그림 PDF·못 읽으면 빈 집합."""
+    import io
+    import logging
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(src) if isinstance(src, (bytes, bytearray)) else str(src))
+        text = "".join((r.pages[i].extract_text() or "") for i in range(min(2, len(r.pages))))
+    except Exception:
+        return set()
+    return years_in_text(text)
+
+
+def years_in_text(text: str) -> set[str]:
+    return set(_DOC_YEAR.findall(re.sub(r"\s", "", text)))
+
+
 def _unzip_pdfs(path: Path) -> None:
     import zipfile
     try:

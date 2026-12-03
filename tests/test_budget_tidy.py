@@ -77,3 +77,44 @@ def test_collect_one_budget_per_region_merging_split_pdfs(tmp_path):
         [o.title for o in r.outline] == ["9.pdf", "10.pdf", "sub\\40.pdf"]
     assert len(PdfReader(str(out / "울산 남구_2027 예산안.pdf")).pages) == 4
     assert (b / "10.pdf").exists()  # 원본 그대로
+
+
+def test_year_from_first_page_text():
+    import budget_watch as bw
+    assert bw.years_in_text("세 출 예 산 사 업 명 세 서 2026년도 본예산 일반회계") == {"2026"}
+    assert bw.years_in_text("2027 년도 세출예산사업명세서(안)") == {"2027"}
+    assert bw.years_in_text("2027회계연도 일반회계 예산안") == {"2027"}
+    assert bw.years_in_text("2025. 12. 31. 기준 단위:천원") == set()
+
+
+def test_check_year_and_collect_drop_other_year(tmp_path, monkeypatch, capsys):
+    b = tmp_path / "2027 예산안" / "203_전남 보성군_2027년"
+    _pdf(b / "08.pdf", 1)
+    _pdf(b / "09.pdf", 1)
+    n = tmp_path / "2027 예산안" / "158_울산 남구_2027년"
+    _pdf(n / "01.pdf", 2)
+    _pdf(n / "02.pdf", 1)
+    years = {"08.pdf": {"2026"}, "09.pdf": {"2026"}, "01.pdf": {"2027"}, "02.pdf": set()}
+    monkeypatch.setattr(bt.bw, "doc_years", lambda f: years[Path(f).name])
+    _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_2027 예산안.pdf")  # 예전에 잘못 만든 통합본
+    assert bt.check_year(tmp_path, "2027") == 0
+    out = capsys.readouterr().out
+    assert "전남 보성군 — 0 · 2 · 0  ⚠" in out and "울산 남구 — 1 · 0 · 1" in out
+    assert bt.collect(tmp_path, "2027") == 0
+    assert sorted(x.name for x in (tmp_path / "2027 예산안 파일").iterdir()) == ["울산 남구_2027 예산안.pdf"]
+    assert bt.plan(tmp_path, "2027")["delete"] == [b]  # 정리된 폴더도 — 다른 해만 있는 지역은 폴더째
+    src = tmp_path / "받은 예산서" / "203_전남 보성군_2027년"
+    _pdf(src / "08.pdf", 1)
+    assert bt.plan(tmp_path, "2027")["delete"] == [src, b]
+
+
+def test_crawler_rejects_other_year_pdf(tmp_path, monkeypatch):
+    import budget_crawl as bc
+    monkeypatch.setattr(bc.bw, "doc_years", lambda raw: {"2026"})
+    raw = b"%PDF-1.4\n" + b"x" * 100 + b"\n%%EOF"
+    got, bad = [], []
+    bc._save_bytes("08.pdf", raw, tmp_path / "f", "2027", got, bad)
+    assert got == [] and bad == ["08.pdf (다른 연도 2026)"]
+    monkeypatch.setattr(bc.bw, "doc_years", lambda raw: set())  # 그림 PDF — 못 읽으면 받음
+    bc._save_bytes("09.pdf", raw, tmp_path / "f", "2027", got, bad)
+    assert got == ["09.pdf"]

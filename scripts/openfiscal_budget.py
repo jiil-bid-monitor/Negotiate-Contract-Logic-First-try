@@ -1,11 +1,12 @@
 """열린재정 — 중앙부처 2027 세부사업 목록을 받아 지일 사업 후보를 고름(12/03, 부처 홈페이지 11곳 대신 한 곳에서).
 
-    py scripts/openfiscal_budget.py "저장 폴더" [--year 2027] [--bulk]
+    py scripts/openfiscal_budget.py "저장 폴더" [--year 2027] [--docs] [--bulk]
 
 열린재정 '재정사업별 상세설명자료' 화면이 쓰는 자료 주소(selectSactvSearchList.do — 12/03 진단)로 정부안·국회확정 세부사업 전체
 (약 1만 개: 소관·회계·분야·부문·프로그램·단위사업·세부사업·예산액)를 받아 '열린재정_{연도}_세부사업.xlsx':
   시트 '지일 사업 후보' — 세부사업·단위사업 이름에(인건비·기본경비 등 운영비 빼고) config/budget_words.json 낱말(예산서 후보 뽑기와 같은 낱말)
   시트 '전체 세부사업' — 모두
+--docs: 지일 후보 사업마다 '세부사업정보' 창을 열어 사업설명자료 원문을 '열린재정_{연도}_사업설명자료/소관_세부사업.확장자'로.
 --bulk: 화면의 '일괄다운로드'(그 해·정부안/국회확정 전 부처 사업설명자료 묶음)도 받음 — 오래 걸리고 큼.
 """
 from __future__ import annotations
@@ -61,6 +62,7 @@ def merge(gov: list[dict], cfm: list[dict]) -> list[dict]:
         for r in rows:
             row = out.setdefault(key(r), {lab: r.get(k) or "" for k, lab in COLS})
             row[kind] = r.get("thyCfmtnMediAmt")
+            row.setdefault("_raw", r)  # 화면의 세부사업 창(fn_popupDetail)에 넘길 원래 줄 — 정부안 먼저
     return list(out.values())
 
 
@@ -79,6 +81,56 @@ def pick(rows: list[dict]) -> list[dict]:
         if h:
             out.append(dict(r, 낱말=", ".join(h), 확인="직접 확인" if set(h) <= check else ""))
     return out
+
+
+_DOC_LINK = re.compile(r"다운|내려받|\.hwpx?|\.pdf|\.xlsx?|설명자료|첨부", re.I)
+
+
+def _safe(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name).strip()[:120]
+
+
+def download_docs(page, picked: list[dict], folder: Path) -> int:
+    """후보 사업마다 화면의 '세부사업정보' 창을 사이트 자기 함수(fn_popupDetail)로 열고 창 안의 내려받기를 누름 — 사업설명자료 원문.
+    처음 몇 개는 창 원문을 '_창_원문'에 남김(받기 실패 원인 보기)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    diag = folder / "_창_원문"
+    n = 0
+    for i, r in enumerate(picked):
+        stem = _safe(f"{r['소관']}_{r['세부사업']}")
+        if any(folder.glob(stem + ".*")):
+            n += 1
+            continue
+        try:
+            page.evaluate("row => { document.querySelectorAll('#atndDiv').forEach(e => e.remove()); fn_popupDetail(row); }", r["_raw"])
+            page.wait_for_selector("#atndDiv", timeout=20000)
+            page.wait_for_timeout(1500)
+        except Exception as e:  # noqa: BLE001
+            print(f"  창 못 엶: {r['세부사업']} — {e}"[:160])
+            continue
+        if i < 3:
+            diag.mkdir(exist_ok=True)
+            (diag / f"{stem}.html").write_text(page.locator("#atndDiv").inner_html(), "utf-8")
+        links = page.locator("#atndDiv a, #atndDiv button")
+        got = False
+        for j in range(links.count()):
+            el = links.nth(j)
+            label = " ".join(filter(None, [el.inner_text(), el.get_attribute("title") or "", el.get_attribute("onclick") or "",
+                                           el.get_attribute("href") or ""]))
+            if not _DOC_LINK.search(label) or "닫기" in label:
+                continue
+            try:
+                with page.expect_download(timeout=60000) as d:
+                    el.click()
+                ext = Path(d.value.suggested_filename or "").suffix or ".hwp"
+                d.value.save_as(str(folder / f"{stem}{ext}"))
+                got = True
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        n += got
+        print(f"  [{i + 1}/{len(picked)}] {r['소관']} {r['세부사업']} — {'받음' if got else '설명자료 없음'}", flush=True)
+    return n
 
 
 def write_xlsx(path: Path, picked: list[dict], rows: list[dict]) -> None:
@@ -103,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out", nargs="?", default="output")
     ap.add_argument("--year", default="2027")
     ap.add_argument("--bulk", action="store_true", help="화면의 '일괄다운로드'(전 부처 사업설명자료 묶음)도 받기")
+    ap.add_argument("--docs", action="store_true", help="지일 후보 사업마다 사업설명자료 원문 받기")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -143,12 +196,16 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"일괄다운로드 {name}: {f.name} ({f.stat().st_size / 1e6:,.0f}MB, {time.time() - t0:,.0f}초)")
                 except Exception as e:  # noqa: BLE001
                     print(f"일괄다운로드 {name} 실패: {e}"[:200])
+        rows = merge(got["정부안"], got["국회확정"])
+        picked = pick(rows)
+        if a.docs and picked:
+            folder = out / f"열린재정_{a.year}_사업설명자료"
+            print(f"사업설명자료 받기 — 후보 {len(picked)}개 → {folder}")
+            print(f"받음 {download_docs(page, picked, folder)}개")
         b.close()
-    rows = merge(got["정부안"], got["국회확정"])
     if not rows:
         print("세부사업 목록을 못 받았습니다")
         return 1
-    picked = pick(rows)
     path = out / f"열린재정_{a.year}_세부사업.xlsx"
     try:
         write_xlsx(path, picked, rows)

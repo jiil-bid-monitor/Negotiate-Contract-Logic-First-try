@@ -126,3 +126,14 @@ def test_homepage_start_follows_budget_menus(tmp_path):
     assert row["상태"] == "있음", row
     got = [x.name for x in (tmp_path / "받은 예산서" / "301_서울 교육청_2027년").iterdir()]
     assert got == ["a.pdf"]  # 홈 첫 화면 뉴스 첨부(보도자료)는 안 받음
+
+
+def test_not_budget_documents_skipped():
+    for n in ["2027년도 부산광역시 교육비특별회계 예산편성 지침", "2027년도 교육비특별회계 예산편성 운영방침",
+              "(농식품부) 지출구조조정 사업 리스트(대외공개용).xlsx", "예산성과금+제도+운영+안내문.hwpx",
+              "261203 (09시) 2027년도 행정안전부 예산 86조 2 971억 원 확정(기획재정담당관).pdf"]:
+        assert bc.bw.skip_name(n), n
+    for n in ["2027년도 울산광역시교육비특별회계 예산(안).pdf", "(행안부) 2027년 예산안 사업설명자료.pdf",
+              "2027년도+본예산안+주요+예산+편성+결과_공개용.pdf", "2027년도+본예산안+편성+방향_누리집+공개용.pdf",
+              "2027년 예산안 및 기금운용계획안 사업설명자료(1권)"]:
+        assert not bc.bw.skip_name(n), n

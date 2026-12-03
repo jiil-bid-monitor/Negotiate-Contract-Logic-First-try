@@ -545,6 +545,9 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
     row["받은 파일"] = "\n".join(have) + ("\n[못 받음] " + "\n[못 받음] ".join(bad) if bad else "")
     if row["상태"] == "있음" and download and not have and bad and all("(다른 연도 " in b for b in bad):
         row["상태"] = "없음"  # 화면엔 예산 파일이 있었지만 모두 다른 해(첫 쪽 연도)
+    if board.get("시작") == "홈" and row["상태"] == "있음" and download and not have:
+        row["상태"] = "없음"  # 교육청·부처: 2027 글(지침·설문 등)만 있고 예산서 파일은 없음 — '있음'으로 두면 헷갈림(12/03)
+        row["받은 파일"] = "[2027 글은 있으나 예산서 파일 없음]" + ("\n[못 받음] " + "\n[못 받음] ".join(bad) if bad else "")
     if row["상태"] == "있음" and download and not have and not bad:
         row["받은 파일"] = "[받기 실패 — 눌러도 파일이 안 나옴]"
     return row

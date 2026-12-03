@@ -207,8 +207,15 @@ _DOWNISH = re.compile(r"down|file|atch|attach", re.I)
 _SKIP_NAME = re.compile(r"성인지|성과계획|성과보고|추가경정|추경|기금운용|중기지방재정")
 
 
+# 이름에 '2027·예산'이 있어도 예산서가 아닌 문서(12/03 교육청·부처 — 예산편성 지침·방침, 지출구조조정 목록, 예산성과금 안내, 보도자료)
+_NOT_BUDGET = re.compile(r"지침|방침|구조\s*조정|성과금|보도\s*자료|^\d{6}\s*\(\d{1,2}\s*시\)")
+
+
 def skip_name(name: str) -> bool:
-    """예산서가 아닌 문서 — 단 중앙부처 '예산안 및 기금운용계획안 사업설명자료'는 받음(12/03)."""
+    """예산서가 아닌 문서 — 단 중앙부처 '예산안 및 기금운용계획안 사업설명자료'는 받음(12/03).
+    '편성 방향'·'편성 결과' 같은 예산안 요약본은 받음(12/03 사용자 — 제주)."""
+    if _NOT_BUDGET.search(name.strip()):
+        return True
     return bool(_SKIP_NAME.search(name)) and not re.search(r"사업\s*설명", name)
 
 

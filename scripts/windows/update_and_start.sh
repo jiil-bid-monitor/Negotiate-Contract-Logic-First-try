@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 서버 PC: 최신 코드 받기 → (requirements.txt가 바뀌었으면 패키지 설치) → 웹앱 다시 켜기.
 # 바탕화면 '지일 입찰 공고' 아이콘이 이 파일을 실행한다(scripts/windows/setup_shortcuts.ps1) — --open이면 켜진 뒤 브라우저도 엶.
-# 이미 켜져 있던 웹앱 창은 webapp/start.sh가 알아서 닫는다.
+# 이미 켜져 있던 웹앱 창은 webapp/start.sh가 알아서 닫는다. Ctrl+C로 끄면 창은 남고 명령을 칠 수 있음.
 
 cd "$(dirname "$0")/../.." || exit 1
 PY="${PYTHON:-}"
@@ -24,4 +24,13 @@ if [ -n "$before" ] && ! git diff --quiet "$before" HEAD -- requirements.txt; th
   "$PY" -m pip install -r requirements.txt || fail "패키지 설치에 실패했습니다."
 fi
 [ "${1:-}" = "--open" ] && export OPEN_BROWSER=1
-exec bash webapp/start.sh
+# Ctrl+C로 웹앱을 꺼도 창은 남겨 두고 이 저장소 폴더에서 명령을 칠 수 있게(12/03 사용자 요청).
+# 이 셸은 Ctrl+C에 꺼지지 않게 처리만 함('' 무시가 아니라 처리 — 무시는 웹앱까지 물려받아 Ctrl+C가 안 먹음)
+trap ':' INT
+bash webapp/start.sh
+code=$?
+trap - INT
+[ "$code" = 130 ] || exit "$code"
+echo
+echo "웹앱을 껐습니다."
+exec bash --login -i

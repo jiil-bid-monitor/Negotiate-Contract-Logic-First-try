@@ -42,3 +42,14 @@ def test_tidy_moves_budgets_and_removes_leftovers(tmp_path):
     assert not (tmp_path / "_진단").exists()
     assert not (tmp_path / "예산서_2027_자동수집_101112.xlsx").exists()
     assert sorted(x.name for x in src.iterdir()) == ["메모.txt"]  # 모르는 파일만 남음
+
+
+def test_collect_copies_files_into_one_folder(tmp_path):
+    _touch(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf")
+    _touch(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "sub" / "02.pdf")
+    _touch(tmp_path / "2027 예산안" / "203_전남 보성군_2027년" / "screen_print.pdf")
+    _touch(tmp_path / "2027 예산안" / "예산서_지일사업.xlsx", b"PK")
+    assert bt.collect(tmp_path, "2027") == 0
+    out = tmp_path / "2027 예산안 파일"
+    assert sorted(x.name for x in out.iterdir()) == ["울산 남구_01.pdf", "울산 남구_sub_02.pdf"]
+    assert (tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf").exists()  # 원본 그대로

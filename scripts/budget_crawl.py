@@ -216,7 +216,7 @@ def candidates(els: list[dict], year: str, year_picked: bool) -> list[dict]:
             continue
         if re.search(r"점자|\.brf\b|'brf'", f"{shown} {href} {e['attrs']}", re.I):  # 점자 내려받기(12/03 서울 중구 예산현황.brf)
             continue
-        if bw._SKIP_NAME.search(shown) or bw.skip_part(shown):
+        if bw.skip_name(shown) or bw.skip_part(shown):
             continue
         years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", f"{shown} {href}"))
         if years and year not in years:
@@ -257,13 +257,39 @@ def option_files(page, year: str) -> list[tuple[str, str]]:
     out = []
     for head, text, val in rows:
         name = f"{re.sub(r'[─━-]+', '', head).strip()}_{text}".strip("_")
-        if bw._SKIP_NAME.search(name) or bw.skip_part(name):
+        if bw.skip_name(name) or bw.skip_part(name):
             continue
         years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", name))
         if years and year not in years:
             continue
         out.append((name, urllib.parse.urljoin(page.url, val)))
     return out[:CLICK_TRIES]
+
+
+# 홈페이지에서 시작하는 곳(교육청·중앙부처 — 예산 게시판 주소를 모름): 이름이 예산 메뉴인 링크를 두 단계까지 따라감
+# 홈페이지에서 시작하는 곳(교육청·중앙부처 — 예산 게시판 주소를 모름): 예산·특별회계·재정·사업설명 메뉴를 두 단계까지 따라감.
+# 이름을 하나하나 맞추지 않고 낱말로(12/03 진단 — '교육비특별회계자료실'·'교육청예산'·'예산 및 기금운용계획'·'재정정보(세부사업 설명자료)'를 놓쳤음)
+_BUDGET_MENU = re.compile(r"예산|특별회계|재정|사업\s*설명")
+_BUDGET_MENU_SKIP = re.compile(
+    r"낭비|신고|참여|절감|제안|용어|사전|학교|업무\s*추진비|집행|계약|원가|성과|법령|지침|기준|공제회|감시|클린|대시보드|그래프|한눈에|알리미"
+    r"|분석|심사|중기|운[용영]\s*(?:상황|현황)|세입\s*예산|결산$|토론|학교|위원|교육$|확충|환수|부정|청구|인재|성인지|추경|이전용|이월|계속비"
+    r"|목재|평가|(?<!자료)(?:과|관|실|국|팀|부|청|원|처)$|\+|'")
+
+
+def budget_menus(els: list[dict], base: str) -> list[str]:
+    host = urllib.parse.urlparse(base).netloc.removeprefix("www.")
+    out = []
+    for e in els:
+        t = re.sub(r"\s+", " ", (e["text"] or "")).strip()
+        h = (e.get("href") or "").strip()
+        if not t or len(t) > 25 or re.search(r"\d{4}", t) or not _BUDGET_MENU.search(t) or _BUDGET_MENU_SKIP.search(t):
+            continue
+        if not h or h.lower().startswith(("javascript", "#", "mailto")):
+            continue
+        u = urllib.parse.urljoin(base, h)
+        if host in urllib.parse.urlparse(u).netloc and u not in out:
+            out.append(u)
+    return out[:8]
 
 
 def draft_menus(els: list[dict]) -> list[str]:
@@ -317,7 +343,7 @@ class _Hdr(dict):
 
 def _save_bytes(name: str, raw: bytes, folder: Path, year: str, got: list[str], bad: list[str]) -> None:
     name = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", name or "첨부")[:150]
-    if bw._SKIP_NAME.search(name) or bw.skip_part(name):
+    if bw.skip_name(name) or bw.skip_part(name):
         return
     years = set(re.findall(r"(?<!\d)20[1-3]\d(?!\d)", name))
     if years and year not in years:
@@ -327,6 +353,11 @@ def _save_bytes(name: str, raw: bytes, folder: Path, year: str, got: list[str], 
             name = name[:-4] + "_끝표시없음.pdf"
         else:
             bad.append(f"{name} ({len(raw):,}바이트, 파일 모양 아님)")
+            return
+    if name.lower().endswith(".pdf") or raw[:5] == b"%PDF-":
+        doc = bw.doc_years(raw)  # 이름에 연도 없는 '08.pdf'도 첫 쪽에 적힌 해로(12/03 보성 2026 본예산)
+        if doc and year not in doc:
+            bad.append(f"{name} (다른 연도 {', '.join(sorted(doc))})")
             return
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
@@ -430,7 +461,21 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
             _settle(page)
             starts = draft_menus(_elements(page))
             starts = [s if s.startswith("http") else page.url.split("/", 3)[0] + "//" + page.url.split("/")[2] + s for s in starts]
-            for u in starts + bw.urls_for(url0, year)[:1] + [url0]:
+            if board.get("시작") == "홈":  # 예산 게시판 주소를 모르는 곳 — 홈페이지의 예산 메뉴를 두 단계까지
+                menus = budget_menus(_elements(page), page.url)
+                for m1 in list(menus)[:6]:
+                    if time.time() > deadline:
+                        break
+                    try:
+                        page.goto(m1, wait_until="domcontentloaded", timeout=30000)
+                        _settle(page)
+                        menus += [m for m in budget_menus(_elements(page), page.url) if m not in menus]
+                    except Exception:  # noqa: BLE001
+                        continue
+                _dbg(dbg, f"[예산 메뉴] {len(menus)}개: " + " | ".join(menus[:10]))
+                starts = [m for m in menus[:14] if m not in starts] + starts
+            home = board.get("시작") == "홈"  # 홈페이지 첫 화면은 게시판이 아님 — 뉴스의 '2027… 예산'으로 '있음'이 됐음(12/03 교육부·농식품부)
+            for u in starts + ([] if home else bw.urls_for(url0, year)[:1] + [url0]):
                 if time.time() > deadline:
                     break
                 where = "예산안 메뉴" if u in starts else "예산서 게시판"
@@ -498,6 +543,11 @@ def crawl_site(board: dict, year: str, out: str, download: bool = True, debug: b
             browser.close()
     have = sorted(x.name for x in folder.iterdir()) if folder.exists() else []
     row["받은 파일"] = "\n".join(have) + ("\n[못 받음] " + "\n[못 받음] ".join(bad) if bad else "")
+    if row["상태"] == "있음" and download and not have and bad and all("(다른 연도 " in b for b in bad):
+        row["상태"] = "없음"  # 화면엔 예산 파일이 있었지만 모두 다른 해(첫 쪽 연도)
+    if board.get("시작") == "홈" and row["상태"] == "있음" and download and not have:
+        row["상태"] = "없음"  # 교육청·부처: 2027 글(지침·설문 등)만 있고 예산서 파일은 없음 — '있음'으로 두면 헷갈림(12/03)
+        row["받은 파일"] = "[2027 글은 있으나 예산서 파일 없음]" + ("\n[못 받음] " + "\n[못 받음] ".join(bad) if bad else "")
     if row["상태"] == "있음" and download and not have and not bad:
         row["받은 파일"] = "[받기 실패 — 눌러도 파일이 안 나옴]"
     return row
@@ -533,17 +583,19 @@ def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default="output")
+    ap.add_argument("out", nargs="?", default="", help="작업 폴더(받은 예산서·진단·결과 표) — --to만 주면 '{to}/_수집 작업'")
     ap.add_argument("--year", default=str(date.today().year + 1))
     ap.add_argument("--only", default="", help="지역·자치단체 이름 일부, 쉼표로 여럿(예: 고양,과천,청주)")
     ap.add_argument("--debug", action="store_true", help="'_진단' 폴더에 화면·클릭 기록")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--no-download", action="store_true")
+    ap.add_argument("--to", default="", help="끝나면 바로 예산안 폴더로 — '{to}/시군구청·교육청·중앙부처/기관_연도 예산안'(budget_tidy --collect)")
+    ap.add_argument("--boards", default="", help="게시판 목록 CSV(기본: 시·군·구 config/budget_boards.csv, 교육청·부처는 config/budget_boards_agency.csv)")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    out = Path(a.out) if a.out else (Path(a.to) / "_수집 작업" if a.to else Path("output"))
     out.mkdir(parents=True, exist_ok=True)
     keys = [k.strip() for k in a.only.split(",") if k.strip()]
-    boards = [b for b in bw.load_boards() if not keys or any(k in b.get("지역명", "") + b.get("자치단체명", "") for k in keys)]
+    boards = [b for b in (bw.load_boards(Path(a.boards)) if a.boards else bw.load_boards()) if not keys or any(k in b.get("지역명", "") + b.get("자치단체명", "") for k in keys)]
     print(f"게시판 {len(boards)}곳 — {a.year}년도 예산(안) 브라우저로 확인·받기 (동시에 {a.workers}곳)")
     rows = []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
@@ -574,6 +626,10 @@ def main(argv=None) -> int:
     cnt = {s: sum(1 for r in rows if r["상태"] == s) for s in ("있음", "없음", "접속 실패", "오류")}
     nfile = sum(1 for r in rows if r["상태"] == "있음" and r.get("받은 파일") and not r["받은 파일"].startswith("["))
     print("완료 — " + " · ".join(f"{k} {v}" for k, v in cnt.items()) + f" · 파일 받은 곳 {nfile} → {path}")
+    if a.to:  # 받은 예산안을 바로 '예산안 폴더'로(12/03 사용자 — 수집하면 바로 들어가게)
+        import budget_tidy
+        print(f"예산안 폴더로 → {a.to}")
+        return budget_tidy.collect(out, a.year, a.to)
     return 0
 
 

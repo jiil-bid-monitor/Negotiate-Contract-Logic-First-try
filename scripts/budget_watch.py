@@ -207,6 +207,18 @@ _DOWNISH = re.compile(r"down|file|atch|attach", re.I)
 _SKIP_NAME = re.compile(r"성인지|성과계획|성과보고|추가경정|추경|기금운용|중기지방재정")
 
 
+# 이름에 '2027·예산'이 있어도 예산서가 아닌 문서(12/03 교육청·부처 — 예산편성 지침·방침, 지출구조조정 목록, 예산성과금 안내, 보도자료)
+_NOT_BUDGET = re.compile(r"지침|방침|구조\s*조정|성과금|보도\s*자료|^\d{6}\s*\(\d{1,2}\s*시\)")
+
+
+def skip_name(name: str) -> bool:
+    """예산서가 아닌 문서 — 단 중앙부처 '예산안 및 기금운용계획안 사업설명자료'는 받음(12/03).
+    '편성 방향'·'편성 결과' 같은 예산안 요약본은 받음(12/03 사용자 — 제주)."""
+    if _NOT_BUDGET.search(name.strip()):
+        return True
+    return bool(_SKIP_NAME.search(name)) and not re.search(r"사업\s*설명", name)
+
+
 def _fname(headers, url: str, n: int) -> str:
     cd = headers.get("Content-Disposition", "") or ""
     m = re.search(r"filename\*=(?:UTF-8|utf-8)''([^;]+)", cd) or re.search(r'filename="?([^";]+)"?', cd, re.I)
@@ -392,6 +404,28 @@ def _looks_ok(raw: bytes, name: str) -> bool:
     if not ext:  # 이름에 확장자가 없는 파일 — 내용이 PDF·압축일 때만
         return b"%PDF" in head or raw[:2] == b"PK"
     return False  # 예산서가 아닌 종류(점자 .brf 등, 12/03 서울 중구)
+
+
+_DOC_YEAR = re.compile(r"(20[1-3]\d)(?:년도|회계연도)[가-힣()]{0,10}?(?:예산|세입|세출|일반회계|특별회계|기금)")
+
+
+def doc_years(src) -> set[str]:
+    """PDF 첫 두 쪽에 적힌 예산 연도('2026년도 본예산' → {'2026'}) — 파일 이름에 연도가 없어도 다른 해 예산서를 가리려고
+    (12/03 보성: 2027 예산안으로 받은 52개가 '2026년도 본예산'). 글이 없는 그림 PDF·못 읽으면 빈 집합."""
+    import io
+    import logging
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(src) if isinstance(src, (bytes, bytearray)) else str(src))
+        text = "".join((r.pages[i].extract_text() or "") for i in range(min(2, len(r.pages))))
+    except Exception:
+        return set()
+    return years_in_text(text)
+
+
+def years_in_text(text: str) -> set[str]:
+    return set(_DOC_YEAR.findall(re.sub(r"\s", "", text)))
 
 
 def _unzip_pdfs(path: Path) -> None:

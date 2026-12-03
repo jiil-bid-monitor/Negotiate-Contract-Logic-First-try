@@ -5774,6 +5774,54 @@ def test_pledge_officer_rows_blank_and_tab_seal_name_size(tmp_path: Path):
     assert heights == {"1200"}, heights  # 값이 7pt로 줄지 않음
 
 
+def test_merge_keeps_head_when_fill_adds_paragraphs(tmp_path: Path):
+    """12/03 사용자 제보(충북수학체험센터 '왜 통합서식에 서식 4·5·13이 없어'): 채우면서 긴 주소를 다음 문단으로 넘기면
+    문단이 늘어나는데, 잇기가 뒤에서 원래 문단 수만큼만 가져와 맨 앞 '[서식 N]' 줄이 빠졌음."""
+    from quantdocs import forms_cut
+
+    para = lambda t, brk="0": f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    first = '<hp:p paraPrIDRef="9"><hp:run charPrIDRef="7"><hp:secPr/><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>표지</hp:t></hp:run></hp:p>'
+    src = tmp_path / "rfp.hwpx"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/header.xml", '<hh:head xmlns:hh="h" secCnt="1"><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"></hh:charPr></hh:charProperties></hh:head>')
+        z.writestr("Contents/section0.xml", f'<hs:sec>{first}{para("목차")}{para("[서식 1] 보안서약서", "1")}{para("주 소 :")}'
+                                            f'{para("[서식 2] 서약서", "1")}{para("내용 2")}</hs:sec>')
+    forms = forms_cut.cut(src, tmp_path / "cut")
+    f1 = tmp_path / "cut" / forms[0].file
+    with zipfile.ZipFile(f1) as z:  # 채운 것처럼 — 주소가 넘쳐 다음 문단이 하나 늘어남
+        items = {n: z.read(n) for n in z.namelist()}
+    x = items["Contents/section0.xml"].decode()
+    x = x.replace("주 소 :</hp:t></hp:run></hp:p>", "주 소 : 경기도 파주시</hp:t></hp:run></hp:p>" + para("솔바위골길 75"))
+    items["Contents/section0.xml"] = x.encode()
+    with zipfile.ZipFile(f1, "w") as z:
+        for n, b in items.items():
+            z.writestr(n, b)
+    out = forms_cut.merge(src, [(f, tmp_path / "cut" / f.file) for f in forms], tmp_path / "merged.hwpx", fit_pages=False)
+    xml = zipfile.ZipFile(out).read("Contents/section0.xml").decode()
+    for t in ("[서식 1] 보안서약서", "솔바위골길 75", "[서식 2] 서약서", "내용 2"):
+        assert t in xml
+    assert xml.count("<hp:secPr/>") == 1
+
+
+def test_signer_company_placeholders_and_pledge_blanks(tmp_path: Path):
+    """12/03 사용자 지적(충북수학체험센터): 청렴서약서 '서 약 자 : ○○○사 대표 ○○○'·자체평가표 '서 약 자 : 제안업체명 대표 ○○○'의 회사 자리,
+    안전보건관리 준수 서약서 '대표자 :          인'(쌍점 + 괄호 없는 '인')·'(        )는 본 용역을 수행함에 있어'가 비었음."""
+    from quantdocs.fill import fill_hwpx
+
+    para = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (para("서 약 자 : ○○○사   대표 ○○○ (서명 또는 날인)") + para("서 약 자 : 제안업체명  대표 ○○○ (서명 또는 날인)")
+            + para("(         )는 본 용역을 수행함에 있어 위에 언급한 내용대로 계약을 성실히 이행할 것을 확약합니다.")
+            + para("                         대표자 :                인"))
+    for company, josa in (("(주)그리다", "는"), ("(주)지일", "은")):
+        v = vault.Vault({}, info={"회사명": company, "대표자": "홍길동"})
+        fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "po.hwpx", v)
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "po.hwpx").read("Contents/section0.xml").decode())
+        assert text.count(f"서 약 자 : {company}") == 2 and text.count("대표 홍길동") == 2, text
+        assert f"{company}{josa} 본 용역을" in text, text
+        assert re.search(r"대표자 : 홍길동\s+인", text), text
+
+
 def test_signer_table_name_seal_is_rep(tmp_path: Path):
     """12/03 사용자 제보(진주 서식 6 서약서): 끝 서명 표 '주사무소 소재지 | : … / 상 호 | : (주)… / 성 명 | : | (인) / 생년월일(법인등록번호) | : …'에서
     성명이 빔 — '성명'은 개인 칸 비움 규칙에 걸림. 같은 줄에 도장 칸, 같은 표에 상호가 있으면 성명 = 대표자. 도장 칸 없는 '성명'은 그대로 비움."""

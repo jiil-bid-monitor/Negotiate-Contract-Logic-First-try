@@ -30,6 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import budget_watch as bw  # noqa: E402
 
 SITE_SECONDS = 600          # 한 곳에 쓰는 최대 시간(12/02 — 4분이면 울산본청이 과별 파일 1개만 받고 끝났음)
+STABLE_SECONDS = 12         # 화면이 다 뜰 때까지 더 기다리는 최대 시간(_settle)
+STABLE_POLL_MS = 700
 CLICK_TRIES = 120           # 한 화면에서 눌러 보는 최대 개수
 _EXT = re.compile(r"\.(pdf|hwp|hwpx|zip|xlsx?)(?![a-z0-9])", re.I)  # '….pdf(2 MB)'도(12/02 고양)
 _DOWNWORD = re.compile(r"다운|내려받|download|첨부|원문|바로보기", re.I)
@@ -90,10 +92,29 @@ def _click(page, idx: int, timeout: int = 6000) -> None:
 
 
 def _settle(page, ms: int = 6000) -> None:
+    """화면이 다 뜰 때까지 — 통신이 잠잠해진 뒤에도 글·링크 수가 두 번 연속 같을 때까지 더 기다림(최대 12초).
+    12/03 진단: 당진(연도를 고른 뒤 파일 목록이 늦게 뜸)·울산 중구(화면이 빈 채로 링크를 읽음)·울산 동구(머리만 받은 채)
+    모두 링크를 너무 일찍 읽어(진단 기록의 화면 원문엔 링크가 있는데 그 직전에 읽은 링크엔 없었음) '없음'·'받기 실패'였음."""
     try:
         page.wait_for_load_state("networkidle", timeout=ms)
     except Exception:  # noqa: BLE001
         pass
+    last, same, end = None, 0, time.time() + STABLE_SECONDS
+    while time.time() < end:
+        try:
+            page.wait_for_load_state("load", timeout=3000)
+            now = page.evaluate("() => [document.readyState, (document.body ? document.body.innerText.length : 0),"
+                                " document.querySelectorAll('a, button, [onclick]').length].join('|')")
+        except Exception:  # noqa: BLE001
+            now = None
+        if now is not None and now == last and now.startswith("complete"):
+            same += 1
+            if same >= 3:  # 2초 넘게 그대로
+                return
+        else:
+            same = 0
+        last = now
+        page.wait_for_timeout(STABLE_POLL_MS)
 
 
 def _year_option(opts: list, year: str):
@@ -192,6 +213,8 @@ def candidates(els: list[dict], year: str, year_picked: bool) -> list[dict]:
         blob = f"{text} {e['attrs']}"
         shown = f"{text} {label}"
         if not blob.strip() or e.get("nav") or _JUNK.search(text):
+            continue
+        if re.search(r"점자|\.brf\b|'brf'", f"{shown} {href} {e['attrs']}", re.I):  # 점자 내려받기(12/03 서울 중구 예산현황.brf)
             continue
         if bw._SKIP_NAME.search(shown) or bw.skip_part(shown):
             continue
@@ -488,6 +511,26 @@ def _run(board: dict, year: str, out: str, download: bool, debug: bool = False) 
                 "근거": f"{type(e).__name__}: {e}"[:200], "받은 파일": "", "링크": "", "확인한 주소": board.get("URL", ""), "어디서": ""}
 
 
+def read_rows(path: Path) -> list[dict]:
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(path, read_only=True)
+    except Exception:  # noqa: BLE001
+        return []
+    vals = list(wb.worksheets[0].iter_rows(values_only=True))
+    wb.close()
+    if not vals:
+        return []
+    head = [str(h or "") for h in vals[0]]
+    return [{h: ("" if v is None else v) for h, v in zip(head, r)} for r in vals[1:]]
+
+
+def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
+    """예전 표 + 이번에 돌린 곳 — 같은 자치단체는 이번 줄로."""
+    fresh = {r.get("자치단체"): r for r in new}
+    return [fresh.pop(r.get("자치단체"), r) for r in old] + list(fresh.values())
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="output")
@@ -521,6 +564,8 @@ def main(argv=None) -> int:
             r["처음 본 날"] = seen.setdefault(f"{a.year}|{r['자치단체']}", today)
     log.write_text(json.dumps(seen, ensure_ascii=False, indent=1), "utf-8")
     path = out / f"예산서_{a.year}_자동수집.xlsx"
+    if keys and path.exists():  # 몇 곳만 다시 돌린 것 — 전체 표에서 그곳 줄만 바꿈(12/03 --only가 표를 6줄로 덮어썼음)
+        rows = merge_rows(read_rows(path), rows)
     try:
         bw.write_xlsx(rows, path)
     except PermissionError:

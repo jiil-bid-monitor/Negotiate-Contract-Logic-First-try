@@ -30,6 +30,7 @@ import budget_survey as bs  # noqa: E402
 
 VERSION = 2
 OCR_VERSION = 3  # 12/02 표 선 지우기·'/'=7·△ 빈칸·편성목 번호 바로잡기 — OCR 파일만 다시 읽음
+TEXT_CHECK = 1  # 12/03 한글이 거의 없는 쪽도 OCR(no_text) — 그 전에 읽어 0개였던 파일만 다시
 WORDS_FILE = Path(__file__).resolve().parent.parent / "config" / "budget_words.json"
 
 AMT = r"(?:△|-)?[\d,]+"
@@ -433,14 +434,25 @@ def _ocr_kind(text: str) -> str:
     return k
 
 
+def no_text(page: str) -> bool:
+    """OCR할 쪽 — 글이 거의 없거나(글자가 선으로 그려짐), 글자는 많은데 한글이 거의 없음
+    (12/03 곡성 — 화면엔 '정주지원 사업추진 19,770'인데 뽑은 글은 'iOS- HIîß :4 94:', 글꼴 대응표가 깨짐)."""
+    t = re.sub(r"\s", "", page)
+    if len(t) < 40:
+        return True
+    # 숫자 위주 쪽(총괄표)은 OCR 안 함 — 깨진 글은 영문·라틴 글자가 섞여 나옴
+    return (len(t) >= 200 and len(re.findall(r"[가-힣]", t)) < len(t) * 0.02
+            and len(re.findall(r"[A-Za-z\u00c0-\u024f]", t)) >= len(t) * 0.1)
+
+
 def extract(path: Path) -> dict:
     t0 = time.time()
     try:
         pages = bs._pages(path)
     except Exception as err:
         return {"file": str(path), "error": f"{type(err).__name__}: {err}"[:300]}
-    # 글자가 모양으로 그려진 PDF(동두천·양양 등) — 글이 거의 없는 쪽이 절반 넘으면 그 쪽들만 OCR
-    empty = [i for i, p in enumerate(pages) if len(re.sub(r"\s", "", p)) < 40]
+    # 글자가 모양으로 그려진 PDF(동두천·양양 등)·글꼴 대응표가 깨진 PDF(곡성) — 그런 쪽이 절반 넘으면 그 쪽들만 OCR
+    empty = [i for i, p in enumerate(pages) if no_text(p)]
     ocr = len(empty) > len(pages) * 0.5
     if ocr:
         got = ocr_pages(path, empty)
@@ -464,7 +476,7 @@ def extract(path: Path) -> dict:
     ok = sum(1 for p in projects if p["편성목"] and sum(c[2] for c in p["편성목"]) == p["2026"])
     return {"file": str(path), "version": VERSION, "sido": sido, "org": org,
             "form": ("표준" if len(std) >= len(seoul) else "서울식") + (" (OCR)" if ocr else ""), "pages": len(pages),
-            "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1),
+            "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1), "text_check": TEXT_CHECK,
             **({"ocr_version": OCR_VERSION} if ocr else {})}
 
 
@@ -594,7 +606,10 @@ def main(argv: list[str] | None = None) -> int:
         files = [p for p in files if str(p) not in forms
                  or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식", "못 읽음"))]
     def stale(r: dict) -> bool:  # OCR 파일은 OCR 읽기를 고친 판(OCR_VERSION)이 바뀌면 다시 — 표준 파일은 그대로
-        return r.get("version") != VERSION or ("OCR" in r.get("form", "") and r.get("ocr_version") != OCR_VERSION)
+        if r.get("version") != VERSION or ("OCR" in r.get("form", "") and r.get("ocr_version") != OCR_VERSION):
+            return True
+        # 글꼴이 깨진 쪽을 OCR하기 전(TEXT_CHECK)에 읽어 세부사업이 0개였던 파일만 한 번 더(12/03 곡성)
+        return not r.get("projects") and "error" not in r and r.get("text_check") != TEXT_CHECK
 
     todo = [p for p in files if stale(cache.get(str(p), {}))]
     print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")

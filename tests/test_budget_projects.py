@@ -167,3 +167,14 @@ def test_year_columns_from_council_folder(tmp_path):
     bp.write_xlsx([r], tmp_path / "x.xlsx", words, exc)
     head = [c.value for c in load_workbook(tmp_path / "x.xlsx")["지일 사업 후보"][1]]
     assert "2027" in head and "2026" in head and "2025" not in head
+
+
+def test_garbled_text_page_goes_to_ocr():
+    """12/03 곡성 — 글자는 있는데 글꼴 대응표가 깨져 한글이 하나도 안 나오는 쪽은 OCR 대상."""
+    garbled = "\\^¦iy¦)*(.¦\\HI¦/V ~ a \\^+ q/iy% iy+ !oß ½i )*+ H^a 5 ? 4(. ()*+,-. ®²Ea lS¯U{ ?HI îß Ea " * 3
+    assert bp.no_text(garbled)
+    assert bp.no_text("- 97 -")
+    normal = "부서: 인구정책과\n정책: 고용촉진 및 안정\n201 일반운영비 9,690 9,690 0\n01 사무관리비 9,690 9,690 0\n" * 3
+    assert not bp.no_text(normal)
+    # 숫자 위주 쪽(총괄표)도 한글 머리가 조금만 있으면 OCR 안 함
+    assert not bp.no_text("세출 총괄 " + "1,234,567 2,345,678 " * 20)

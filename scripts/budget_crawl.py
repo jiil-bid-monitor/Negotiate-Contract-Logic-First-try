@@ -583,15 +583,16 @@ def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default="output")
+    ap.add_argument("out", nargs="?", default="", help="작업 폴더(받은 예산서·진단·결과 표) — --to만 주면 '{to}/_수집 작업'")
     ap.add_argument("--year", default=str(date.today().year + 1))
     ap.add_argument("--only", default="", help="지역·자치단체 이름 일부, 쉼표로 여럿(예: 고양,과천,청주)")
     ap.add_argument("--debug", action="store_true", help="'_진단' 폴더에 화면·클릭 기록")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--no-download", action="store_true")
+    ap.add_argument("--to", default="", help="끝나면 바로 예산안 폴더로 — '{to}/시군구청·교육청·중앙부처/기관_연도 예산안'(budget_tidy --collect)")
     ap.add_argument("--boards", default="", help="게시판 목록 CSV(기본: 시·군·구 config/budget_boards.csv, 교육청·부처는 config/budget_boards_agency.csv)")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    out = Path(a.out) if a.out else (Path(a.to) / "_수집 작업" if a.to else Path("output"))
     out.mkdir(parents=True, exist_ok=True)
     keys = [k.strip() for k in a.only.split(",") if k.strip()]
     boards = [b for b in (bw.load_boards(Path(a.boards)) if a.boards else bw.load_boards()) if not keys or any(k in b.get("지역명", "") + b.get("자치단체명", "") for k in keys)]
@@ -625,6 +626,10 @@ def main(argv=None) -> int:
     cnt = {s: sum(1 for r in rows if r["상태"] == s) for s in ("있음", "없음", "접속 실패", "오류")}
     nfile = sum(1 for r in rows if r["상태"] == "있음" and r.get("받은 파일") and not r["받은 파일"].startswith("["))
     print("완료 — " + " · ".join(f"{k} {v}" for k, v in cnt.items()) + f" · 파일 받은 곳 {nfile} → {path}")
+    if a.to:  # 받은 예산안을 바로 '예산안 폴더'로(12/03 사용자 — 수집하면 바로 들어가게)
+        import budget_tidy
+        print(f"예산안 폴더로 → {a.to}")
+        return budget_tidy.collect(out, a.year, a.to)
     return 0
 
 

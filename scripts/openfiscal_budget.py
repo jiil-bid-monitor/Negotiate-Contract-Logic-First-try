@@ -155,9 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out", nargs="?", default="output")
     ap.add_argument("--year", default="2027")
     ap.add_argument("--bulk", action="store_true", help="화면의 '일괄다운로드'(전 부처 사업설명자료 묶음)도 받기")
+    ap.add_argument("--to", default="", help="예산안 폴더 — 목록 엑셀·사업설명자료를 바로 '{to}/중앙부처/'에")
     ap.add_argument("--docs", action="store_true", help="지일 후보 사업마다 사업설명자료 원문 받기")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    out = Path(a.to) / "중앙부처" if a.to else Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     got: dict[str, list[dict]] = {}
     with sync_playwright() as p:
@@ -199,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = merge(got["정부안"], got["국회확정"])
         picked = pick(rows)
         if a.docs and picked:
-            folder = out / f"열린재정_{a.year}_사업설명자료"
+            folder = out / ("열린재정 사업설명자료" if a.to else f"열린재정_{a.year}_사업설명자료")
             print(f"사업설명자료 받기 — 후보 {len(picked)}개 → {folder}")
             print(f"받음 {download_docs(page, picked, folder)}개")
         b.close()

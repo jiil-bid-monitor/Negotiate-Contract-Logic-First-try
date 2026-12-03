@@ -239,7 +239,7 @@ def collect(root: Path, year: str, to: str | None = None) -> int:
             if other:
                 print(f"  {org} — 다른 해 예산서 {len(other)}개 뺌")
             if not files:
-                for old in out.glob(f"{org}_*"):  # 예전에 잘못 만든 통합본(12/03 보성 2026 본예산)
+                for old in ([] if not other else out.glob(f"{org}_{year} 예산안*")):  # 다른 해 파일로 잘못 만든 통합본만(12/03 보성 2026 본예산) — 손으로 넣은 파일은 이름이 달라 안 건드림
                     old.unlink()
                 continue
             seen.add(seen_name)
@@ -255,7 +255,7 @@ def collect(root: Path, year: str, to: str | None = None) -> int:
                 keep = {target.name} | {extra_name(f) for f in extra}
                 for f in extra:
                     shutil.copy2(f, out / extra_name(f))
-                for old in out.glob(f"{org}_*"):  # 예전 --collect가 낱개로 복사해 둔 파일
+                for old in out.glob(f"{org}_{year} 예산안*"):  # 예전 --collect가 낱개로 복사해 둔 파일
                     if old.name not in keep:
                         old.unlink()
                 n += 1

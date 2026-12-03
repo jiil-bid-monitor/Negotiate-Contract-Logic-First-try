@@ -66,11 +66,12 @@ def test_collect_one_budget_per_region_merging_split_pdfs(tmp_path):
     _pdf(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf", 4)
     _touch(tmp_path / "2027 예산안" / "예산서_지일사업.xlsx", b"PK")
     _pdf(tmp_path / "받은 예산서" / "203_전남 보성군_2027년" / "옛.pdf", 1)  # 같은 기관이 '받은 예산서'에도 — 무시
-    _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_10.pdf")  # 예전 --collect가 낱개로 복사한 것
+    _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_2027 예산안_10.pdf")  # 예전 --collect가 낱개로 복사한 것
+    _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_2027_예산안.pdf")  # 손으로 넣은 파일 — 그대로
     assert bt.collect(tmp_path, "2027") == 0
     out = tmp_path / "2027 예산안 파일"
     assert sorted(x.name for x in out.iterdir()) == [
-        "울산 남구_2027 예산안.pdf", "전남 보성군_2027 예산안.pdf", "전남 보성군_2027 예산안_깨짐.pdf"]
+        "울산 남구_2027 예산안.pdf", "전남 보성군_2027 예산안.pdf", "전남 보성군_2027 예산안_깨짐.pdf", "전남 보성군_2027_예산안.pdf"]
     r = PdfReader(str(out / "전남 보성군_2027 예산안.pdf"))
     assert len(r.pages) == 6
     assert [o.title for o in r.outline] == ["9.pdf", "10.pdf", "sub/40.pdf"] or \

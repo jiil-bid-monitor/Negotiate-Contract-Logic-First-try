@@ -208,7 +208,7 @@ def collect(root: Path, year: str, to: str | None = None) -> int:
     """기관마다 예산안을 '{연도} 예산안 파일/' 한 폴더에 하나씩 — 여러 PDF로 나뉜 곳(보성 등)은 이어 붙인 통합본
     '전남 보성군_2027 예산안.pdf'(원래 파일 이름이 책갈피), 한 파일인 곳은 그대로 복사. PDF가 아닌 파일·못 읽은 PDF는
     '기관_2027 예산안_원래이름'으로 따로. 정리 전('받은 예산서')·후('{연도} 예산안') 어느 쪽에서든, 원본은 그대로.
-    to를 주면 '{to}/시군구청·교육청·중앙부처/'로 나눠 넣고(이름 '서울 교육청_2027 예산안.pdf'·'문화체육관광부_2027 예산안_…hwpx'),
+    to를 주면 '{to}/시군구청·교육청·중앙부처/'(부처 홈페이지 것은 '중앙부처/부처 사업설명자료/')로 나눠 넣고(이름 '서울 교육청_2027 예산안.pdf'·'문화체육관광부_2027 예산안_…hwpx'),
     열린재정 결과(목록 엑셀·사업설명자료 폴더)도 '중앙부처'로."""
     folder = re.compile(rf"^\d+_(.+)_{year}년$")
     base_out = Path(to) if to else root / f"{year} 예산안 파일"
@@ -226,6 +226,11 @@ def collect(root: Path, year: str, to: str | None = None) -> int:
             org = seen_name.removeprefix("중앙 ")
             if to:
                 out = base_out / category(seen_name)
+                if category(seen_name) == "중앙부처":  # 부처 홈페이지에서 받은 부처 전체 문서는 한 폴더에(12/03 사용자 — 문체부만 밖에 있었음)
+                    for old in out.glob(f"{org}_{year} 예산안*"):  # 예전에 중앙부처 바로 아래 둔 것
+                        if old.is_file():
+                            old.unlink()
+                    out = out / "부처 사업설명자료"
             files = sorted((x for x in d.rglob("*") if x.is_file() and not JUNK_NAME.search(x.name)), key=_natural)
             other = [f for f in files if f.suffix.lower() == ".pdf" and _other_year(f, year)]
             files = [f for f in files if f not in other]

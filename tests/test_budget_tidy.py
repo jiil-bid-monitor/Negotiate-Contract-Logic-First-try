@@ -131,9 +131,10 @@ def test_collect_into_category_folders(tmp_path):
     _touch(tmp_path / "열린재정_2027_사업설명자료" / "문화체육관광부_국립체육박물관 건립.hwpx", b"PK")
     _touch(tmp_path / "열린재정_2027_사업설명자료" / "_창_원문" / "a.html", b"x")
     to = tmp_path / "2027년도 예산안"
+    _touch(to / "중앙부처" / "문화체육관광부_2027 예산안_옛것.hwpx", b"PK")  # 예전에 중앙부처 바로 아래 둔 것
     assert bt.collect(tmp_path, "2027", str(to)) == 0
     assert sorted(x.name for x in (to / "교육청").iterdir()) == ["서울 교육청_2027 예산안.pdf", "제주 교육청_2027 예산안.pdf"]
-    assert sorted(x.name for x in (to / "중앙부처").iterdir()) == [
-        "문화체육관광부_2027 예산안_사업설명자료(1권).hwpx", "문화체육관광부_2027 예산안_사업설명자료(2권).hwpx",
-        "열린재정 사업설명자료", "열린재정_2027_세부사업.xlsx"]
+    assert sorted(x.name for x in (to / "중앙부처").iterdir()) == ["부처 사업설명자료", "열린재정 사업설명자료", "열린재정_2027_세부사업.xlsx"]
+    assert sorted(x.name for x in (to / "중앙부처" / "부처 사업설명자료").iterdir()) == [
+        "문화체육관광부_2027 예산안_사업설명자료(1권).hwpx", "문화체육관광부_2027 예산안_사업설명자료(2권).hwpx"]
     assert [x.name for x in (to / "중앙부처" / "열린재정 사업설명자료").iterdir()] == ["문화체육관광부_국립체육박물관 건립.hwpx"]

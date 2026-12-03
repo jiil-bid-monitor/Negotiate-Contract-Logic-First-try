@@ -1804,6 +1804,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         rep_lab = r"대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?"
         # '서약자 : 업체명      대표자  ○○○  인'(12/03 진주 서식 — 회사 자리엔 낱말 '업체명'만, 대표자 자리엔 ○○○) — 이름표 낱말을 지우고 회사명,
         # ○○○ 자리에 대표자(빈칸은 넣은 글자 너비만큼 줄여 '인' 자리 유지)
+        # 회사 자리에 ○○○ 대신 이름표 낱말('업체명')만 적힌 줄 — 위 자리표시 규칙은 회사 자리에도 ○○○가 있어야 걸림(12/03 진주).
+        # 괄호 없는 '인'도 도장 글로(아래 자리표시 규칙들도 같이 — 예전엔 '(인)'만 받아 '대표 ○○○ 인' 줄은 통째로 안 걸렸음)
         word_ph = re.fullmatch(rf"\s*{signer}\s*(회\s*사\s*명|업\s*체\s*명|상\s*호)( {{2,}}){rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text)
         if word_ph and _value("회사명", vault) and _value("대표자", vault):
             company, name = _value("회사명", vault), _value("대표자", vault)
@@ -1823,8 +1825,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 → {company} · 대표 {name}")
                 continue
-        co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL})?\s*)?", text)
-        rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL})?\s*", text) if n - lab_ph_at <= 2 else None
+        co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*)?", text)
+        rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text) if n - lab_ph_at <= 2 else None
         if co_ph or rep_ph:
             company, name = _value("회사명", vault), _value("대표자", vault)
             vals = ([(co_lab, company)] if co_ph else []) + ([(rep_lab, name)] if rep_ph or (co_ph and re.search(rf"{rep_lab}\s*{_PH}", text)) else [])
@@ -1855,7 +1857,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         # 서식에 '○○○업체 대표자 :   ○○○ (인)'처럼 자리표시가 미리 적힌 서명 줄(11/04 서식 19)
         # (11/13 사용자 요청) 앞에 이름표가 붙고 쌍점 없는 '서 약 자 : ○○○회사    대표 ○○○ (서명 또는 날인)'도
         # 자리표시 글자는 ○ 말고도 'o o o'(영문 o 띄어 씀 — 11/13 별지서식 24 근로자 권리보호 이행 서약서)·ｏ·ㅇ·◯
-        ph = re.fullmatch(rf"\s*(?:[^:：○]{{1,16}}[:：])?\s*{_PH}\s*(?:업체|회사)\s*(대\s*표(?:\s*자|\s*이\s*사)?)\s*[:：]?\s*{_PH}\s*({_SEAL_TAIL})?\s*", text)
+        ph = re.fullmatch(rf"\s*(?:[^:：○]{{1,16}}[:：])?\s*{_PH}\s*(?:업체|회사)\s*(대\s*표(?:\s*자|\s*이\s*사)?)\s*[:：]?\s*{_PH}\s*({_SEAL_TAIL}|인)?\s*", text)
         if ph:
             company, name = _value("회사명", vault), _value("대표자", vault)
             if company and name:

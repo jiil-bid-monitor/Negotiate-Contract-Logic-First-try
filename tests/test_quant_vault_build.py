@@ -5802,3 +5802,14 @@ def test_signer_line_label_word_placeholder(tmp_path: Path):
     fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
     text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     assert re.search(r"서약자 : \(주\)가상 {2,}대표자  홍길동 +인", text) and "업체명" not in text and "○" not in text, text
+
+
+def test_placeholder_signer_lines_bare_seal(tmp_path: Path):
+    """12/03 원인 정리: 자리표시 서명 줄 규칙들이 '(인)'만 받아 괄호 없는 '인'으로 끝나는 줄은 통째로 안 걸렸음."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "s.hwpx", P("서 약 자 : 회사명 ○○○") + P("대  표  ○○○  인") + P("○○○회사 대표 ○○○ 인"))
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert "○" not in text and text.count("홍길동") == 2 and text.count("(주)가상") == 2, text

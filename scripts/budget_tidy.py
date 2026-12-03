@@ -153,12 +153,13 @@ def collect(root: Path, year: str) -> int:
     folder = re.compile(rf"^\d+_(.+)_{year}년$")
     out = root / f"{year} 예산안 파일"
     n = fail = 0
+    seen: set[str] = set()  # 정리 뒤 수집을 또 돌려 '받은 예산서'에도 같은 기관이 있으면 '예산안' 쪽 하나만
     for base in (root / f"{year} 예산안", root / "받은 예산서"):
         if not base.is_dir():
             continue
         for d in sorted(x for x in base.iterdir() if x.is_dir()):
             m = folder.match(d.name)
-            if not m:
+            if not m or m.group(1) in seen:
                 continue
             org = m.group(1)
             files = sorted((x for x in d.rglob("*") if x.is_file() and not JUNK_NAME.search(x.name)), key=_natural)
@@ -166,15 +167,14 @@ def collect(root: Path, year: str) -> int:
             extra = [f for f in files if f not in pdfs]
             if not files:
                 continue
+            seen.add(org)
             out.mkdir(parents=True, exist_ok=True)
             target = out / f"{org}_{year} 예산안.pdf"
             try:
                 if len(pdfs) == 1:
                     shutil.copy2(pdfs[0], target)
                 elif pdfs:
-                    newest = max(f.stat().st_mtime for f in pdfs)
-                    if not (target.exists() and target.stat().st_mtime >= newest):
-                        extra += _merge(pdfs, target, d)
+                    extra += _merge(pdfs, target, d)
                 keep = {target.name} | {f"{org}_{'_'.join(f.relative_to(d).parts)}" for f in extra}
                 for f in extra:
                     shutil.copy2(f, out / f"{org}_{'_'.join(f.relative_to(d).parts)}")

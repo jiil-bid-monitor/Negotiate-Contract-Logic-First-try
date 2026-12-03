@@ -65,6 +65,7 @@ def test_collect_one_budget_per_region_merging_split_pdfs(tmp_path):
     _touch(b / "screen_print.pdf")
     _pdf(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf", 4)
     _touch(tmp_path / "2027 예산안" / "예산서_지일사업.xlsx", b"PK")
+    _pdf(tmp_path / "받은 예산서" / "203_전남 보성군_2027년" / "옛.pdf", 1)  # 같은 기관이 '받은 예산서'에도 — 무시
     _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_10.pdf")  # 예전 --collect가 낱개로 복사한 것
     assert bt.collect(tmp_path, "2027") == 0
     out = tmp_path / "2027 예산안 파일"

@@ -44,12 +44,35 @@ def test_tidy_moves_budgets_and_removes_leftovers(tmp_path):
     assert sorted(x.name for x in src.iterdir()) == ["메모.txt"]  # 모르는 파일만 남음
 
 
-def test_collect_copies_files_into_one_folder(tmp_path):
-    _touch(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf")
-    _touch(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "sub" / "02.pdf")
-    _touch(tmp_path / "2027 예산안" / "203_전남 보성군_2027년" / "screen_print.pdf")
+def _pdf(p: Path, pages: int) -> Path:
+    from pypdf import PdfWriter
+    p.parent.mkdir(parents=True, exist_ok=True)
+    w = PdfWriter()
+    for _ in range(pages):
+        w.add_blank_page(100, 100)
+    with open(p, "wb") as fh:
+        w.write(fh)
+    return p
+
+
+def test_collect_one_budget_per_region_merging_split_pdfs(tmp_path):
+    from pypdf import PdfReader
+    b = tmp_path / "2027 예산안" / "203_전남 보성군_2027년"
+    _pdf(b / "10.pdf", 2)
+    _pdf(b / "9.pdf", 1)          # 이름 숫자 순서(9 → 10)
+    _pdf(b / "sub" / "40.pdf", 3)
+    _touch(b / "깨짐.pdf", b"not a pdf")
+    _touch(b / "screen_print.pdf")
+    _pdf(tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf", 4)
     _touch(tmp_path / "2027 예산안" / "예산서_지일사업.xlsx", b"PK")
+    _touch(tmp_path / "2027 예산안 파일" / "전남 보성군_10.pdf")  # 예전 --collect가 낱개로 복사한 것
     assert bt.collect(tmp_path, "2027") == 0
     out = tmp_path / "2027 예산안 파일"
-    assert sorted(x.name for x in out.iterdir()) == ["울산 남구_01.pdf", "울산 남구_sub_02.pdf"]
-    assert (tmp_path / "2027 예산안" / "158_울산 남구_2027년" / "01.pdf").exists()  # 원본 그대로
+    assert sorted(x.name for x in out.iterdir()) == [
+        "울산 남구_2027 예산안.pdf", "전남 보성군_2027 예산안.pdf", "전남 보성군_깨짐.pdf"]
+    r = PdfReader(str(out / "전남 보성군_2027 예산안.pdf"))
+    assert len(r.pages) == 6
+    assert [o.title for o in r.outline] == ["9.pdf", "10.pdf", "sub/40.pdf"] or \
+        [o.title for o in r.outline] == ["9.pdf", "10.pdf", "sub\\40.pdf"]
+    assert len(PdfReader(str(out / "울산 남구_2027 예산안.pdf")).pages) == 4
+    assert (b / "10.pdf").exists()  # 원본 그대로

@@ -91,7 +91,9 @@ def test_homepage_start_follows_budget_menus(tmp_path):
     pytest.importorskip("playwright.sync_api")
     pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
     pages = {
-        "/": '<html><body><header><nav><a href="/fin">재정공개</a> <a href="/x">교육소식</a></nav></header></body></html>',
+        "/": '<html><body><header><nav><a href="/fin">교육비특별회계자료실</a> <a href="/x">교육소식</a> <a href="/y">예산낭비신고</a></nav></header>'
+             '<a href="/news">2027년도 예산 119조 확정</a></body></html>',
+        "/news": '<html><body>2027년도 예산 보도자료 <a href="/f/news.hwp">보도자료.hwp</a></body></html>',
         "/fin": '<html><body><a href="/board">예산서</a></body></html>',
         "/board": '<html><body><h3>2027년도 본예산(안)</h3><a href="/f/a.pdf">2027년도 교육비특별회계 본예산(안).pdf</a></body></html>',
     }
@@ -122,4 +124,5 @@ def test_homepage_start_follows_budget_menus(tmp_path):
     finally:
         srv.shutdown()
     assert row["상태"] == "있음", row
-    assert list((tmp_path / "받은 예산서" / "301_서울 교육청_2027년").iterdir())
+    got = [x.name for x in (tmp_path / "받은 예산서" / "301_서울 교육청_2027년").iterdir()]
+    assert got == ["a.pdf"]  # 홈 첫 화면 뉴스 첨부(보도자료)는 안 받음

@@ -5813,3 +5813,23 @@ def test_placeholder_signer_lines_bare_seal(tmp_path: Path):
     fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
     text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     assert "○" not in text and text.count("홍길동") == 2 and text.count("(주)가상") == 2, text
+
+
+def test_signature_slots_any_shape(tmp_path: Path):
+    """12/03 사용자 '어떤 서식이든': 서명 줄 자리표시 칸은 모양에 상관없이 회사명·대표자로."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    lines = [
+        "확약자 : [회사명]      대표이사 [성명]   (인)",
+        "신청인 : 상호명        대표자 : ○○○   (서명 또는 날인)",
+        "위임자 : 법인명        대표 ○ ○ ○ 인",
+        "서약자 : ○○○   (인)",
+    ]
+    for i, line in enumerate(lines):
+        src = _mini_hwpx(tmp_path / f"s{i}.hwpx", P(line))
+        fill_hwpx(src, tmp_path / f"o{i}.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode())
+        assert "홍길동" in text and "○" not in text and "[" not in text, (line, text)
+        if i < 3:
+            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명", text), (line, text)

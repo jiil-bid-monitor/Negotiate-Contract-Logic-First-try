@@ -1564,6 +1564,65 @@ _SIGNER = r"(?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|�
 _CO_PH_ONLY = re.compile(rf"\s*{_SIGNER}\s*{_PH}\s*(?:회\s*사|업\s*체)\s*")  # '서약자 : OOO회사'만 있는 칸·줄
 
 
+_SIGNER_ANY = r"(?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|위\s*임\s*(?:자|인))(?:\s*\([^()]{1,10}\))?\s*[:：]?"
+_CO_WORD = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호\s*명?|법\s*인\s*명)"
+_REP_WORD = r"(?:성\s*명|이\s*름|대\s*표\s*자\s*명)"
+_REP_LAB2 = r"대\s*표(?:\s*자|\s*이\s*사)?(?:\s*성\s*명)?\s*[:：]?"
+_SEALISH = rf"(?:{_SEAL_TAIL}|[(（]\s*(?:서\s*명|날\s*인)[^()（）]{{0,12}}[)）]|(?<![가-힣])인\s*(?:[(（][^()（）]{{0,8}}[)）]\s*)*$)"
+
+
+def _sign_slots(seg: str, text: str, vault):
+    """서명 줄 안의 자리표시 칸(회사·대표)을 찾아 값으로 바꿈 — 바꾼 seg와 넣은 값 목록, 없으면 None(12/03)."""
+    if not (re.search(_SEALISH, text) or re.match(rf"\s*{_SIGNER_ANY}", text)):
+        return None
+    company, name = _value("회사명", vault), _value("대표자", vault)
+    brk = lambda w: rf"[\[(（<]\s*{w}\s*[\])）>]"
+    co_pats = [  # (패턴, 바꿀 묶음 번호) — 묶음 1은 남기는 이름표
+        rf"()({_PH})(?=\s*(?:회\s*사|업\s*체)(?!\s*명))", 
+        rf"({_CO_WORD}\s*[:：]?\s*)({_PH}|{brk(_CO_WORD)})",
+        rf"({_SIGNER_ANY}\s*(?<=[:：])\s*)({brk(_CO_WORD)}|{_CO_WORD}(?!\s*[:：]))",  # 쌍점 뒤 값 자리의 낱말만('신청인 업체명'은 이름표)
+        rf"([:：]\s*)({brk(_CO_WORD)})",
+    ]
+    rep_pats = [
+        rf"({_REP_LAB2}\s*)({_PH}|{brk(_REP_WORD)})",
+        rf"({_SIGNER_ANY}\s*)({_PH}|{brk(_REP_WORD)})(?=\s*{_SEALISH})",
+    ]
+    st = {"c": False, "n": False}
+
+    def put(body, pats, val, key):
+        for pat in pats:
+            m = re.search(pat, body)
+            if not m:
+                continue
+            slot = m.group(2)
+            if key == "c" and re.fullmatch(_PH, slot.strip()) and re.match(r"\s*(?:회\s*사|업\s*체)", body[m.end():]):
+                tail = re.match(r"\s*(?:회\s*사|업\s*체)", body[m.end():])
+                end = m.end() + tail.end()
+                slot = body[m.start(2):end]
+            else:
+                end = m.end()
+            after = body[end:]
+            lead = len(after) - len(after.lstrip(" "))
+            cut = min(max(0, _span(val) - _span(re.sub(r"[○◯ㅇ]", "가", slot))), max(0, lead - 1))  # ○는 한글 한 글자 너비
+            pad = " " if lead == 0 and after and after[0] not in ")）" else ""
+            st[key] = True
+            return body[:m.start(2)] + _mark(val) + pad + after[cut:]
+        return body
+
+    def each(mm):
+        body = mm.group(2)
+        if company and not st["c"]:
+            body = put(body, co_pats, company, "c")
+        if name and not st["n"]:
+            body = put(body, rep_pats, name, "n")
+        return mm.group(1) + body + mm.group(3)
+    out = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", each, seg, flags=re.S)
+    # 회사 자리도 서약자 등 이름표도 없는 '대표이사 ○○○ (인)'은 봉투 예시라 그대로(11/04 결정)
+    if out == seg or not (st["c"] or re.match(rf"\s*{_SIGNER_ANY}", text)):
+        return None
+    return out, [v for k, v in (("c", company), ("n", name)) if st[k]]
+
+
 def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | None" = None, sign_only: bool = False) -> str:
     """표 밖 '업 체 명 :'처럼 이름표만 있는 문단 끝에 값을 붙임(11/04 당진 실적 서식)."""
     tbls = _spans(xml, "tbl")
@@ -1802,29 +1861,6 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 continue
         co_lab = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호|회\s*사)\s*[:：]?"
         rep_lab = r"대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?"
-        # '서약자 : 업체명      대표자  ○○○  인'(12/03 진주 서식 — 회사 자리엔 낱말 '업체명'만, 대표자 자리엔 ○○○) — 이름표 낱말을 지우고 회사명,
-        # ○○○ 자리에 대표자(빈칸은 넣은 글자 너비만큼 줄여 '인' 자리 유지)
-        # 회사 자리에 ○○○ 대신 이름표 낱말('업체명')만 적힌 줄 — 위 자리표시 규칙은 회사 자리에도 ○○○가 있어야 걸림(12/03 진주).
-        # 괄호 없는 '인'도 도장 글로(아래 자리표시 규칙들도 같이 — 예전엔 '(인)'만 받아 '대표 ○○○ 인' 줄은 통째로 안 걸렸음)
-        word_ph = re.fullmatch(rf"\s*{signer}\s*(회\s*사\s*명|업\s*체\s*명|상\s*호)( {{2,}}){rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text)
-        if word_ph and _value("회사명", vault) and _value("대표자", vault):
-            company, name = _value("회사명", vault), _value("대표자", vault)
-
-            def fill_word(mm):
-                t = mm.group(2)
-                w = re.search(r"(회\s*사\s*명|업\s*체\s*명|상\s*호)( {2,})", t)
-                if w is None:
-                    return mm.group(0)
-                gap = " " * max(2, len(w.group(2)) - max(0, _span(company) - _span(w.group(1))))
-                t = t[:w.start()] + _mark(company) + gap + t[w.end():]
-                t = re.sub(rf"({rep_lab}\s*)({_PH})", lambda m2: m2.group(1) + _mark(name) + " " * max(1, _span(m2.group(2)) - _span(name)), t, count=1)
-                return mm.group(1) + t + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_word, xml[s:e], count=1, flags=re.S)
-            if seg != xml[s:e]:
-                seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
-                edits.append((s, e, seg))
-                rep.filled.append(f"서명 줄 → {company} · 대표 {name}")
-                continue
         co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*)?", text)
         rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text) if n - lab_ph_at <= 2 else None
         if co_ph or rep_ph:
@@ -1871,6 +1907,17 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 자리표시 → {company} 대표자 {name}")
+            continue
+        # (12/03 사용자 '어떤 서식이든') 서명 줄의 자리표시 칸은 모양에 상관없이 — 위 규칙들이 못 잡은 줄만.
+        # 회사 자리 = '○○○회사'·'회사명 ○○○'·값 자리에 이름표 낱말이 적힌 '서약자 : 업체명'·'[업체명]',
+        # 대표 자리 = '대표(자·이사) ○○○'·'대표자 [성명]'·'서약자 : ○○○ (인)' → 자리표시를 지우고 회사명·대표자(빈칸은 넣은 너비만큼 줄임)
+        got = _sign_slots(xml[s:e], text, vault)
+        if got:
+            seg, done = got
+            seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+            edits.append((s, e, seg))
+            rep.filled.append("서명 줄 자리표시 → " + " · ".join(done))
+            lab_ph_at = n
             continue
         # 한 줄에 이름표가 둘 이상인 '전화번호 :      (FAX :      )'(11/05 국민안전체험관 서식 12) — 빈자리마다 값
         # 괄호 안 '(전화 :      )'도(11/20 사용자 제보 — 일반현황 소재지 칸 '(전화 : ) / (FAX : …)'에서 FAX만 들어감) — '(인)' 붙은 줄(증명서 발급기관)은 빼고

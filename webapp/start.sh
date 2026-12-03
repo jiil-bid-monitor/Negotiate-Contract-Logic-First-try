@@ -127,15 +127,19 @@ echo "$$" > "$PID_FILE"
 
 STOPPING=0
 on_stop() {
+  # Ctrl+C(INT)로 끈 건 종료코드 130 — 아이콘 창(update_and_start.sh)은 이때만 창을 남김(12/03 사용자 요청),
+  # 아이콘을 다시 눌러 예전 창을 닫을 때(TERM)는 0으로 끝나 예전 창이 그대로 닫힘
+  local code="${1:-0}"
   STOPPING=1
   echo
   echo "서버를 끕니다."
   kill "$SERVER_PID" 2>/dev/null
   stop_old
   [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"
-  exit 0
+  exit "$code"
 }
-trap on_stop INT TERM HUP
+trap 'on_stop 130' INT
+trap 'on_stop 0' TERM HUP
 
 stop_old
 IP="$(lan_ip)"

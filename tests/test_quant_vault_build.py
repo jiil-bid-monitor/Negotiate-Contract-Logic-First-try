@@ -1281,6 +1281,9 @@ def test_main_docs_blank_forms_and_fax_override(tmp_path: Path, monkeypatch):
     # 서식만 따로 담은 첨부도 읽음(11/05 — 공고마다 서식이 다른 곳에 있음)
     assert [p.name for p in main_docs([Path("과업지시서.hwp"), Path("붙임2_제안서 작성 서식.hwp"), Path("별지 양식.hwpx")])[0]] \
         == ["붙임2_제안서 작성 서식.hwp", "별지 양식.hwpx"]
+    # 12/03 — 이름에 '제안서'가 든 첨부('…_제안서 및 과업지시서')도 처음부터 읽음(나머지 첨부로 다시 찾기에 기대지 않게)
+    assert [p.name for p in main_docs([Path("공고문.hwpx"), Path("전시 설계 용역_제안서 및 과업지시서.hwpx"), Path("긴급입찰사유서.hwpx")])[0]] \
+        == ["공고문.hwpx", "전시 설계 용역_제안서 및 과업지시서.hwpx"]
     assert all(is_manual(n) for n in ("서면질의서", "질의서", "공동수급표준협정서(분담이행방식)", "공동수급 대표자 선임계", "공동수급체 합의각서"))
     assert not is_manual("입찰보증금 지급 확약서") and not is_manual("사업수행능력 자기평가 심사표")
     monkeypatch.setattr(vault, "ENV_FILE", tmp_path / "none.env")
@@ -4075,6 +4078,12 @@ def test_rep_mobile_only_in_representative_rows(tmp_path: Path):
                  [cell(1, 1, "업체명"), cell(2, 1, ""), cell(3, 1, "연 락 처"), cell(4, 1, "")]])
     out = run("d", deleg)
     assert "010-" not in out and "033-111-2222" in out, out
+    # 12/03 사용자 제보(진주 서식 5 대표자 선임계): '응모자(대표자)' 묶음 아래 '연 락 처 | 회  사 / 휴대폰' — 묶음 규칙이 먼저 키를 정해
+    # 칸이 통째로 비었음. 값 칸에 '회 사 / 휴대폰'이 적혀 있으면 두 줄 옆에 회사 전화
+    jinju = tbl([[cell(0, 0, "응모자", "(대표자)", rs=2), cell(1, 0, "업체명"), cell(2, 0, "")],
+                 [cell(1, 1, "연 락 처"), cell(2, 1, "회  사", "휴대폰")]])
+    out = run("j", jinju)
+    assert out.count("033-111-2222") == 2 and "010-" not in out, out
 
 
 def test_bond_amount_label_and_form_rate(tmp_path: Path):
@@ -5811,3 +5820,64 @@ def test_signer_company_placeholders_and_pledge_blanks(tmp_path: Path):
         assert text.count(f"서 약 자 : {company}") == 2 and text.count("대표 홍길동") == 2, text
         assert f"{company}{josa} 본 용역을" in text, text
         assert re.search(r"대표자 : 홍길동\s+인", text), text
+
+
+def test_signer_table_name_seal_is_rep(tmp_path: Path):
+    """12/03 사용자 제보(진주 서식 6 서약서): 끝 서명 표 '주사무소 소재지 | : … / 상 호 | : (주)… / 성 명 | : | (인) / 생년월일(법인등록번호) | : …'에서
+    성명이 빔 — '성명'은 개인 칸 비움 규칙에 걸림. 같은 줄에 도장 칸, 같은 표에 상호가 있으면 성명 = 대표자. 도장 칸 없는 '성명'은 그대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    cell = lambda col, row, t: (f'<hp:tc><hp:subList>{P(t)}</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                                f'<hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    tbl = lambda rows: '<hp:p><hp:run><hp:tbl>' + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + '</hp:tbl></hp:run></hp:p>'
+    info = {"회사명": "(주)가상", "대표자": "홍길동"}
+    body = tbl([[cell(0, 0, "상 호"), cell(1, 0, ":"), cell(2, 0, "")],
+                [cell(0, 1, "성 명"), cell(1, 1, ":"), cell(2, 1, "(인)")]])
+    body += tbl([[cell(0, 0, "상 호"), cell(1, 0, "")], [cell(0, 1, "성 명"), cell(1, 1, "")]])
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info=info))
+    text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert text.count("홍길동") == 1 and re.search(r"성 명\|+: ?홍길동\|+\(인\)", text), text
+
+
+def test_signer_line_label_word_placeholder(tmp_path: Path):
+    """12/03 사용자 제보(진주 서약서): '서약자 : 업체명         대표자  ○○○  인' — 회사 자리엔 낱말 '업체명'만, 대표자 자리엔 ○○○.
+    기입란에 적힌 서식 글은 지우고 회사명·대표자를 넣음('인' 자리는 그대로)."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "s.hwpx", P("서약자 : 업체명         대표자  ○○○  인"))
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert re.search(r"서약자 : \(주\)가상 {2,}대표자  홍길동 +인", text) and "업체명" not in text and "○" not in text, text
+
+
+def test_placeholder_signer_lines_bare_seal(tmp_path: Path):
+    """12/03 원인 정리: 자리표시 서명 줄 규칙들이 '(인)'만 받아 괄호 없는 '인'으로 끝나는 줄은 통째로 안 걸렸음."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "s.hwpx", P("서 약 자 : 회사명 ○○○") + P("대  표  ○○○  인") + P("○○○회사 대표 ○○○ 인"))
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert "○" not in text and text.count("홍길동") == 2 and text.count("(주)가상") == 2, text
+
+
+def test_signature_slots_any_shape(tmp_path: Path):
+    """12/03 사용자 '어떤 서식이든': 서명 줄 자리표시 칸은 모양에 상관없이 회사명·대표자로."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    lines = [
+        "확약자 : [회사명]      대표이사 [성명]   (인)",
+        "신청인 : 상호명        대표자 : ○○○   (서명 또는 날인)",
+        "위임자 : 법인명        대표 ○ ○ ○ 인",
+        "서약자 : ○○○   (인)",
+    ]
+    for i, line in enumerate(lines):
+        src = _mini_hwpx(tmp_path / f"s{i}.hwpx", P(line))
+        fill_hwpx(src, tmp_path / f"o{i}.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode())
+        assert "홍길동" in text and "○" not in text and "[" not in text, (line, text)
+        if i < 3:
+            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명", text), (line, text)

@@ -207,6 +207,11 @@ _DOWNISH = re.compile(r"down|file|atch|attach", re.I)
 _SKIP_NAME = re.compile(r"성인지|성과계획|성과보고|추가경정|추경|기금운용|중기지방재정")
 
 
+def skip_name(name: str) -> bool:
+    """예산서가 아닌 문서 — 단 중앙부처 '예산안 및 기금운용계획안 사업설명자료'는 받음(12/03)."""
+    return bool(_SKIP_NAME.search(name)) and not re.search(r"사업\s*설명", name)
+
+
 def _fname(headers, url: str, n: int) -> str:
     cd = headers.get("Content-Disposition", "") or ""
     m = re.search(r"filename\*=(?:UTF-8|utf-8)''([^;]+)", cd) or re.search(r'filename="?([^";]+)"?', cd, re.I)

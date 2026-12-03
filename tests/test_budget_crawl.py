@@ -72,3 +72,54 @@ def test_settle_waits_for_late_file_list():
         bc._settle(page, 1000)
         assert len(bc.candidates(bc._elements(page), "2027", year_picked=True)) == 1
         b.close()
+
+
+def test_budget_menus_and_skip_name():
+    els = [{"text": "예산공개", "href": "/open/budget.do"}, {"text": "업무추진비 공개", "href": "/a"},
+           {"text": "2027년도 본예산(안)", "href": "/b"}, {"text": "세입·세출예산서", "href": "https://www.x.go.kr/c"},
+           {"text": "재정공시", "href": "javascript:go()"}, {"text": "예산서", "href": "https://other.go.kr/d"}]
+    assert bc.budget_menus(els, "https://www.x.go.kr/index.do") == [
+        "https://www.x.go.kr/open/budget.do", "https://www.x.go.kr/c"]
+    assert bc.bw.skip_name("2027 기금운용계획안") and not bc.bw.skip_name("2027년 예산안 및 기금운용계획안 사업설명자료(1권)")
+
+
+def test_homepage_start_follows_budget_menus(tmp_path):
+    """교육청·부처 — 예산 게시판 주소를 모르고 홈페이지에서 시작: 예산 메뉴 두 단계를 따라가 파일을 받음."""
+    import http.server
+    import threading
+    import pytest
+    pytest.importorskip("playwright.sync_api")
+    pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+    pages = {
+        "/": '<html><body><header><nav><a href="/fin">재정공개</a> <a href="/x">교육소식</a></nav></header></body></html>',
+        "/fin": '<html><body><a href="/board">예산서</a></body></html>',
+        "/board": '<html><body><h3>2027년도 본예산(안)</h3><a href="/f/a.pdf">2027년도 교육비특별회계 본예산(안).pdf</a></body></html>',
+    }
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/f/"):
+                body, ctype = pdf, "application/pdf"
+            else:
+                body, ctype = pages.get(self.path, "<html></html>").encode(), "text/html; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        board = {"No": "301", "지역명": "서울", "자치단체명": "서울교육청", "URL": f"http://127.0.0.1:{srv.server_port}/", "시작": "홈"}
+        try:
+            row = bc.crawl_site(board, "2027", str(tmp_path))
+        except Exception as err:  # noqa: BLE001
+            pytest.skip(f"브라우저 없음: {err}")
+    finally:
+        srv.shutdown()
+    assert row["상태"] == "있음", row
+    assert list((tmp_path / "받은 예산서" / "301_서울 교육청_2027년").iterdir())

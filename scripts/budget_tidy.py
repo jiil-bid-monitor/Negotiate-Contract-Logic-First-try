@@ -197,12 +197,22 @@ def check_year(root: Path, year: str) -> int:
     return 0
 
 
-def collect(root: Path, year: str) -> int:
+def category(org: str) -> str:
+    """기관 분류 — 폴더 '시군구청 / 교육청 / 중앙부처'(12/03 사용자 — 바탕화면 '2027년도 예산안\\시군구청'처럼)."""
+    if org.startswith("중앙 "):
+        return "중앙부처"
+    return "교육청" if org.endswith("교육청") else "시군구청"
+
+
+def collect(root: Path, year: str, to: str | None = None) -> int:
     """기관마다 예산안을 '{연도} 예산안 파일/' 한 폴더에 하나씩 — 여러 PDF로 나뉜 곳(보성 등)은 이어 붙인 통합본
     '전남 보성군_2027 예산안.pdf'(원래 파일 이름이 책갈피), 한 파일인 곳은 그대로 복사. PDF가 아닌 파일·못 읽은 PDF는
-    '기관_원래이름'으로 따로. 정리 전('받은 예산서')·후('{연도} 예산안') 어느 쪽에서든, 원본은 그대로."""
+    '기관_2027 예산안_원래이름'으로 따로. 정리 전('받은 예산서')·후('{연도} 예산안') 어느 쪽에서든, 원본은 그대로.
+    to를 주면 '{to}/시군구청·교육청·중앙부처/'로 나눠 넣고(이름 '서울 교육청_2027 예산안.pdf'·'문화체육관광부_2027 예산안_…hwpx'),
+    열린재정 결과(목록 엑셀·사업설명자료 폴더)도 '중앙부처'로."""
     folder = re.compile(rf"^\d+_(.+)_{year}년$")
-    out = root / f"{year} 예산안 파일"
+    base_out = Path(to) if to else root / f"{year} 예산안 파일"
+    out = base_out
     n = fail = 0
     seen: set[str] = set()  # 정리 뒤 수집을 또 돌려 '받은 예산서'에도 같은 기관이 있으면 '예산안' 쪽 하나만
     for base in (root / f"{year} 예산안", root / "받은 예산서"):
@@ -212,7 +222,10 @@ def collect(root: Path, year: str) -> int:
             m = folder.match(d.name)
             if not m or m.group(1) in seen:
                 continue
-            org = m.group(1)
+            seen_name = m.group(1)
+            org = seen_name.removeprefix("중앙 ")
+            if to:
+                out = base_out / category(seen_name)
             files = sorted((x for x in d.rglob("*") if x.is_file() and not JUNK_NAME.search(x.name)), key=_natural)
             other = [f for f in files if f.suffix.lower() == ".pdf" and _other_year(f, year)]
             files = [f for f in files if f not in other]
@@ -224,7 +237,7 @@ def collect(root: Path, year: str) -> int:
                 for old in out.glob(f"{org}_*"):  # 예전에 잘못 만든 통합본(12/03 보성 2026 본예산)
                     old.unlink()
                 continue
-            seen.add(org)
+            seen.add(seen_name)
             out.mkdir(parents=True, exist_ok=True)
             target = out / f"{org}_{year} 예산안.pdf"
             try:
@@ -232,9 +245,11 @@ def collect(root: Path, year: str) -> int:
                     shutil.copy2(pdfs[0], target)
                 elif pdfs:
                     extra += _merge(pdfs, target, d)
-                keep = {target.name} | {f"{org}_{'_'.join(f.relative_to(d).parts)}" for f in extra}
+                def extra_name(f):
+                    return f"{org}_{year} 예산안_{'_'.join(f.relative_to(d).parts)}"
+                keep = {target.name} | {extra_name(f) for f in extra}
                 for f in extra:
-                    shutil.copy2(f, out / f"{org}_{'_'.join(f.relative_to(d).parts)}")
+                    shutil.copy2(f, out / extra_name(f))
                 for old in out.glob(f"{org}_*"):  # 예전 --collect가 낱개로 복사해 둔 파일
                     if old.name not in keep:
                         old.unlink()
@@ -244,7 +259,21 @@ def collect(root: Path, year: str) -> int:
             except OSError as e:
                 fail += 1
                 print(f"못 만듦: {org} — {e}")
-    print(f"{out} — {n}곳{' · 실패 ' + str(fail) + '곳(열려 있는 파일은 닫고 다시)' if fail else ''}")
+    if to:  # 열린재정(openfiscal_budget.py) 결과 — 중앙부처 폴더로
+        gov = base_out / "중앙부처"
+        for x in root.glob(f"열린재정_{year}_*"):
+            try:
+                gov.mkdir(parents=True, exist_ok=True)
+                if x.is_dir():
+                    shutil.copytree(x, gov / "열린재정 사업설명자료", dirs_exist_ok=True,
+                                    ignore=shutil.ignore_patterns("_창_원문"))
+                else:
+                    shutil.copy2(x, gov / x.name)
+                print(f"  열린재정 — {x.name}")
+            except OSError as e:
+                fail += 1
+                print(f"못 옮김: {x} — {e}")
+    print(f"{base_out} — {n}곳{' · 실패 ' + str(fail) + '곳(열려 있는 파일은 닫고 다시)' if fail else ''}")
     return 1 if fail else 0
 
 
@@ -254,13 +283,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--year", default="2027")
     ap.add_argument("--apply", action="store_true", help="실제로 옮기고 지움(없으면 보여 주기만)")
     ap.add_argument("--check-year", action="store_true", help="받은 PDF 첫 쪽의 예산 연도를 지역마다 보여 주기")
+    ap.add_argument("--to", default="", help="--collect 결과를 이 폴더 아래 시군구청·교육청·중앙부처로 나눠 넣기")
     ap.add_argument("--collect", action="store_true", help="기관마다 예산안 하나(나뉜 PDF는 통합본)를 '연도 예산안 파일' 한 폴더로")
     a = ap.parse_args(argv)
     root = Path(a.folder)
     if a.check_year:
         return check_year(root, a.year)
     if a.collect:
-        return collect(root, a.year)
+        return collect(root, a.year, a.to or None)
     if not (root / "받은 예산서").is_dir() and not (root / f"{a.year} 예산안").is_dir():
         print(f"'받은 예산서' 폴더가 없습니다: {root}")
         return 1

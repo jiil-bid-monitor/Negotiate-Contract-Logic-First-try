@@ -70,7 +70,7 @@ def test_collect_one_budget_per_region_merging_split_pdfs(tmp_path):
     assert bt.collect(tmp_path, "2027") == 0
     out = tmp_path / "2027 예산안 파일"
     assert sorted(x.name for x in out.iterdir()) == [
-        "울산 남구_2027 예산안.pdf", "전남 보성군_2027 예산안.pdf", "전남 보성군_깨짐.pdf"]
+        "울산 남구_2027 예산안.pdf", "전남 보성군_2027 예산안.pdf", "전남 보성군_2027 예산안_깨짐.pdf"]
     r = PdfReader(str(out / "전남 보성군_2027 예산안.pdf"))
     assert len(r.pages) == 6
     assert [o.title for o in r.outline] == ["9.pdf", "10.pdf", "sub/40.pdf"] or \
@@ -118,3 +118,22 @@ def test_crawler_rejects_other_year_pdf(tmp_path, monkeypatch):
     monkeypatch.setattr(bc.bw, "doc_years", lambda raw: set())  # 그림 PDF — 못 읽으면 받음
     bc._save_bytes("09.pdf", raw, tmp_path / "f", "2027", got, bad)
     assert got == ["09.pdf"]
+
+
+def test_collect_into_category_folders(tmp_path):
+    src = tmp_path / "받은 예산서"
+    _pdf(src / "301_서울 교육청_2027년" / "a.pdf", 1)
+    _pdf(src / "317_제주 교육청_2027년" / "1.pdf", 1)
+    _pdf(src / "317_제주 교육청_2027년" / "2.pdf", 1)
+    _touch(src / "401_중앙 문화체육관광부_2027년" / "사업설명자료(1권).hwpx", b"PK")
+    _touch(src / "401_중앙 문화체육관광부_2027년" / "사업설명자료(2권).hwpx", b"PK")
+    _touch(tmp_path / "열린재정_2027_세부사업.xlsx", b"PK")
+    _touch(tmp_path / "열린재정_2027_사업설명자료" / "문화체육관광부_국립체육박물관 건립.hwpx", b"PK")
+    _touch(tmp_path / "열린재정_2027_사업설명자료" / "_창_원문" / "a.html", b"x")
+    to = tmp_path / "2027년도 예산안"
+    assert bt.collect(tmp_path, "2027", str(to)) == 0
+    assert sorted(x.name for x in (to / "교육청").iterdir()) == ["서울 교육청_2027 예산안.pdf", "제주 교육청_2027 예산안.pdf"]
+    assert sorted(x.name for x in (to / "중앙부처").iterdir()) == [
+        "문화체육관광부_2027 예산안_사업설명자료(1권).hwpx", "문화체육관광부_2027 예산안_사업설명자료(2권).hwpx",
+        "열린재정 사업설명자료", "열린재정_2027_세부사업.xlsx"]
+    assert [x.name for x in (to / "중앙부처" / "열린재정 사업설명자료").iterdir()] == ["문화체육관광부_국립체육박물관 건립.hwpx"]

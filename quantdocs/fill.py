@@ -1802,6 +1802,27 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 continue
         co_lab = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호|회\s*사)\s*[:：]?"
         rep_lab = r"대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?"
+        # '서약자 : 업체명      대표자  ○○○  인'(12/03 진주 서식 — 회사 자리엔 낱말 '업체명'만, 대표자 자리엔 ○○○) — 이름표 낱말을 지우고 회사명,
+        # ○○○ 자리에 대표자(빈칸은 넣은 글자 너비만큼 줄여 '인' 자리 유지)
+        word_ph = re.fullmatch(rf"\s*{signer}\s*(회\s*사\s*명|업\s*체\s*명|상\s*호)( {{2,}}){rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text)
+        if word_ph and _value("회사명", vault) and _value("대표자", vault):
+            company, name = _value("회사명", vault), _value("대표자", vault)
+
+            def fill_word(mm):
+                t = mm.group(2)
+                w = re.search(r"(회\s*사\s*명|업\s*체\s*명|상\s*호)( {2,})", t)
+                if w is None:
+                    return mm.group(0)
+                gap = " " * max(2, len(w.group(2)) - max(0, _span(company) - _span(w.group(1))))
+                t = t[:w.start()] + _mark(company) + gap + t[w.end():]
+                t = re.sub(rf"({rep_lab}\s*)({_PH})", lambda m2: m2.group(1) + _mark(name) + " " * max(1, _span(m2.group(2)) - _span(name)), t, count=1)
+                return mm.group(1) + t + mm.group(3)
+            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_word, xml[s:e], count=1, flags=re.S)
+            if seg != xml[s:e]:
+                seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+                edits.append((s, e, seg))
+                rep.filled.append(f"서명 줄 → {company} · 대표 {name}")
+                continue
         co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL})?\s*)?", text)
         rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL})?\s*", text) if n - lab_ph_at <= 2 else None
         if co_ph or rep_ph:

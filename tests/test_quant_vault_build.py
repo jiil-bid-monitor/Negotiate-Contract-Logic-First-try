@@ -5790,3 +5790,15 @@ def test_signer_table_name_seal_is_rep(tmp_path: Path):
     fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info=info))
     text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     assert text.count("홍길동") == 1 and re.search(r"성 명\|+: ?홍길동\|+\(인\)", text), text
+
+
+def test_signer_line_label_word_placeholder(tmp_path: Path):
+    """12/03 사용자 제보(진주 서약서): '서약자 : 업체명         대표자  ○○○  인' — 회사 자리엔 낱말 '업체명'만, 대표자 자리엔 ○○○.
+    기입란에 적힌 서식 글은 지우고 회사명·대표자를 넣음('인' 자리는 그대로)."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "s.hwpx", P("서약자 : 업체명         대표자  ○○○  인"))
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert re.search(r"서약자 : \(주\)가상 {2,}대표자  홍길동 +인", text) and "업체명" not in text and "○" not in text, text

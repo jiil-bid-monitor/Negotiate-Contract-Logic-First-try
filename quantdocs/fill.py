@@ -3864,6 +3864,10 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     if key is None and _sq(c.text) == "성명" and group is None \
                             and any(_sq(o.text) == "접수번호" for o in cells) and any(_label_key(o.text) == "회사명" for o in cells):
                         key = "대표자"  # 접수증 '접수번호 | 2026 - | 업체명 | __ / 주 소 / 성 명 | __ | 제출자'(11/18 사용자 요청 — 성명 = 대표자, 제출자는 비움)
+                    if key is None and _sq(c.text) == "성명" and group is None and c.row not in agent_rows \
+                            and any(o.row == c.row and o is not c and _SEAL_ONLY.match(_sq(o.text)) for o in cells) \
+                            and any(_label_key(o.text) == "회사명" for o in cells):
+                        key = "대표자"  # 서약서 끝 서명 표 '상 호 | : (주)… / 성 명 | : | (인)'(12/03 진주 서식 6) — 같은 줄에 도장 칸, 같은 표에 상호가 있으면 성명 = 대표자
                     if key is None and _sq(c.text) == "접수번호" and notice_no:
                         # '접 수 번 호 | 안성시 2026-'(11/23 사용자 요청) — 나라장터 참조번호 '안성시 공고 제2026-3071호'의 번호를 '-' 뒤에(서식 글 그대로, 연도가 같을 때만)
                         right = by_pos.get((c.row, c.col + c.colspan))

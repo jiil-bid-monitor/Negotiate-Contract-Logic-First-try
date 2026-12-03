@@ -5766,3 +5766,21 @@ def test_pledge_officer_rows_blank_and_tab_seal_name_size(tmp_path: Path):
     used = set(re.findall(r'charPrIDRef="(\d+)"', xml))
     heights = {re.search(rf'<hh:charPr id="{i}"[^>]*height="(\d+)"', head).group(1) for i in used}
     assert heights == {"1200"}, heights  # 값이 7pt로 줄지 않음
+
+
+def test_signer_table_name_seal_is_rep(tmp_path: Path):
+    """12/03 사용자 제보(진주 서식 6 서약서): 끝 서명 표 '주사무소 소재지 | : … / 상 호 | : (주)… / 성 명 | : | (인) / 생년월일(법인등록번호) | : …'에서
+    성명이 빔 — '성명'은 개인 칸 비움 규칙에 걸림. 같은 줄에 도장 칸, 같은 표에 상호가 있으면 성명 = 대표자. 도장 칸 없는 '성명'은 그대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    P = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    cell = lambda col, row, t: (f'<hp:tc><hp:subList>{P(t)}</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                                f'<hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    tbl = lambda rows: '<hp:p><hp:run><hp:tbl>' + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + '</hp:tbl></hp:run></hp:p>'
+    info = {"회사명": "(주)가상", "대표자": "홍길동"}
+    body = tbl([[cell(0, 0, "상 호"), cell(1, 0, ":"), cell(2, 0, "")],
+                [cell(0, 1, "성 명"), cell(1, 1, ":"), cell(2, 1, "(인)")]])
+    body += tbl([[cell(0, 0, "상 호"), cell(1, 0, "")], [cell(0, 1, "성 명"), cell(1, 1, "")]])
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info=info))
+    text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert text.count("홍길동") == 1 and re.search(r"성 명\|+: ?홍길동\|+\(인\)", text), text

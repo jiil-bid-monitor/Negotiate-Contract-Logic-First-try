@@ -5793,3 +5793,21 @@ def test_merge_keeps_head_when_fill_adds_paragraphs(tmp_path: Path):
     for t in ("[서식 1] 보안서약서", "솔바위골길 75", "[서식 2] 서약서", "내용 2"):
         assert t in xml
     assert xml.count("<hp:secPr/>") == 1
+
+
+def test_signer_company_placeholders_and_pledge_blanks(tmp_path: Path):
+    """12/03 사용자 지적(충북수학체험센터): 청렴서약서 '서 약 자 : ○○○사 대표 ○○○'·자체평가표 '서 약 자 : 제안업체명 대표 ○○○'의 회사 자리,
+    안전보건관리 준수 서약서 '대표자 :          인'(쌍점 + 괄호 없는 '인')·'(        )는 본 용역을 수행함에 있어'가 비었음."""
+    from quantdocs.fill import fill_hwpx
+
+    para = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (para("서 약 자 : ○○○사   대표 ○○○ (서명 또는 날인)") + para("서 약 자 : 제안업체명  대표 ○○○ (서명 또는 날인)")
+            + para("(         )는 본 용역을 수행함에 있어 위에 언급한 내용대로 계약을 성실히 이행할 것을 확약합니다.")
+            + para("                         대표자 :                인"))
+    for company, josa in (("(주)그리다", "는"), ("(주)지일", "은")):
+        v = vault.Vault({}, info={"회사명": company, "대표자": "홍길동"})
+        fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "po.hwpx", v)
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "po.hwpx").read("Contents/section0.xml").decode())
+        assert text.count(f"서 약 자 : {company}") == 2 and text.count("대표 홍길동") == 2, text
+        assert f"{company}{josa} 본 용역을" in text, text
+        assert re.search(r"대표자 : 홍길동\s+인", text), text

@@ -1693,7 +1693,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             continue
         # 쌍점 없는 서명 줄 '서 약 자          (인) (사용인감)'(서식 18 보안서약서) — 이름표와 (인) 사이 빈칸에 대표자 이름
         # '신청인(대표사)          (인)'(11/13 운리단길 별지서식 1 입찰참가신청서)도 같은 모양
-        bare = re.fullmatch(rf"\s*((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\([^()]{{1,10}}\))?))(\s{{3,}})((?:{_SEAL_TAIL}|인(?=\s*(?:[(（][^()（）]{{1,8}}[)）]\s*)*$)).*)", text, re.S)  # 괄호 없는 '서 약 자      인'(11/13 제천)·'인(사용인감)'(11/23 안성시)
+        bare = re.fullmatch(rf"\s*((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\([^()]{{1,10}}\))?)(?:\s*[:：])?)(\s{{3,}})((?:{_SEAL_TAIL}|인(?=\s*(?:[(（][^()（）]{{1,8}}[)）]\s*)*$)).*)", text, re.S)  # 괄호 없는 '서 약 자      인'(11/13 제천)·'인(사용인감)'(11/23 안성시)
+        if bare and re.search(r"[:：]\s*$", bare.group(1)) and not bare.group(3).startswith("인"):
+            bare = None  # 쌍점 + '(인)' 줄은 쌍점 서명 줄 규칙(_after_colon — ':' 자리·(인) 자리 고정)이 맡음. 쌍점 + 괄호 없는 '인'만 여기(12/03)
         if bare:
             sign_at.add(n)
         if bare and _value("대표자", vault):
@@ -1704,7 +1706,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 body = mm.group(2)
                 if done:
                     return mm.group(0)
-                m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?))( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
+                m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?)(?:\s*[:：])?)( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
                 if not m2:
                     return mm.group(0)
                 done.append(1)
@@ -1722,7 +1724,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 if cut:
                     lead = len(head) - len(head.lstrip(" "))
                     head = head[min(lead, cut):]
-                body = head + "  " + _mark(name) + " " * max(1, room - need) + tail
+                # 쌍점 뒤면 ': 이름'(값은 ':' 바로 옆 — 12/03 안전보건관리 준수 서약서 '대표자 :      인')
+                body = head + (" " if head.rstrip().endswith((":", "：")) else "  ") + _mark(name) + " " * max(1, room - need) + tail
                 return mm.group(1) + body + mm.group(3)
             seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_name, xml[s:e], flags=re.S)
             if seg != xml[s:e]:
@@ -1830,6 +1833,30 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 자리표시 → {company}")
                 lab_ph_at = n
+            continue
+        # 서약자 줄 회사 자리표시 '○○○사'·'제안업체명'(12/03 충북수학체험센터 청렴서약서·서약서 — '○○○회사·업체'만 알았음)
+        co_word = re.fullmatch(rf"\s*{signer}\s*({_PH}\s*사|제\s*안\s*업\s*체\s*명)\s+대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?\s*(?:{_PH}|[가-힣]{{2,4}})\s*(?:{_SEAL_TAIL}|[(（]서명[^()（）]*[)）])?\s*", text)
+        if co_word and _value("회사명", vault):
+            company, name = _value("회사명", vault), _value("대표자", vault)
+            seg = re.sub(rf"{_PH}\s*사(?=\s)|제\s*안\s*업\s*체\s*명", lambda mm: _mark(company), xml[s:e], count=1)
+            if name:
+                seg = re.sub(rf"(대\s*표(?:\s*자|\s*이\s*사)?(?:\s*[:：])?\s*){_PH}", lambda mm: mm.group(1) + _mark(name), seg, count=1)
+            if seg != xml[s:e]:
+                seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+                edits.append((s, e, seg))
+                rep.filled.append(f"서명 줄 자리표시 → {company}")
+            continue
+        # 서약 문장 첫머리 빈 괄호 '(          )는 본 용역을 수행함에 있어 …'(12/03 안전보건관리 준수 서약서) = 회사명
+        if re.match(r"\s*[(（]\s{3,}[)）]\s*(?:은|는|이|가)\s", text) and re.search(r"서약|확약|이행|준수", text) and _value("회사명", vault):
+            company = _value("회사명", vault)
+            last = re.sub(r"[^가-힣]", "", company)[-1:] or "가"
+            batchim = (ord(last) - 0xAC00) % 28 != 0  # 받침이면 '은·이'('(주)지일은'), 아니면 '는·가'('(주)그리다는')
+            pick = {"은": "은" if batchim else "는", "는": "은" if batchim else "는", "이": "이" if batchim else "가", "가": "이" if batchim else "가"}
+            seg = re.sub(r"[(（]\s{3,}[)）](\s*)(은|는|이|가)(?=\s)", lambda mm: _mark(company) + mm.group(1) + pick[mm.group(2)], xml[s:e], count=1)
+            if seg != xml[s:e]:
+                seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+                edits.append((s, e, seg))
+                rep.filled.append(f"서약 문장 빈 괄호 → {company}")
             continue
         # 서식에 '○○○업체 대표자 :   ○○○ (인)'처럼 자리표시가 미리 적힌 서명 줄(11/04 서식 19)
         # (11/13 사용자 요청) 앞에 이름표가 붙고 쌍점 없는 '서 약 자 : ○○○회사    대표 ○○○ (서명 또는 날인)'도

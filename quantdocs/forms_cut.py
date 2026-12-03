@@ -511,6 +511,12 @@ def _drop_blank_tail(body: str) -> str:
     return body
 
 
+def _sec_pr_only(para: str) -> bool:
+    """쪽 설정(secPr)만 담은 문단 — 글·표·그림이 없음(잘라 낸 서식 파일 맨 앞에 붙던 것)."""
+    return "secPr" in para and not re.search(r"<(?:[\w.-]+:)?t\b[^>]*>[^<]", para) \
+        and not re.search(r"<(?:[\w.-]+:)?(?:tbl|pic|rect|container)\b", para)
+
+
 def merge(path: Path, parts: list[tuple[CutForm, Path]], out: Path, fit_pages: bool = True) -> Path:
     """잘라 낸(채웠거나 양식 그대로인) 서식 파일들을 서식 순서대로 다시 한 HWPX로 — 담당자가 한글 파일 하나에서 직접 기입(11/03 사용자 요청).
 
@@ -552,7 +558,12 @@ def merge(path: Path, parts: list[tuple[CutForm, Path]], out: Path, fit_pages: b
                 if remap:
                     xml = re.sub(rf'{k["ref"]}="(\d+)"', lambda m, r=remap, a=k["ref"]: f'{a}="{r.get(m.group(1), m.group(1))}"', xml)
         paras = _top_paragraphs(xml)
-        body_paras = paras[-len(f.paras):]  # 채우기는 문단 안만 바꾸므로 문단 수는 그대로 — 앞의 쪽 설정 문단은 뺌
+        # 앞의 쪽 설정만 담은 문단은 뺌. 예전엔 '채우기는 문단 수를 안 바꿈'으로 보고 뒤에서 서식 문단 수만큼 셌는데,
+        # 긴 값을 다음 문단으로 넘기면(11/13 서명란 줄바꿈) 문단이 늘어 맨 앞 '[서식 N]' 줄이 잘렸음(12/03 충북수학체험센터 서식 4·5·13)
+        lead = 0
+        while lead < len(paras) - 1 and _sec_pr_only(xml[paras[lead].start:paras[lead].end]):
+            lead += 1
+        body_paras = paras[lead:] if len(paras) - lead >= len(f.paras) else paras[-len(f.paras):]
         if not body_paras:  # 문단을 못 읽은 서식 파일 — 만들기 전체가 멈추지 않게 이유를 알림(build가 서식별 파일로 내 줌)
             raise ValueError(f"서식 {f.no} 파일의 문단을 읽지 못함")
         body = _drop_blank_tail(_drop_sec_pr(xml[body_paras[0].start:body_paras[-1].end]))

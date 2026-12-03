@@ -4078,6 +4078,12 @@ def test_rep_mobile_only_in_representative_rows(tmp_path: Path):
                  [cell(1, 1, "업체명"), cell(2, 1, ""), cell(3, 1, "연 락 처"), cell(4, 1, "")]])
     out = run("d", deleg)
     assert "010-" not in out and "033-111-2222" in out, out
+    # 12/03 사용자 제보(진주 서식 5 대표자 선임계): '응모자(대표자)' 묶음 아래 '연 락 처 | 회  사 / 휴대폰' — 묶음 규칙이 먼저 키를 정해
+    # 칸이 통째로 비었음. 값 칸에 '회 사 / 휴대폰'이 적혀 있으면 두 줄 옆에 회사 전화
+    jinju = tbl([[cell(0, 0, "응모자", "(대표자)", rs=2), cell(1, 0, "업체명"), cell(2, 0, "")],
+                 [cell(1, 1, "연 락 처"), cell(2, 1, "회  사", "휴대폰")]])
+    out = run("j", jinju)
+    assert out.count("033-111-2222") == 2 and "010-" not in out, out
 
 
 def test_bond_amount_label_and_form_rate(tmp_path: Path):

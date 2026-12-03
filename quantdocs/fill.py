@@ -3838,7 +3838,11 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         lab = _sq(c.text)
                         if re.fullmatch(r"(?:대표자)?(?:성명|이름|성함)", lab):
                             key = "대표자"
-                        elif re.fullmatch(r"연락처|전화|전화번호|연락처\(전화\)", lab):
+                        elif re.fullmatch(r"연락처|전화|전화번호|연락처\(전화\)", lab) and not (
+                                lab == "연락처" and (rt := by_pos.get((c.row, c.col + c.colspan))) is not None and not rt.blank
+                                and re.search(r"휴대(?:폰|전화)|핸드폰", _sq(rt.text))):
+                            # 값 칸에 '회 사 / 휴대폰'이 미리 적혀 있으면 아래 '연락처 | 회 사 / 휴대폰' 규칙으로(12/03 진주 서식 5 — '응모자(대표자)' 묶음이라
+                            # 여기서 키가 정해져 그 규칙을 못 타고 칸이 비었음)
                             # (11/18 사용자 요청) 위임장 '응모 대표자 | … | 연 락 처 | __' = 대표자 개인 번호(QUANT_REP_MOBILE), 없으면 회사 전화
                             key = "대표자 휴대폰" if _value("대표자 휴대폰", vault) else "전화번호"
                     # 대표자 줄의 휴대폰 칸 = 대표자 휴대폰(.env QUANT_REP_MOBILE — 11/16 사용자 요청). 대표자 묶음 칸 아래이거나 같은 줄에

@@ -385,7 +385,13 @@ def _looks_ok(raw: bytes, name: str) -> bool:
         return raw[:2] == b"PK"
     if ext == ".hwp":
         return raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-    return not head.lstrip().lower().startswith((b"<!doctype", b"<html"))
+    if ext == ".xlsx":
+        return raw[:2] == b"PK"
+    if ext == ".xls":
+        return raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" or not head.lstrip().lower().startswith((b"<!doctype", b"<html"))
+    if not ext:  # 이름에 확장자가 없는 파일 — 내용이 PDF·압축일 때만
+        return b"%PDF" in head or raw[:2] == b"PK"
+    return False  # 예산서가 아닌 종류(점자 .brf 등, 12/03 서울 중구)
 
 
 def _unzip_pdfs(path: Path) -> None:

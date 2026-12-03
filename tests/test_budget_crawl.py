@@ -39,3 +39,36 @@ def test_title_download_link_and_year_only_from_label():
            E(2, "다운로드", href="/board/download.x?boardId=B1&fileSid=2027", label="예산총칙")]
     assert [e["idx"] for e in bc.candidates(els, "2027", True)] == [0]
     assert bc.candidates(els, "2027", False) == []
+
+
+def test_braille_download_skipped_and_only_merge():
+    """12/03 서울 중구 — 점자(.brf) 내려받기는 예산서가 아님. --only로 몇 곳만 돌리면 전체 표에서 그곳 줄만 바꿈."""
+    import budget_watch as bw
+    els = [E(0, "", href="javascript:exportBrl('brf', '예산현황');", label="새창으로 전자 점자 다운로드 페이지가 열림"),
+           E(1, "첨부파일", href="/cmm/fms/FileDown.do?atchFileId=F1&fileSn=0", label="pdf 다운로드")]
+    assert [e["idx"] for e in bc.candidates(els, "2027", year_picked=True)] == [1]
+    assert not bw._looks_ok(b"\x00braille", "예산현황.brf")
+    assert bw._looks_ok(b"%PDF-1.7 ...", "budget_plan")
+    old = [{"자치단체": "가", "상태": "없음"}, {"자치단체": "나", "상태": "없음"}]
+    got = bc.merge_rows(old, [{"자치단체": "나", "상태": "있음"}, {"자치단체": "다", "상태": "없음"}])
+    assert [(r["자치단체"], r["상태"]) for r in got] == [("가", "없음"), ("나", "있음"), ("다", "없음")]
+
+
+def test_settle_waits_for_late_file_list():
+    """12/03 당진 — 연도를 고른 뒤 파일 목록이 늦게 뜸. 화면이 다 뜬 뒤에 링크를 읽어야 함."""
+    import pytest
+    pw = pytest.importorskip("playwright.sync_api")
+    html = """<html><body><div id=x></div><script>
+      setTimeout(() => { document.getElementById('x').innerHTML =
+        '<a href="/cmm/fms/FileDown.do?atchFileId=F1" title="pdf 다운로드"><span>첨부파일</span></a>'; }, 1500);
+    </script></body></html>"""
+    with pw.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(**bc._chromium())
+        except Exception as err:  # noqa: BLE001
+            pytest.skip(f"브라우저 없음: {err}")
+        page = b.new_page()
+        page.set_content(html)
+        bc._settle(page, 1000)
+        assert len(bc.candidates(bc._elements(page), "2027", year_picked=True)) == 1
+        b.close()

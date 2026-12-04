@@ -1960,6 +1960,8 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .notice.live.compact .card-score b i { font-size: 13.5px; }
 .notice.live.compact .card-score small { display: inline; margin: 0; font-size: 13px; color: var(--muted); }
 .notice.live.compact .card-score .score-bar { display: none; }
+.card-score .task-flag { position: absolute; top: 100%; right: 0; margin-top: 6px; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--warn); }
+@media (max-width: 760px) { .card-score .task-flag { position: static; margin: 0; align-self: center; } }
 .notice.live.compact .facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 9px; font-size: 13.5px; }
 .notice.live.compact .facts { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 0; border: 0; }
 .notice.live.compact .facts div { padding: 0 14px; border-left: 1px solid var(--line); }
@@ -3495,6 +3497,9 @@ function applyFilters() {
   renderJumpNav();
 }
 
+/** 지일 핵심 과업이 3개 미만인 용역·물품 — 싱크로율 아래 '과업 다름 의심'(2026-12-04 사용자 결정, 제외에서 올린 공고는 안 붙임) */
+const isTaskSuspect = (n) => !!n.taskSuspect && !n.promoted;
+
 /**
  * 오른쪽 바로가기 — 목록이 길어 아래 칸까지 스크롤이 멀다(2026-10-01 요청).
  * 지금 목록에 있는 칸만 건수와 함께 보여 주고, 접힌 칸은 누르면 펼치면서 간다.
@@ -3638,6 +3643,7 @@ function scoreBoxHtml(n, open = false) {
       <b>${Math.round(n.maxScore * 100)}<i>%</i></b>
       <span class="score-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Math.round(n.maxScore * 100)))}%"></span></span>
       <small><u>싱크로율</u></small>
+      ${isTaskSuspect(n) ? `<span class="task-flag">과업 다름 의심</span>` : ""}
       <div class="score-why" role="dialog" aria-label="싱크로율 근거">${scoreWhyHtml(n)}</div>
     </div>`;
 }
@@ -3666,13 +3672,15 @@ function scoreWhyHtml(n) {
   const head = `<h4>싱크로율 근거</h4>
     <p class="meta">비교한 것: ${esc(s.docs_from === "첨부 전체" ? "공고 제목 + 첨부 공고문" : basis)}<br>${docs}${s.score == null ? "판정 불가: 비교할 과업 항목이 없습니다" : `가장 비슷한 과거 실적과의 유사도 ${Math.round(s.score * 100)}% · ${esc(s.level || "")}`}</p>`;
   const facets = Object.entries(s.tags || {}).filter(([, t]) => (t || []).length);
+  const found = isTaskSuspect(n) ? n.taskSuspect.found || [] : null;
+  const suspect = found ? `<p class="meta">과업 다름 의심 · 지일 핵심 과업 ${found.length}개${found.length ? `: ${found.map(esc).join(", ")}` : ""}</p>` : "";
   const profileHtml =
     `<h5>이 공고의 과업 프로필</h5>` +
     (facets.length
       ? `<dl class="profile">${facets.map(([f, ts]) => `<dt>${esc(f)}</dt><dd class="tags">${ts.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</dd>`).join("")}</dl>`
       : `<p class="meta">공고 글에서 과업 항목을 찾지 못했습니다.</p>`);
   const top = s.top || [];
-  if (!top.length) return head + profileHtml + `<p class="meta">비교할 과거 사업이 없습니다.</p>`;
+  if (!top.length) return head + suspect + profileHtml + `<p class="meta">비교할 과거 사업이 없습니다.</p>`;
   const rows = top
     .map((t, i) => {
       const shared = t.shared || [];
@@ -3685,7 +3693,7 @@ function scoreWhyHtml(n) {
       return `<li><b>${i + 1}. ${esc(t.title)}</b> (${esc(t.year)}): ${Math.round((t.score || 0) * 100)}%${tags}${ex}</li>`;
     })
     .join("");
-  return head + profileHtml + `<h5>비슷한 과거 사업</h5><p class="meta">꼬리표는 이 공고와 겹치는 과업 항목입니다.</p><ol>${rows}</ol>
+  return head + suspect + profileHtml + `<h5>비슷한 과거 사업</h5><p class="meta">꼬리표는 이 공고와 겹치는 과업 항목입니다.</p><ol>${rows}</ol>
     <p class="note">싱크로율 = 공고의 과업 프로필과 지일 과거 실적 프로필의 가중 코사인 유사도 중 최고값 (흔한 항목은 무게를 낮춰 셉니다).
     높음 ${Math.round(HIGH * 100)}% 이상 · 경계선 ${Math.round(LOW * 100)}% 이상 · 그 아래 낮음.</p>`;
 }

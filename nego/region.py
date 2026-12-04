@@ -53,7 +53,23 @@ _SIDO_RE = re.compile(
 _LOCATION_HINT_RE = re.compile(r"소재지|소재한|소재하는|주된\s*영업소|본점|본사|관내")
 # 지역 제한이 아니라 다른 뜻으로 시·도 이름이 나오는 문장
 # (실측: 남자현지사 제안요청서 "대구·경북 소재 업체와 공동으로 참여를 권장함" — 권장은 제한이 아니다)
-_NOT_LIMIT_RE = re.compile(r"공동수급|공동으로|분담|지역의무|구성원|하도급|납품\s*장소|설치\s*장소|현장|권장|권고|우대|가점|가산")
+# "다만 … 경기도에 본점 소재지를 둔 지역업체는 단독으로 입찰에 참가할 수 있습니다"(지역의무공동도급의 단독 참가 예외)도 제한이 아니다(2026-12-04 제보)
+_NOT_LIMIT_RE = re.compile(r"공동수급|공동으로|분담|지역의무|구성원|하도급|납품\s*장소|설치\s*장소|현장|권장|권고|우대|가점|가산|단독으로")
+# 줄머리 항목 표시 — 이런 줄만 새 문장으로 본다(PDF는 문장 중간에서 줄을 바꿔 근거 문장이 "(개인사업자는 위"에서 잘렸음, 2026-12-04 제보)
+_LINE_HEAD_RE = re.compile(r"\s*(?:[①-⑳※\-·•○◦▪□■ㅇ]|[가-하0-9]+\s*[.)]|\([가-하0-9]+\))")
+
+
+def _sentences(item: str) -> list[str]:
+    lines, cur = [], ""
+    for ln in item.split("\n"):
+        if cur and _LINE_HEAD_RE.match(ln):
+            lines.append(cur)
+            cur = ln
+        else:
+            cur = f"{cur} {ln}" if cur else ln
+    if cur:
+        lines.append(cur)
+    return [s for ln in lines for s in re.split(r"(?<=[.。])\s+", ln)]
 
 
 _SIGUNGU_RE = re.compile(r"([가-힣]{1,6}?(?:시|군|구))(?:(?![가-힣])|(?=에|의|내|소재))")  # "정선군에 있는", "정선군 내"
@@ -139,7 +155,7 @@ def from_api(regions: list[str], company: str | None) -> RegionCheck:
 def from_text(items: list[str], company: str | None) -> RegionCheck | None:
     """첨부 참가자격 항목에서 '주된 영업소의 소재지가 경기도에 있는 업체' 같은 문장을 찾는다."""
     for item in items:
-        for sentence in re.split(r"(?<=[.。])\s+|\n", item):
+        for sentence in _sentences(item):
             if not _LOCATION_HINT_RE.search(sentence) or _NOT_LIMIT_RE.search(sentence):
                 continue
             # 정규식이 긴 표기부터 맞춰서 "경기도"를 "경기"로 두 번 세지 않는다. 바로 뒤에 시·군이 붙으면 시·군까지

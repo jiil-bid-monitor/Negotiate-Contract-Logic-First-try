@@ -20,7 +20,10 @@ from pathlib import Path
 _TAG = re.compile(r"<(/?)((?:[\w.-]+:)?)(p|run|t|secPr)\b([^>]*?)(/?)>")
 # 서식 머리: 특수기호 하나 + 서식 N(호)(-M) + 특수기호 하나 — 괄호 모양을 가리지 않음(11/04 사용자 요청)
 # '[서식 1]'·'〔서식 1호〕'·'【별지서식 4-1】'·'[별지 제1호 서식]'(11/10 경남교육청 학생안전체험원 — '별지'가 끼면 못 잘랐음)
-_HEAD = re.compile(r"^[^\w\s]\s*(?:별\s*지\s*)?(?:서식\s*(?:제\s*)?(\d+)\s*호?\s*(?:[-–]\s*(\d+))?|제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서식)\s*[^\w\s]")
+# 괄호 없이 '별지 제1호 서식  사업수행능력평가서 표지'(12/04 국립김해박물관 제안요청서 — 머리를 못 찾아 '서식이 PDF에만 있음'으로 나왔음):
+# 줄 맨 앞이 '별지 제N호 서식' + 제목 글자일 때만(본문 속 '(서식13호)에 작성'은 줄 맨 앞이 아니라 안 걸림)
+_HEAD = re.compile(r"^(?:[^\w\s]\s*(?:별\s*지\s*)?(?:서식\s*(?:제\s*)?(\d+)\s*호?\s*(?:[-–]\s*(\d+))?|제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서식)\s*[^\w\s]"
+                   r"|별\s*지\s*제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서\s*식(?=\s*[가-힣(]))")
 
 
 # '【양식1】'(11/13 한국산업단지공단 제안요청서 — '서식' 대신 '양식'), 번호 없는 '【별첨】'(양식 목록 끝 묶음)
@@ -301,7 +304,7 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
                 continue
             if len(re.findall(r"[^\w\s](?:별지)?서식\d+", sq)) >= 2:  # 서식 목차 표 — 본문 아님
                 continue
-            no, sub_no = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            no, sub_no = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5) if m.group(i))
             heads.append((idx, no + (f"-{sub_no}" if sub_no else "")))
         if not heads:
             heads = _yangsik_heads(paras, xml)

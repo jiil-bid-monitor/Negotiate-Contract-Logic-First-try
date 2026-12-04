@@ -526,6 +526,12 @@ def _or_scope(item: str) -> tuple[bool, list[tuple[str, bool]]]:
     # 머리말은 "어느 하나"만 본다 — "산업디자인(… 중 1개 이상)로 등록하고 다음을 모두 갖춘 자 1) … 2) …"가 통째로 OR이 되지 않게
     if _has_or_marker(parts[0], _OR_MARKER_RE):
         return True, [(item, False)]
+    # 머리말 **마지막 줄**이 "다. 다음 각 호의 세부 품명 중 1개 이상"처럼 바로 아래 하위 항목(①②③)을 거는 표시면 그 하위 항목들이 한 묶음(OR)
+    # (2026-12-04 제보: 오천지역 구 상권 공공디자인 — "가. 디자인서비스 나. 버스승강장 다. 다음 각 호 중 1개 이상 ①퍼걸러 ②차양 ③기타조경시설물"이
+    # 넷 모두 필요로 나왔음. 가·나·다는 하위 항목 번호로 안 나누고 ①②③만 나눠, "다." 줄의 표시가 머리말에 남았던 것)
+    last = [ln for ln in parts[0].splitlines() if ln.strip()][-1:] or [""]
+    if marked(last[0]) and not re.search(r"모\s*두", last[0]):
+        return False, [(parts[0], False), ("".join(parts[1:]), True)]
     return False, [(parts[0], False)] + [(p, marked(p)) for p in parts[1:]]
 
 _CODE_HINT_RE = re.compile(r"업종\s*코드|세부\s*품명\s*번호|분류\s*번호|(?<!\d)\d{10}(?!\d)")
@@ -627,10 +633,14 @@ def _last_name_chunk(text: str) -> str:
 _CIRCLED_MARK_RE = re.compile(r"[①-⑳㉮-㉻㉠-㉭⑴-⒇⒜-⒵Ⓐ-Ⓩⓐ-ⓩ]\s*")
 
 
+# 이름표 앞에 남은 문장부호·글머리 기호 — "•퍼걸러"처럼 원문자(①)가 글머리 점·한글 전용 문자로 읽힌 경우도(2026-12-04 제보: 팝업 "× • 퍼걸러")
+_LEAD_PUNCT = r"^[\s,;，:：·•∙◦▪‧ㆍ・\-\[\ue000-\uf8ff]+"
+
+
 def drop_item_marks(label: str) -> str:
     """이름표 안 항목 기호(①·㉮·⑴ …)와 그 앞 조각을 뗀다 — 기호 뒤가 이름이다. 뒤에 남는 게 없으면 그대로."""
     tail = _CIRCLED_MARK_RE.split(label)[-1]
-    tail = re.sub(r"^[\s,;，:：·\-\[]+", "", tail)
+    tail = re.sub(_LEAD_PUNCT, "", tail)
     return tail if tail and not re.fullmatch(r"\(?[0-9]{4,10}\)?", tail) else label
 
 
@@ -647,7 +657,7 @@ def _truncate_label(name: str) -> str:
         if " " in name:  # 잘린 앞 단어 조각을 버리고 온전한 단어부터 남긴다
             name = name.split(" ", 1)[1]
     # 잘라낸 자리에 남은 문장부호("직접생산확인증명서 : 영상…" → ": 영상…")
-    return re.sub(r"^[\s,;，:：·\-\[]+", "", name)
+    return re.sub(_LEAD_PUNCT, "", name)
 
 
 def _split_group_entries(content: str, code_re: re.Pattern) -> list[tuple[int, str, str]]:

@@ -22,6 +22,19 @@ class TestCodeNameLists(unittest.TestCase):
         r = qualify.evaluate_attachment_text([item], {"5610150701"}, {"5610150701": "책장"}, {})
         self.assertEqual(names(r), [["소파(5610150201)"], ["회의용탁자(5610170601)"]])
 
+    def test_lettered_item_one_or_more_over_circled(self):
+        """오천지역 구 상권 공공디자인(12/04) — '다. 다음 각 호의 세부 품명 중 1개 이상 ①②③'이 넷 모두 필요로 나왔음."""
+        item = ("2. 「중소기업제품 구매촉진 및 판로지원에 관한 법률」 제9조 및 동법 시행령 제10조의 \n규정에 따라 다음의 직접생산확인증명서를 소지한 자\n"
+                "  가. 디자인서비스[세부품명번호: 8214150201]\n  나. 버스승강장[세부품명번호: 3022200301]\n"
+                "  다. 다음 각 호의 세부 품명 중 1개 이상\n    ①퍼걸러[세부품명번호: 4924151101]\n"
+                "    ②차양[세부품명번호: 3015190101]\n    ③기타조경시설물[세부품명번호: 4924159601]\n")
+        r = qualify.evaluate_attachment_text([item], {"8214150201"}, {"8214150201": "디자인서비스"}, {})
+        self.assertEqual(names(r), [["버스승강장(3022200301)"],
+                                    ["퍼걸러(4924151101)", "차양(3015190101)", "기타조경시설물(4924159601)"]])
+
+    def test_label_bullet_dropped(self):
+        self.assertEqual(qualify.drop_item_marks("• 퍼걸러"), "퍼걸러")
+
     def test_colon_label_and_item_wide_one_or_more(self):
         """상환능력 예측 모형 R26BD00303824 — '이름 미확인(7528)', '중 하나 이상'인데 모두 필요로 봤음."""
         item = ("ㅇ 입찰일 전일까지 다음의 업종* 중 하나 이상의 입찰자격을 등록한 업체\n"

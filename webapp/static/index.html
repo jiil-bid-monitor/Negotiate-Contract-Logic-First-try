@@ -4164,7 +4164,12 @@ const mark = (held, done) => (held ? ["lay-ok", "✓"] : done ? ["lay-spare", "�
 function reqBlocksHtml(all, mixed) {
   const blocks = [];
   // 필수 보유(하나뿐인 요건)는 한 칸에 — 미보유 먼저
-  const must = uniqBy(all.filter(isMustReq).map((r) => r.items[0]), (i) => i.label).sort((a, b) => Number(a.held) - Number(b.held));
+  // 첨부에서 찾은 보유 자격('보유 확인')도 다른 칸에 없으면 필수 보유 칸에 ✓로(2026-12-04 제보: '가. 디자인서비스'가 보유라 팝업에서 빠졌음 —
+  // 11/26 '보유 확인 칸 안 그림'은 따로 칸을 두지 않는 것, 겹치는 이름은 그대로 뺌)
+  const elsewhere = new Set(all.filter((x) => !isMustReq(x) && x.why !== "보유 확인")
+    .flatMap((x) => (x.combos ? x.combos.flatMap((c) => c.rows) : x.items)).map((i) => i.label));
+  const heldFound = all.filter((x) => x.why === "보유 확인").flatMap((x) => x.items).filter((i) => !elsewhere.has(i.label));
+  const must = uniqBy(all.filter(isMustReq).map((r) => r.items[0]).concat(heldFound), (i) => i.label).sort((a, b) => Number(a.held) - Number(b.held));
   if (must.length) {
     const h = must.length === 1 ? "필수 보유" : `필수 보유: ${must.length}개 모두 필요`;
     blocks.push(`<div class="lay-blk"><p class="lay-h">${h}</p><ul>${must.map((i) => {

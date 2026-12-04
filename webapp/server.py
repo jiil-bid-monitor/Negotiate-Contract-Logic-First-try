@@ -606,6 +606,13 @@ def make_handler(app: App):
                 return self._json({"running": False, "done": 0, "total": 0, "byNo": {}, "keepQualifications": [],
                                    "headquartersRegion": co.held_raw().get("companyRegion")})
             if url.path == "/api/ping":
+                # 열린 화면이 있다는 표시 — start.sh가 2분 안에 표시가 있으면 새 브라우저 탭을 안 엶(12/04)
+                try:
+                    mark = Path(".webapp_last_ping")
+                    if not mark.exists() or time.time() - mark.stat().st_mtime > 30:
+                        mark.write_text(str(int(time.time())), encoding="utf-8")
+                except OSError:
+                    pass
                 return self._json({"boot": app.boot})
             if url.path == "/api/participation":
                 if app.team_remote:

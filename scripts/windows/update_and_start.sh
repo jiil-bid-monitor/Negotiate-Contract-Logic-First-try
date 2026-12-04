@@ -33,4 +33,6 @@ trap - INT
 [ "$code" = 130 ] || exit "$code"
 echo
 echo "웹앱을 껐습니다."
+# 남은 창에서 웹앱을 다시 켜도 새 브라우저 탭이 열리지 않게(12/04 사용자 — 아이콘이 정한 OPEN_BROWSER가 남아 있었음)
+unset OPEN_BROWSER
 exec bash --login -i

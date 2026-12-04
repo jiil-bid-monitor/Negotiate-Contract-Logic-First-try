@@ -147,6 +147,8 @@ stop_old
 IP="$(lan_ip)"
 # 예전 서버가 켜져 있었으면 열려 있던 브라우저 창이 저절로 새로고침되므로(화면이 10초마다 서버를 확인) 새 창은 안 엶(12/04 사용자)
 [ "${WAS_RUNNING:-0}" = 1 ] && OPEN_BROWSER=0
+# 2분 안에 열린 화면이 서버를 확인했으면(서버가 꺼져 있었어도) 그 창이 다시 켜진 서버를 보고 새로고침함 — 새 탭 안 엶
+if [ -f .webapp_last_ping ] && [ -n "$(find .webapp_last_ping -mmin -2 2>/dev/null)" ]; then OPEN_BROWSER=0; fi
 while true; do
   "$PY" -u -m webapp &
   SERVER_PID=$!

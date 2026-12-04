@@ -686,7 +686,7 @@
 
   let LOG = [], EDITING = null;
   const day = (iso) => (iso ? iso.slice(0, 16).replace("T", " ") : "-");
-  // 표의 기록일은 날짜만 '11/24'(11/26 사용자 — 시각은 펼친 칸 '기록 시각')
+  // 표의 기록일은 날짜만 '11/24'(11/26 사용자 — 펼친 칸 '기록 시각'은 12/04 사용자 요청으로 뺌)
   const shortDay = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : "-");
   const logMatch = (r, q) => !q || [r.noticeNo, r.title, r.institution].join(" ").toLowerCase().includes(q);
   // 개찰 결과 칸(11/06) — 순위/참가 · 실제 사정률, 줄을 펼치면 1순위 업체·금액·차이
@@ -758,7 +758,6 @@
     const k = e.target && e.target.dataset && e.target.dataset.cmp;
     if (k) (e.target.open ? CMP_OPEN.add(k) : CMP_OPEN.delete(k));
   }, true);
-  const outIsActual = (res) => !!(res.outsource && res.own && res.own.amount != null && Math.abs(res.outsource.amount - res.own.amount) < 1);
   function outsourceBlock(r) {
     const res = r.result || {}, s = res.status === "완료" ? res.outsource : null;
     if (!s) return "";
@@ -850,16 +849,15 @@
       ${item("1순위 업체", w ? esc(w.name) : "-")}
       ${item("1순위 투찰금액", w && w.amount != null ? `${won(w.amount)}원` : "-")}
       ${item("1순위 투찰률", w && w.rate != null ? pct3(w.rate) : "-")}
-      ${outIsActual(res) ? "" : (() => {  // 지일 투찰금액 칸 아래에 낙찰하한가와 하한가 대비 차이(11/11 사용자 요청 — 칸 수는 그대로 9칸)
+      ${(() => {  // 지일 투찰금액 칸 아래에 낙찰하한가와 하한가 대비 차이(11/11 사용자 요청), 외주 금액으로 냈어도 지일 금액·투찰률·순위는 늘 보임(12/04 사용자 요청)
         const amt = o && o.amount != null ? o.amount : r.bid, fl = floorPrice(r);
         const sub = fl != null ? `<em class="res-floor">낙찰하한가 ${won(fl)}원 (${amt - fl >= 0 ? "+" : "−"}${won(Math.abs(amt - fl))})</em>` : "";
         return `<div><span>${lab} 투찰금액</span><b>${won(amt)}원${o && o.amount != null ? "" : " (기록)"}</b>${sub}</div>`;
       })()}
-      ${outIsActual(res) ? "" : item(`${lab} 투찰률`, o && o.rate != null ? pct3(o.rate) : "-")}
-      ${outIsActual(res) ? "" : item(`${lab} 순위`, o ? (o.rank != null ? `${o.rank}위 / ${res.bidderCount}곳` : o.underRank != null ? `하한선 미달 (${o.underRank}등)` : esc(o.remark || "순위 없음")) : "참가 기록 없음")}
+      ${item(`${lab} 투찰률`, o && o.rate != null ? pct3(o.rate) : "-")}
+      ${item(`${lab} 순위`, o ? (o.rank != null ? `${o.rank}위 / ${res.bidderCount}곳` : o.underRank != null ? `하한선 미달 (${o.underRank}등)` : esc(o.remark || "순위 없음")) : "참가 기록 없음")}
       ${item("예정가격 (실제)", res.plannedPrice != null ? `${won(res.plannedPrice)}원` : "-")}
       ${item("실제 사정률", pct3(res.assessmentRate))}
-      ${item("기록 시각", esc(day(r.recordedAt)))}
       ${item("기초금액", r.basis != null ? `${won(r.basis)}원` : "-")}
       ${item("하한율", r.lowerRate != null ? `${r.lowerRate}%` : "-")}
       ${!(res.status === "완료" && res.outsource) && r.outsource && outRate(r) != null ? item("외주 금액 사정률 (어림)", `약 ${outRate(r).toFixed(2)}%`) : ""}

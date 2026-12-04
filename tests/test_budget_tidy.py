@@ -139,3 +139,12 @@ def test_collect_into_category_folders(tmp_path):
     assert sorted(x.name for x in (to / "중앙부처" / "부처 사업설명자료").iterdir()) == [
         "문화체육관광부_2027 예산안_사업설명자료(1권).hwpx", "문화체육관광부_2027 예산안_사업설명자료(2권).hwpx"]
     assert [x.name for x in (to / "중앙부처" / "열린재정 사업설명자료").iterdir()] == ["문화체육관광부_국립체육박물관 건립.hwpx"]
+
+
+def test_final_budget_replaces_draft_names():
+    from pathlib import Path
+    import budget_tidy as bt
+    b = Path("/x/001_서울 중구_2027년")
+    fs = [b / "2027년도 예산(안).pdf", b / "2027년도 본예산 세입세출예산서.pdf", b / "2027 예산안 사업명세서.pdf"]
+    assert [f.name for f in bt.drafts_replaced(fs, b)] == ["2027년도 예산(안).pdf", "2027 예산안 사업명세서.pdf"]
+    assert bt.drafts_replaced([b / "2027년도 예산(안).pdf", b / "08.pdf"], b) == []  # 확정이 없으면 그대로

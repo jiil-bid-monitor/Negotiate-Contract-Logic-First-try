@@ -197,6 +197,21 @@ def check_year(root: Path, year: str) -> int:
     return 0
 
 
+_DRAFT_RE = re.compile(r"예산\s*\(?\s*안\s*\)?|\(안\)|가예산")
+_FINAL_RE = re.compile(r"확정|본예산|당초예산|의결")
+
+
+def drafts_replaced(files: list[Path], base: Path) -> list[Path]:
+    """같은 기관 폴더에 확정(본)예산 파일과 예산안 파일이 함께 있으면 예산안 쪽 — 이름(게시글 폴더 포함)으로만 가림.
+    확정 표시가 있는 파일이 하나도 없으면 빈 목록(예산안만 있을 땐 그대로)."""
+    def label(f: Path) -> str:
+        return re.sub(r"\s", "", str(f.relative_to(base)))
+    final = [f for f in files if _FINAL_RE.search(label(f)) and not _DRAFT_RE.search(label(f))]
+    if not final:
+        return []
+    return [f for f in files if _DRAFT_RE.search(label(f)) and f not in final]
+
+
 def category(org: str) -> str:
     """기관 분류 — 폴더 '시군구청 / 교육청 / 중앙부처'(12/03 사용자 — 바탕화면 '2027년도 예산안\\시군구청'처럼)."""
     if org.startswith("중앙 "):
@@ -234,6 +249,10 @@ def collect(root: Path, year: str, to: str | None = None) -> int:
             files = sorted((x for x in d.rglob("*") if x.is_file() and not JUNK_NAME.search(x.name)), key=_natural)
             other = [f for f in files if f.suffix.lower() == ".pdf" and _other_year(f, year)]
             files = [f for f in files if f not in other]
+            draft = drafts_replaced(files, d)
+            if draft:  # 확정(본)예산이 올라오면 예산안 파일은 통합본에서 뺌(12/04 — 매일 수집에서 안·확정이 한 통합본에 섞이지 않게)
+                print(f"  {org} — 확정예산이 있어 예산안 {len(draft)}개 뺌")
+                files = [f for f in files if f not in draft]
             pdfs = [f for f in files if f.suffix.lower() == ".pdf"]
             extra = [f for f in files if f not in pdfs]
             if other:

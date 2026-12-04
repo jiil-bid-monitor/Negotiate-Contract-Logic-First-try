@@ -94,6 +94,8 @@ class App:
         self.docscan = docscan or getattr(collector, "docscan", None)
         self.token = token
         self.static_version = static_version()
+        # 서버를 켤 때마다 바뀌는 값 — 열린 화면이 10초마다 보고 바뀌면 저절로 새로고침(2026-12-04 사용자: start.sh로 다시 켜면 기존 창이 새로고침)
+        self.boot = f"{int(time.time())}-{self.static_version}"
         # 참가여부·올리기 — 팀원 화면 모양(2026-10-19 화면 이식). 예전 sqlite 기록은 처음 한 번 옮겨 온다
         # backup_dir: 판단 기록을 한 부 더 둘 구글 드라이브 동기화 폴더 (webapp/backup.py, 환경변수 BACKUP_DIR)
         self.team = team or TeamStore(store.path.parent, legacy_db=store.path, titles=self._titles, backup_dir=backup_dir)
@@ -603,6 +605,8 @@ def make_handler(app: App):
                 # 첨부 읽기는 수집할 때 끝나 있다 — 화면이 기다릴 것이 없다
                 return self._json({"running": False, "done": 0, "total": 0, "byNo": {}, "keepQualifications": [],
                                    "headquartersRegion": co.held_raw().get("companyRegion")})
+            if url.path == "/api/ping":
+                return self._json({"boot": app.boot})
             if url.path == "/api/participation":
                 if app.team_remote:
                     return self._remote_participation("GET", co=co)

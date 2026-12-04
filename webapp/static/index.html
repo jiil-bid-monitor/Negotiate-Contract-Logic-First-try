@@ -7782,6 +7782,26 @@ document.addEventListener("submit", (ev) => {
 // 다른 사람이 바꾼 참가여부·판단·대화를 10초마다 받아온다 — 담당자끼리 거의 실시간으로 본다
 loadParticipation();
 setInterval(loadParticipation, 10000);
+// 서버가 다시 켜지면(start.sh·아이콘) 열려 있는 이 창을 저절로 새로고침(2026-12-04 사용자 요청 — 새 창을 열지 않고).
+// 글을 적는 중이거나 창(사유·도우미 등)이 열려 있으면 기다렸다가 다음 확인 때
+let SERVER_BOOT = null, BOOT_CHANGED = false;
+const busyTyping = () => {
+  const a = document.activeElement;
+  return (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value) || !!document.querySelector("dialog[open]");
+};
+async function checkServerBoot() {
+  try {
+    const r = await fetch("/api/ping", { cache: "no-store" });
+    if (!r.ok) return;
+    const { boot } = await r.json();
+    if (!boot) return;
+    if (SERVER_BOOT === null) SERVER_BOOT = boot;
+    else if (boot !== SERVER_BOOT) BOOT_CHANGED = true;
+  } catch { return; }  // 다시 켜지는 동안은 응답이 없음
+  if (BOOT_CHANGED && !busyTyping()) location.reload();
+}
+checkServerBoot();
+setInterval(checkServerBoot, 10000);
 
 // 텔레그램 '판단하러 가기' 링크(…#log) — 판단 기록 탭으로 바로
 // 주소 끝 #탭이름으로 그 탭을 바로 연다(#log 그대로) — 새 화면 시험판(/v2/)의 도구 단추가 쓴다(2026-11-16).

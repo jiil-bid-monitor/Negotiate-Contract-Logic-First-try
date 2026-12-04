@@ -441,3 +441,14 @@ def test_butim_page_title_drops_head_and_item():
     p = lambda cid, t: f'<hp:p><hp:run charPrIDRef="{cid}"><hp:t>{t}</hp:t></hp:run></hp:p>'
     body = p("1", "[붙임 4] 수행조직 및 업무분장") + p("1", "1. 프로젝트 수행 조직도 (예시)") + p("0", "본문 글") + p("0", "본문 글 둘")
     assert page_title(body, {"0": 1000, "1": 1600}) == "수행조직 및 업무분장"
+
+
+def test_page_title_repeated_line_not_joined():
+    """12/04 사용자: 국립김해박물관 서식 17 이름이 '개인정보 수집‧이용‧제공 동의서 개인정보 수집･이용･제공 동의서 (양식)' —
+    같은 크기로 제목을 한 번 더 적은 줄은 넘어간 제목 줄로 안 이음."""
+    from quantdocs.forms_cut import page_title
+
+    p = lambda cid, t: f'<hp:p><hp:run charPrIDRef="{cid}"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (p("1", "개인정보 수집‧이용‧제공 동의서") + p("1", "개인정보 수집･이용･제공 동의서 (양식)")
+            + p("0", "본문 글") + p("0", "본문 글 둘"))
+    assert page_title(body, {"0": 1000, "1": 1600}) == "개인정보 수집‧이용‧제공 동의서"

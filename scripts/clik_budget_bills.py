@@ -7,6 +7,8 @@
 응답 칸 이름(의회 이름·파일 이름 등)은 명세의 출력 표를 못 봐서, 모든 칸을 그대로 열로 씀.
   --download: 위에서 만든 원본 json의 의안마다 포털 화면(searchView)을 열어 첨부 링크를 찾아 받음
   → 저장 폴더 '첨부/{의회}_{제목}/', 받은 목록 '지방의회_{연도}예산안_첨부.xlsx', 화면 원문 '_화면/{DOCID}.html'(링크를 못 찾았을 때 고칠 근거).
+  --into 예산안폴더: (목록·첨부 받기까지 한 번에, 작업 폴더를 안 주면 '{예산안폴더}/_수집 작업/CLIK') 받은 첨부 중 그 해 예산서만(첫 쪽 연도·쪽 수 — 의안 표지·시정연설은 뺌) 골라 예산안 폴더의
+  시군구청·교육청에 '{지역 기관}_{연도} 예산안.pdf'로 넣음(budget_tidy --collect). 홈페이지에서 이미 받은 곳은 건드리지 않음.
 결과 파일은 회사 영업 자료 — 저장소에 올리지 않음.
 """
 
@@ -25,6 +27,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 URL = "https://clik.nanet.go.kr/openapi/bill.do"
 PAGE = 100
@@ -302,29 +305,108 @@ def write_rows(rows: list[dict], path: Path) -> None:
     wb.save(path)
 
 
+SIDO = {"서울특별시": "서울", "부산광역시": "부산", "대구광역시": "대구", "인천광역시": "인천", "광주광역시": "광주",
+        "대전광역시": "대전", "울산광역시": "울산", "세종특별자치시": "세종", "경기도": "경기", "강원특별자치도": "강원",
+        "강원도": "강원", "충청북도": "충북", "충청남도": "충남", "전북특별자치도": "전북", "전라북도": "전북",
+        "전라남도": "전남", "경상북도": "경북", "경상남도": "경남", "제주특별자치도": "제주"}
+MIN_PAGES = 30  # 이보다 짧은 PDF는 의안 표지·제안 설명·시정연설로 봄(12/02 — 첨부 대부분이 그랬음)
+
+
+def org_label(council: str, title: str) -> str:
+    """'서울특별시 서초구의회' → '서울 서초구', '충청남도의회' → '충남 본청', 교육비특별회계 의안이면 '충남 교육청'
+    (예산안 폴더의 기관 이름과 같게 — budget_tidy.category가 이 이름으로 시군구청·교육청을 나눔)."""
+    name = re.sub(r"\s+", " ", council or "").strip()
+    name = re.sub(r"의회$", "", name).strip()
+    sido = next((v for k, v in SIDO.items() if name.startswith(k) or name.startswith(v)), "")
+    rest = name
+    for k in sorted(SIDO, key=len, reverse=True):
+        if rest.startswith(k):
+            rest = rest[len(k):].strip()
+            break
+    if not sido:
+        return ""
+    if "교육비특별회계" in (title or "").replace(" ", "") or "교육" in rest:
+        return f"{sido} 교육청"
+    return f"{sido} {rest}" if rest else f"{sido} 본청"
+
+
+def budget_pdfs(folder: Path, year: str) -> list[Path]:
+    """의안 첨부 중 그 해 예산서 PDF — 압축은 풂, 첫 쪽에 다른 해가 적혔거나 짧은(표지·연설) PDF는 뺌."""
+    import budget_watch as bw
+    for z in list(folder.rglob("*.zip")):
+        bw._unzip_pdfs(z)
+    out = []
+    for f in sorted(folder.rglob("*.pdf")):
+        try:
+            from pypdf import PdfReader
+            pages = len(PdfReader(str(f)).pages)
+        except Exception:  # noqa: BLE001
+            continue
+        years = bw.doc_years(f)
+        if pages >= MIN_PAGES and (not years or year in years):
+            out.append(f)
+    return out
+
+
+def to_budget_folder(rows: list[dict], out: Path, year: str, to: str) -> int:
+    """받은 의안 첨부를 예산안 폴더로 — 홈페이지에서 이미 받은 기관(예산안 폴더에 '{기관}_{연도} 예산안…'이 있음)은 건너뜀."""
+    import shutil
+    import budget_tidy
+    stage = out / "_예산안으로" / "받은 예산서"
+    if stage.parent.exists():
+        shutil.rmtree(stage.parent)
+    n = 0
+    for i, r in enumerate(rows):
+        label = org_label(r.get("의회", ""), r.get("제목", ""))
+        src = out / "첨부" / _safe(f"{r.get('의회') or ''}_{r.get('제목', '')}")
+        if not label or not src.is_dir():
+            continue
+        cat = budget_tidy.category(label)
+        if any((Path(to) / cat).glob(f"{label}_{year} 예산안*")):
+            print(f"  {label} — 홈페이지에서 받은 것이 있어 건너뜀")
+            continue
+        pdfs = budget_pdfs(src, year)
+        if not pdfs:
+            print(f"  {label} — 예산서 없음(표지·연설·다른 해)")
+            continue
+        d = stage / f"{900 + i:03d}_{label}_{year}년"
+        d.mkdir(parents=True, exist_ok=True)
+        for f in pdfs:
+            shutil.copy2(f, d / f.name)
+        n += 1
+    if n:
+        budget_tidy.collect(stage.parent, year, to)
+    print(f"CLIK에서 예산안 폴더로 {n}곳")
+    return n
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default="output")
+    ap.add_argument("out", nargs="?", default="", help="작업 폴더(의안 목록·첨부) — --into만 주면 '{into}/_수집 작업/CLIK'")
     ap.add_argument("--year", default=str(date.today().year + 1))
     ap.add_argument("--from", dest="start", default=f"{date.today().year}1001")
     ap.add_argument("--to", dest="end", default=date.today().strftime("%Y%m%d"))
     ap.add_argument("--keyword", default="예산안")
     ap.add_argument("--download", action="store_true")
+    ap.add_argument("--into", dest="into", default="", help="그 해 예산서만 예산안 폴더(시군구청·교육청)로 — 목록·첨부 받기까지 한 번에")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    # --into만 주면 목록 → 첨부 → 예산안 폴더까지 한 번에, 작업 자료는 예산안 폴더 안 '_수집 작업/CLIK'(12/04 사용자 — budget_crawl --to와 같게)
+    out = Path(a.out) if a.out else (Path(a.into) / "_수집 작업" / "CLIK" if a.into else Path("output"))
     out.mkdir(parents=True, exist_ok=True)
-    if a.download:
+    if not a.download:
+        items = fetch(_key(), a.year, a.start, a.end, a.keyword)
+        (out / f"지방의회_{a.year}예산안_원본.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
+        write_xlsx(items, out / f"지방의회_{a.year}예산안.xlsx")
+        print(f"완료 — {a.year}년도 예산안 의안 {len(items)}건 → {out / f'지방의회_{a.year}예산안.xlsx'}")
+    if a.download or a.into:
         src = out / f"지방의회_{a.year}예산안_원본.json"
         if not src.exists():
             sys.exit(f"{src}가 없습니다 — 먼저 --download 없이 한 번 돌리세요")
         rows = download(json.loads(src.read_text("utf-8")), out)
         write_rows(rows, out / f"지방의회_{a.year}예산안_첨부.xlsx")
         print(f"완료 — 의안 {len(rows)}건, 파일 받은 의안 {sum(1 for r in rows if r['받은 파일'])}건 → {out / '첨부'}")
-        return
-    items = fetch(_key(), a.year, a.start, a.end, a.keyword)
-    (out / f"지방의회_{a.year}예산안_원본.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
-    write_xlsx(items, out / f"지방의회_{a.year}예산안.xlsx")
-    print(f"완료 — {a.year}년도 예산안 의안 {len(items)}건 → {out / f'지방의회_{a.year}예산안.xlsx'}")
+        if a.into:
+            to_budget_folder(rows, out, a.year, a.into)
 
 
 if __name__ == "__main__":

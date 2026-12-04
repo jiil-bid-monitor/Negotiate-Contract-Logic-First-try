@@ -32,3 +32,4 @@ vault/
 
 # Playwright MCP 스냅샷·스크린샷
 .playwright-mcp/
+.webapp_last_ping

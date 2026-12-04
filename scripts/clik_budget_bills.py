@@ -254,7 +254,10 @@ def download(items: list[dict], out: Path, wait: float = 0.5) -> list[dict]:
         row["의회"] = info["org"]
         folder = out / "첨부" / _safe(f"{info['org'] or field(it['list'], 'RASMBLY_ID')}_{title}")
         got, bad, size = [], [], 0
-        for n, link in enumerate(info["links"], 1):
+        kept = sorted(f for f in folder.glob("*") if f.is_file()) if folder.is_dir() else []
+        if kept:  # 지난번에 받아 예산서 본문만 남긴 의안 — 다시 받지 않음(12/04 — 충남 본청 zip 420MB)
+            got, size = [f.name for f in kept], sum(f.stat().st_size for f in kept)
+        for n, link in enumerate([] if kept else info["links"], 1):
             target = drm_url(op, link, url) if link.startswith("JS:") else urllib.parse.urljoin(url, link)
             if not target:
                 bad.append(link)
@@ -349,34 +352,50 @@ def budget_pdfs(folder: Path, year: str) -> list[Path]:
 
 
 def to_budget_folder(rows: list[dict], out: Path, year: str, to: str) -> int:
-    """받은 의안 첨부를 예산안 폴더로 — 홈페이지에서 이미 받은 기관(예산안 폴더에 '{기관}_{연도} 예산안…'이 있음)은 건너뜀."""
+    """받은 의안 첨부 중 예산서 본문만 남김(12/04 사용자 '예산서 본문 한정') — 본문이 없는 의안(표지·제안설명·시정연설)은 첨부 폴더째 지우고,
+    본문이 있는 의안도 본문 PDF만 남김(한글 표지·압축 원본은 지움). 같은 기관 의안은 한 통합본으로, 예산안 폴더(시군구청·교육청)에 넣음 —
+    홈페이지에서 이미 받은 기관은 예산안 폴더를 건드리지 않음. rows에 '예산서 본문' 칸을 채움."""
     import shutil
     import budget_tidy
     stage = out / "_예산안으로" / "받은 예산서"
     if stage.parent.exists():
         shutil.rmtree(stage.parent)
-    n = 0
-    for i, r in enumerate(rows):
-        label = org_label(r.get("의회", ""), r.get("제목", ""))
+    seen: dict[Path, list[Path]] = {}
+    for r in rows:
+        r["예산서 본문"] = ""
         src = out / "첨부" / _safe(f"{r.get('의회') or ''}_{r.get('제목', '')}")
-        if not label or not src.is_dir():
+        if not src.is_dir():
             continue
-        cat = budget_tidy.category(label)
-        if any((Path(to) / cat).glob(f"{label}_{year} 예산안*")):
+        if src not in seen:
+            seen[src] = budget_pdfs(src, year)
+            for f in sorted(src.rglob("*"), key=lambda x: -len(x.parts)):  # 본문 PDF 말고는 지움
+                if f.is_file() and f not in seen[src]:
+                    f.unlink()
+                elif f.is_dir() and not any(f.iterdir()):
+                    f.rmdir()
+            if not seen[src] and src.is_dir() and not any(src.iterdir()):
+                src.rmdir()
+        r["예산서 본문"] = "\n".join(f.name for f in seen[src])
+    by_label: dict[str, list[Path]] = {}
+    for r in rows:
+        label = org_label(r.get("의회", ""), r.get("제목", ""))
+        pdfs = seen.get(out / "첨부" / _safe(f"{r.get('의회') or ''}_{r.get('제목', '')}"), [])
+        if label and pdfs:
+            by_label.setdefault(label, [])
+            by_label[label] += [f for f in pdfs if f not in by_label[label]]
+    n = 0
+    for k, (label, pdfs) in enumerate(sorted(by_label.items())):
+        if any((Path(to) / budget_tidy.category(label)).glob(f"{label}_{year} 예산안*")):
             print(f"  {label} — 홈페이지에서 받은 것이 있어 건너뜀")
             continue
-        pdfs = budget_pdfs(src, year)
-        if not pdfs:
-            print(f"  {label} — 예산서 없음(표지·연설·다른 해)")
-            continue
-        d = stage / f"{900 + i:03d}_{label}_{year}년"
+        d = stage / f"{900 + k:03d}_{label}_{year}년"
         d.mkdir(parents=True, exist_ok=True)
         for f in pdfs:
-            shutil.copy2(f, d / f.name)
+            shutil.copy2(f, d / f"{f.parent.name[:40]}_{f.name}")
         n += 1
     if n:
         budget_tidy.collect(stage.parent, year, to)
-    print(f"CLIK에서 예산안 폴더로 {n}곳")
+    print(f"예산서 본문이 있는 의안 {sum(1 for r in rows if r['예산서 본문'])}건 · CLIK에서 예산안 폴더로 {n}곳")
     return n
 
 
@@ -403,10 +422,11 @@ def main(argv=None) -> None:
         if not src.exists():
             sys.exit(f"{src}가 없습니다 — 먼저 --download 없이 한 번 돌리세요")
         rows = download(json.loads(src.read_text("utf-8")), out)
-        write_rows(rows, out / f"지방의회_{a.year}예산안_첨부.xlsx")
         print(f"완료 — 의안 {len(rows)}건, 파일 받은 의안 {sum(1 for r in rows if r['받은 파일'])}건 → {out / '첨부'}")
-        if a.into:
+        if a.into:  # 예산서 본문만 남기고 표엔 본문 있는 의안 + 못 받은 의안(본문인지 모름)만(12/04 사용자)
             to_budget_folder(rows, out, a.year, a.into)
+            rows = [r for r in rows if r.get("예산서 본문") or r.get("못 받은 링크")]
+        write_rows(rows, out / f"지방의회_{a.year}예산안_첨부.xlsx")
 
 
 if __name__ == "__main__":

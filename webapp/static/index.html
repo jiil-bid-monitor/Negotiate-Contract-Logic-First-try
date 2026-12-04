@@ -1372,6 +1372,10 @@ footer b { color: var(--muted); }
 /* 조합 요건("A + B") 안의 미보유 면허 */
 .qtip .combo-miss { color: var(--urgent); }
 .qtip .or-in { color: var(--faint); font-weight: 400; }
+.qtip .ok-name { color: var(--good, #1b6e43); }
+.qtip li.lay-spare .ok-name { color: inherit; }
+.qtip ul.combo-sub { margin: 4px 0 2px 18px; padding: 0; list-style: none; }
+.qtip ul.combo-sub li { border-top: 0; padding: 2px 0; }
 .qtip li.lay-ok .combo-miss, .qtip li.lay-spare .combo-miss { color: inherit; }
 /* 서버가 새 화면 코드로 바뀌었는데 이 페이지는 예전 코드일 때 맨 위 안내 띠 */
 .reload-bar { position: sticky; top: 0; z-index: 50; display: flex; gap: 12px; align-items: center; justify-content: center;
@@ -4162,7 +4166,8 @@ const optHtml = (i, mixed) =>
   `${mixed && i.kind ? `<span class="grp">[${KIND_TAG[i.kind] || i.kind}]</span> ` : ""}${esc(i.label)}${i.via ? ` <span class="grp">← ${esc(i.via)}</span>` : ""}`;
 const mark = (held, done) => (held ? ["lay-ok", "✓"] : done ? ["lay-spare", "–"] : ["miss", "✗"]);
 
-function reqBlocksHtml(all, mixed) {
+const codeOf = (n) => (String(n).match(/\((\d{4}|\d{10})\)\s*$/) || [])[1];
+function reqBlocksHtml(all, mixed, heldCodes = new Set()) {
   const blocks = [];
   // 필수 보유(하나뿐인 요건)는 한 칸에 — 미보유 먼저
   // 첨부에서 찾은 보유 자격('보유 확인')도 다른 칸에 없으면 필수 보유 칸에 ✓로(2026-12-04 제보: '가. 디자인서비스'가 보유라 팝업에서 빠졌음 —
@@ -4185,19 +4190,33 @@ function reqBlocksHtml(all, mixed) {
   // '보유 확인'(첨부에서 찾은 보유 자격) 칸은 안 그림 — 필수 보유 칸의 ✓와 겹침(2026-11-26 사용자)
   for (const r of all.filter((x) => !isMustReq(x) && x.why !== "보유 확인")) {
     if (r.combos) {
+      // 조합 요건(12/04 사용자 결정): 경우의 수를 모두 한 줄씩('A ✗ + B ✓') — 8가지가 넘으면 방법별로 [ ]로 묶어 '중 하나'
       const combos = r.combos.map((c) => ({ ...c, rows: uniqBy(c.rows, (x) => x.label) }));
-      const done = combos.some((c) => c.held);
-      const line = (c) => {
-        const [cls, sym] = mark(c.held, done);
-        // 조합 안 한 칸에 대신 인정 업종이 붙으면('A 또는 B 또는 C') 괄호로 묶고 '또는'은 흐리게 — 면허 이름처럼 읽혀서(12/04 사용자 제보)
-        const orName = (label) => {
-          const names = String(label).split(" 또는 ");
-          return names.length > 1 ? `(${names.map(esc).join('<span class="or-in"> 또는 </span>')})` : esc(label);
-        };
-        const text = c.rows.map((x) => `<span class="${x.held ? "" : "combo-miss"}">${orName(x.label)}</span>${x.via ? ` <span class="grp">← ${esc(x.via)}</span>` : ""}`).join(" + ");
-        return `<li class="${cls}">${sym} ${text}</li>`;
-      };
-      blocks.push(`<div class="lay-blk"><p class="lay-h">아래 방법 중 하나를 갖추면 충족: ${done ? "보유로 충족" : "미보유"}</p><ul>${combos.map(line).join(LAY_OR)}</ul></div>`);
+      const alts = (x) => String(x.label).split(" 또는 ");
+      const has = (n, x) => (alts(x).length === 1 ? !!x.held : heldCodes.has(codeOf(n)));
+      const nm = (n, ok) => `<span class="${ok ? "ok-name" : "combo-miss"}">${esc(n)} ${ok ? "✓" : "✗"}</span>`;
+      const cases = uniqBy(combos.flatMap((c) => c.rows.reduce((acc, x) => acc.flatMap((a) => alts(x).map((n) => [...a, [n, has(n, x)]])), [[]])),
+        (cs) => cs.map(([n]) => n).join("+"));
+      const done = cases.some((cs) => cs.every(([, ok]) => ok));
+      const state = (ok) => (ok ? ["lay-ok", "✓"] : done ? ["lay-spare", "–"] : ["miss", "✗"]);
+      if (cases.length <= 8) {
+        const lines = cases.map((cs) => {
+          const [cls, sym] = state(cs.every(([, ok]) => ok));
+          return `<li class="${cls}">${sym} ${cs.map(([n, ok]) => nm(n, ok)).join('<span class="or-in"> + </span>')}</li>`;
+        });
+        blocks.push(`<div class="lay-blk"><p class="lay-h">아래 ${cases.length}가지 중 하나를 갖추면 충족: ${done ? "보유로 충족" : "미보유"}</p><ul>${lines.join(LAY_OR)}</ul></div>`);
+      } else {
+        const ms = combos.map((c, k) => {
+          const parts = c.rows.map((x, j) => {
+            const names = alts(x);
+            const inner = names.map((n) => nm(n, has(n, x))).join('<span class="or-in"> / </span>') + (names.length > 1 ? '<span class="or-in"> 중 하나</span>' : "");
+            return `<li>${j ? '<span class="or-in">+ </span>' : ""}[ ${inner} ]</li>`;
+          }).join("");
+          const [cls, sym] = state(c.rows.every((x) => alts(x).some((n) => has(n, x))));
+          return `<li class="${cls}">${sym} 방법 ${k + 1}<ul class="combo-sub">${parts}</ul></li>`;
+        });
+        blocks.push(`<div class="lay-blk"><p class="lay-h">아래 방법 중 하나를 갖추면 충족: ${done ? "보유로 충족" : "미보유"}</p><ul>${ms.join(LAY_OR)}</ul></div>`);
+      }
     } else if (r.any_of) {
       const items = uniqBy(r.items, (i) => i.label);
       const done = items.some((i) => i.held);
@@ -4230,7 +4249,9 @@ function qualPartInfo(n, p, noShare = false, legend = true) {
     if (all.length) {
       const mixed = all.some((r) => new Set((r.items || []).map((i) => i.kind)).size > 1);
       title = `${esc(p.name)} ${all.length}건: 충족 ${ok.length} · 미달 ${miss.length}`;
-      body = reqBlocksHtml(all, mixed);
+      // 보유 자격 코드 — 조합 칸 대신 인정 업종 하나하나에 ✓·✗(12/04)
+      const heldCodes = new Set([...(p.held || []), ...ok.flatMap((r) => (r.items || []).filter((i) => i.held).map((i) => i.label))].map(codeOf).filter(Boolean));
+      body = reqBlocksHtml(all, mixed, heldCodes);
     } else if ((p.held || []).length) {
       title = "보유로 충족한 자격";
       body = `<ul>${p.held.map((x) => `<li class="lay-ok">✓ ${esc(x)}</li>`).join("")}</ul>`;

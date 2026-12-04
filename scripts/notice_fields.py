@@ -1,11 +1,12 @@
 """공고번호 하나의 나라장터 입찰공고 응답 칸을 전부 보여 줌 — 화면 값이 API 어느 칸에 오는지 확인용(2026-12-04: '2단계경쟁입찰' 칸 찾기).
 
 서버 PC(저장소 폴더, .env에 NARA_SERVICE_KEY):
-  set -a && source .env && set +a && py scripts/notice_fields.py R26BK01871744 [찾을낱말 …]
+  py scripts/notice_fields.py R26BK01871744 [찾을낱말 …]   (.env의 NARA_SERVICE_KEY를 직접 읽음)
 공사·물품·용역 조회를 다 해 보고, 빈 칸 빼고 '칸 이름 = 값'을 찍음. 찾을 낱말(기본: 2단계·규격·최저가)이 든 칸은 맨 앞에 ★.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -21,11 +22,18 @@ def main(argv: list[str] | None = None) -> int:
     if not argv:
         print(__doc__)
         return 2
+    try:  # Git Bash에서 한글이 깨지지 않게(12/04 — cp949로 찍혀 ▒로 나왔음)
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+    if not os.environ.get("NARA_SERVICE_KEY"):  # 'source .env'는 빈칸 든 값을 명령으로 실행함 — 파이썬에서 그 줄만 읽음
+        from quantdocs.vault import read_env
+        os.environ["NARA_SERVICE_KEY"] = read_env("NARA_SERVICE_KEY") or ""
     no = argv[0].split("-")[0].strip()
     words = argv[1:] or ["2단계", "규격", "최저가"]
     config = load_config()
     if not config.api.service_key:
-        print("NARA_SERVICE_KEY가 없습니다 — 'set -a && source .env && set +a' 뒤에 다시")
+        print("NARA_SERVICE_KEY가 없습니다 — 저장소 폴더 .env에 NARA_SERVICE_KEY 줄이 있는지 확인")
         return 1
     client = bidcalc.make_client(config.api)
     found = 0

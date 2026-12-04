@@ -1371,6 +1371,7 @@ footer b { color: var(--muted); }
 /* ── 2026-10-19 통합: 이 레포 판정 자료 표시 ── */
 /* 조합 요건("A + B") 안의 미보유 면허 */
 .qtip .combo-miss { color: var(--urgent); }
+.qtip .or-in { color: var(--faint); font-weight: 400; }
 .qtip li.lay-ok .combo-miss, .qtip li.lay-spare .combo-miss { color: inherit; }
 /* 서버가 새 화면 코드로 바뀌었는데 이 페이지는 예전 코드일 때 맨 위 안내 띠 */
 .reload-bar { position: sticky; top: 0; z-index: 50; display: flex; gap: 12px; align-items: center; justify-content: center;
@@ -4166,9 +4167,13 @@ function reqBlocksHtml(all, mixed) {
   // 필수 보유(하나뿐인 요건)는 한 칸에 — 미보유 먼저
   // 첨부에서 찾은 보유 자격('보유 확인')도 다른 칸에 없으면 필수 보유 칸에 ✓로(2026-12-04 제보: '가. 디자인서비스'가 보유라 팝업에서 빠졌음 —
   // 11/26 '보유 확인 칸 안 그림'은 따로 칸을 두지 않는 것, 겹치는 이름은 그대로 뺌)
-  const elsewhere = new Set(all.filter((x) => !isMustReq(x) && x.why !== "보유 확인")
-    .flatMap((x) => (x.combos ? x.combos.flatMap((c) => c.rows) : x.items)).map((i) => i.label));
-  const heldFound = all.filter((x) => x.why === "보유 확인").flatMap((x) => x.items).filter((i) => !elsewhere.has(i.label));
+  // 다른 칸에 나온 자격은 코드로 비교 — 조합 칸은 'A(3244) 또는 B(3243)'처럼 이름표가 이어져 이름으로는 못 맞췄음
+  // (12/04 제보: '비디오물제작업(3244)'이 '아래 방법 중 하나' 칸에도 있는데 필수 보유로 또 나옴)
+  const codesOf = (label) => (String(label).match(/\((\d{4}|\d{10})\)/g) || []).map((m) => m.slice(1, -1));
+  const elsewhere = new Set(all.filter((x) => x.why !== "보유 확인")
+    .flatMap((x) => (x.combos ? x.combos.flatMap((c) => c.rows) : x.items)).flatMap((i) => [i.code, ...codesOf(i.label)]).filter(Boolean));
+  const heldFound = all.filter((x) => x.why === "보유 확인").flatMap((x) => x.items)
+    .filter((i) => ![i.code, ...codesOf(i.label)].filter(Boolean).some((c) => elsewhere.has(c)));
   const must = uniqBy(all.filter(isMustReq).map((r) => r.items[0]).concat(heldFound), (i) => i.label).sort((a, b) => Number(a.held) - Number(b.held));
   if (must.length) {
     const h = must.length === 1 ? "필수 보유" : `필수 보유: ${must.length}개 모두 필요`;
@@ -4184,7 +4189,12 @@ function reqBlocksHtml(all, mixed) {
       const done = combos.some((c) => c.held);
       const line = (c) => {
         const [cls, sym] = mark(c.held, done);
-        const text = c.rows.map((x) => `<span class="${x.held ? "" : "combo-miss"}">${esc(x.label)}</span>${x.via ? ` <span class="grp">← ${esc(x.via)}</span>` : ""}`).join(" + ");
+        // 조합 안 한 칸에 대신 인정 업종이 붙으면('A 또는 B 또는 C') 괄호로 묶고 '또는'은 흐리게 — 면허 이름처럼 읽혀서(12/04 사용자 제보)
+        const orName = (label) => {
+          const names = String(label).split(" 또는 ");
+          return names.length > 1 ? `(${names.map(esc).join('<span class="or-in"> 또는 </span>')})` : esc(label);
+        };
+        const text = c.rows.map((x) => `<span class="${x.held ? "" : "combo-miss"}">${orName(x.label)}</span>${x.via ? ` <span class="grp">← ${esc(x.via)}</span>` : ""}`).join(" + ");
         return `<li class="${cls}">${sym} ${text}</li>`;
       };
       blocks.push(`<div class="lay-blk"><p class="lay-h">아래 방법 중 하나를 갖추면 충족: ${done ? "보유로 충족" : "미보유"}</p><ul>${combos.map(line).join(LAY_OR)}</ul></div>`);

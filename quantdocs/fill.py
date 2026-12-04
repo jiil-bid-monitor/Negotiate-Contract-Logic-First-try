@@ -3402,8 +3402,9 @@ def agency_notice_no(texts: dict[str, str]) -> tuple[str, str] | None:
         m = re.search(r"공\s*고\s*제\s*(\d{4})\s*[-–]\s*(\d{1,6})\s*호", texts[name] or "")
         if m:
             return m.group(1), m.group(2)
-    # 나라장터 참조번호는 '공고 제'를 안 적기도 함 — '화성시 공원녹지사업소 2026-214호'(12/04 사용자 제보: 접수번호 칸 '제2026-   호'가 비었음)
-    m = re.fullmatch(r"\s*[가-힣()\s]{0,30}?(?:제\s*)?(\d{4})\s*[-–]\s*(\d{1,6})\s*호?\s*", texts.get("참조번호") or "")
+    # 나라장터 참조번호는 '공고 제'를 안 적기도 함 — '화성시 공원녹지사업소 2026-214호'(12/04 사용자 제보: 접수번호 칸 '제2026-   호'가 비었음).
+    # 앞뒤 글은 상관없이 '-' 앞 연도(4자리)·뒤 번호(12/04 사용자 — '-'는 늘 들어가니 그 앞뒤 숫자로)
+    m = re.search(r"(?<!\d)(20\d{2})\s*[-–]\s*(\d{1,6})(?!\d)", texts.get("참조번호") or "")
     if m:
         return m.group(1), m.group(2)
     return None

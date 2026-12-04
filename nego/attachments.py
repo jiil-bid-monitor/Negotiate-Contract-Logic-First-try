@@ -684,13 +684,26 @@ def _render_paragraph(p: ET.Element) -> str:
             continue
         for child in run:
             if child.tag.endswith("}t"):
-                if child.text:
-                    parts.append(child.text)
+                parts.append(_t_text(child))
             elif child.tag.endswith("}tbl"):
                 table_text = _render_table(child)
                 if table_text:
                     parts.append("\n" + table_text)
     return "".join(parts)
+
+
+# <hp:t> 안 인라인 태그 — 글자 대신 쓰는 빈칸·줄바꿈. 그 **뒤 글자(tail)**도 읽어야 한다(2026-12-04 제보: '<hp:t><hp:fwSpace/>  가. </hp:t>'에서
+# '가.'가 통째로 빠져 초성리 보도블럭 공고의 '가. 건설엔지니어링업 4966·4967·4968' 항목이 참가자격 항목으로 안 잡혔음)
+_INLINE_TEXT = {"tab": " ", "fwSpace": " ", "nbSpace": " ", "hyphen": "-", "lineBreak": "\n"}
+
+
+def _t_text(t: ET.Element) -> str:
+    out = [t.text or ""]
+    for sub in t:
+        out.append(_INLINE_TEXT.get(sub.tag.rsplit("}", 1)[-1], ""))
+        out.append(sub.text or "" if sub.tag.rsplit("}", 1)[-1] not in _INLINE_TEXT else "")
+        out.append(sub.tail or "")
+    return "".join(out)
 
 
 def _render_table(tbl: ET.Element) -> str:

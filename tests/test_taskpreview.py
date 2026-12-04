@@ -51,5 +51,15 @@ class TaskPreviewTest(unittest.TestCase):
             self.assertEqual(got[2][0], "과업 다름 의심")
 
 
+class MviewTaskSuspectTest(unittest.TestCase):
+    def test_item_flags_only_low_core_service_or_goods(self):
+        from webapp import mview
+        payload = TaskPreviewTest().payload()
+        got = {c["notice_no"]: mview._task_suspect(c) for c in payload["candidates"]}
+        self.assertEqual(got, {"R1": None, "R2": {"found": ["보고회"]}, "R3": None, "R4": None, "R5": None})
+        row = mview.notices({"id": 1, "params": {"days": 7}, **payload}, {}, {})["items"]
+        self.assertEqual({r["noticeNo"]: r["taskSuspect"] for r in row}["R2"], {"found": ["보고회"]})
+
+
 if __name__ == "__main__":
     unittest.main()

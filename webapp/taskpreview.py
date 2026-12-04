@@ -36,6 +36,7 @@ CORE: tuple[tuple[str, str], ...] = (
     ("공간범위", "체험실"), ("공간범위", "전시실"),
 )
 WORK_TYPES = ("용역", "물품")
+TASK_MIN = 3  # 이 개수 미만이면 과업 다름 의심 — 웹앱 칸과 미리 보기 기본값(12/04 사용자 결정)
 
 
 def core_found(tags: dict[str, list[str]] | None) -> list[str]:
@@ -92,7 +93,7 @@ def rows_of(payload: dict[str, Any], minimum: int, part: dict[str, dict[str, Any
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="py -m webapp.taskpreview",
                                  description="지일 핵심 과업이 적은 용역·물품 공고가 최근 수집 결과에 몇 건인가")
-    ap.add_argument("--min", type=int, default=3, help="핵심 과업이 이 개수 미만이면 '과업 다름 의심' (기본 3)")
+    ap.add_argument("--min", type=int, default=TASK_MIN, help="핵심 과업이 이 개수 미만이면 '과업 다름 의심' (기본 3)")
     ap.add_argument("--db", default=os.environ.get("WEBAPP_DB", "data/webapp.sqlite3"))
     ap.add_argument("--run", type=int, help="수집 결과 번호 (없으면 최신)")
     ap.add_argument("--out", default=os.environ.get("OUTPUT_DIR", "output"))

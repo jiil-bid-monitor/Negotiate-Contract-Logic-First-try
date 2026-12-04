@@ -3470,6 +3470,7 @@ function applyFilters() {
     { key: "사전규격", note: "아직 공고 전 단계: 의견 제출과 사전 준비 대상입니다" },
   ];
 
+  const suspects = [];
   $("liveResults").innerHTML = groups
     .map(({ key, note }) => {
       // 담당자가 고른 정렬 (LIVE_SORTS) — 기본은 자격등록 마감 순
@@ -3481,7 +3482,10 @@ function applyFilters() {
       // 불참으로 판단한 공고는 수집 공고 탭에서 뺌 — 판단 기록 탭에서만 봄(11/26 사용자 요청, 11/24 접힌 '불참' 칸을 대체).
       // 이 화면에서 방금 판단한 공고는 사유를 고르는 동안 제자리에 둔다. 참가여부 필터로 '불참'을 고르면 보임.
       const hides = filters.part !== "불참";
-      const rest = hides ? list.filter((n) => !(partOf(n) === "불참" && !TOUCHED.has(n.noticeNo))) : list;
+      const kept = hides ? list.filter((n) => !(partOf(n) === "불참" && !TOUCHED.has(n.noticeNo))) : list;
+      // 지일 핵심 과업이 적은 용역·물품은 아래 '과업 다름 의심' 칸으로(2026-12-04 사용자 결정) — 올린 공고는 그대로
+      suspects.push(...kept.filter(isTaskSuspect));
+      const rest = kept.filter((n) => !isTaskSuspect(n));
       if (rest.length === 0) return "";
       return `
         <div class="group" id="${key === "본공고" ? "grpMain" : "grpPre"}">
@@ -3491,8 +3495,26 @@ function applyFilters() {
           ${rest.map(renderNotice).join("")}
         </div>`;
     })
-    .join("");
+    .join("") + taskSuspectGroup(suspects);
   renderJumpNav();
+}
+
+/** '과업 다름 의심' 칸 — 접힌 채, 펼침 상태는 다시 그려도 그대로(찾는 중이면 펼침) */
+const isTaskSuspect = (n) => !!n.taskSuspect && !n.promoted;
+let TASK_OPEN = false;
+function taskSuspectGroup(list) {
+  if (!list.length) return "";
+  const open = TASK_OPEN || !!($("liveQ").value || "").trim();
+  return `<details class="group off-group" id="grpTask" ${open ? "open" : ""} ontoggle="TASK_OPEN = this.open">
+    <summary><h2>과업 다름 의심 <span class="group-n">${list.length}건</span></h2></summary>
+    ${list.map(renderNotice).join("")}
+  </details>`;
+}
+function taskSuspectBadge(n) {
+  if (!isTaskSuspect(n)) return "";
+  const found = n.taskSuspect.found || [];
+  return tipBadge("", `지일 핵심 과업 ${found.length}개`, "지일 핵심 과업",
+    `<p>${found.length ? `찾은 과업: <b>${found.map(esc).join(", ")}</b>` : "찾은 과업 없음"}</p>`);
 }
 
 /**
@@ -3504,6 +3526,7 @@ const JUMPS = [
   { id: "grpProduct", label: "세부품명 공고" },
   { id: "grpMain", label: "본공고" },
   { id: "grpPre", label: "사전규격" },
+  { id: "grpTask", label: "과업 다름 의심" },
   // 화면에 놓인 순서와 같아야 한다 — markJump가 이 순서로 '지금 보는 칸'을 고른다
   { id: "reviewGroup", label: "검토필요" },
 ];
@@ -3707,6 +3730,7 @@ function renderNotice(n) {
       <div class="badges">
         ${promotedBadge(n)}
         ${briefingBadge(n)}
+        ${taskSuspectBadge(n)}
         <span class="kind-line">${n.bidMethodCategory ? bidMethodBadge(n) : ""}${businessTypeBadge(n)}</span>
         ${n.reNotice ? reNoticeBadge() : ""}
         ${overseasBadges(n)}

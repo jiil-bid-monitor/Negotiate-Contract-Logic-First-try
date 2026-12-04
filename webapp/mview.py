@@ -97,6 +97,13 @@ def _steps(c: dict[str, Any], held_names: dict[str, str]) -> list[dict[str, Any]
     return steps
 
 
+def _task_suspect(c: dict[str, Any]) -> dict[str, Any] | None:
+    """과업 다름 의심이면 {found: [찾은 핵심 과업]}, 아니면 None. 공사·첨부 못 읽음·과업 태그 없음은 판단 안 함."""
+    from .taskpreview import TASK_MIN, judge
+    verdict, found = judge(c, TASK_MIN)
+    return {"found": found} if verdict == "과업 다름 의심" else None
+
+
 def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any] | None = None) -> dict[str, Any]:
     """카드 한 장(ui.ts decorate와 noticeSummary를 합친 모양) + 이 레포 판정 자료(qual·sync·지역·확인 필요 칩)."""
     sync = c.get("sync") or {}
@@ -155,6 +162,8 @@ def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any]
         "hasAttachmentText": bool(c.get("has_attachment_text")),
         "scopeItems": c.get("scope_items") or [],
         "sync": sync,
+        # 지일 핵심 과업이 3개 미만인 용역·물품 — 목록 아래 '과업 다름 의심' 칸으로(2026-12-04 사용자 결정, webapp/taskpreview)
+        "taskSuspect": _task_suspect(c),
         "maxScore": sync.get("score") or 0,
         "basis": "제목+과업내용" if sync.get("basis") == "과업 원문" else "제목",
         "promoted": promoted,

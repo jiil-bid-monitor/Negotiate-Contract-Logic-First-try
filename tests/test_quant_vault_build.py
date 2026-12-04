@@ -5897,3 +5897,22 @@ def test_receipt_number_from_ref_no_without_gonggo(tmp_path: Path):
     fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", v, notice_no=no)
     text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
     assert "제2026-214" in text and "호" in text, text
+
+
+def test_bare_byeolji_form_heads(tmp_path: Path):
+    """12/04 사용자 제보(국립김해박물관 세계유산 특별전 제안요청서): 서식 머리가 괄호 없이 '별지 제1호 서식  사업수행능력평가서 표지'라
+    하나도 못 찾아 한글 첨부가 있는데도 '서식이 PDF에만 있음' → 줄 맨 앞 '별지 제N호 서식 + 제목'도 머리. 본문 '(서식13호)에 작성'은 아님."""
+    from quantdocs import build, forms_cut
+
+    para = lambda t, brk="0": f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = tmp_path / "rfp.hwpx"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/header.xml", '<hh:head xmlns:hh="h" secCnt="1"><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"></hh:charPr></hh:charProperties></hh:head>')
+        z.writestr("Contents/section0.xml", f'<hs:sec>{para("- 모든 질의는 서면질의서(서식13호)에 작성하여 제출")}'
+                                            f'{para("별지 제1호 서식  사업수행능력평가서 표지", "1")}{para("업체명")}'
+                                            f'{para("별지 제2호 서식  제안사의 일반현황", "1")}{para("대표자")}</hs:sec>')
+    forms = forms_cut.cut(src, tmp_path / "cut")
+    assert [f.no for f in forms] == ["1", "2"]
+    assert build._form_heads(src) == 2
+    assert not build._hwp_needed(["1", "2"], [src], {})

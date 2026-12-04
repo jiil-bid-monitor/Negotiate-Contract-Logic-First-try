@@ -89,3 +89,17 @@ class TestCodeNameLists(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSquareBracketCode(unittest.TestCase):
+    def test_name_before_square_bracket_code(self):
+        """2026-12-04 대구과학기술고 가구제작설치 R26BK01866208 — '가정용싱크대[5215165001]'가 이름 미확인이었음."""
+        item = ("2) 「국가종합전자조달시스템 입찰참가자격등록규정」에 의하여 반드시 입찰 마감일 전일까지 "
+                "사물함[5610152001], 가정용싱크대[5215165001], 책상[5610170301]을 제조 물품으로 입찰 참가 등록한 업체")
+        self.assertEqual(qualify._extract_code_requirements(item), [
+            ("5610152001", "사물함(5610152001)"),
+            ("5215165001", "가정용싱크대(5215165001)"),
+            ("5610170301", "책상(5610170301)"),
+        ])
+        self.assertEqual(qualify._extract_code_requirements("가정용 싱크대 [5215165001]"),
+                         [("5215165001", "가정용 싱크대(5215165001)")])

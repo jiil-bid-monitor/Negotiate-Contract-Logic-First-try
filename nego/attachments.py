@@ -592,7 +592,7 @@ def _extract_pdf_text(data: bytes) -> str:
     failed = 0
     for i, page in enumerate(reader.pages):
         try:
-            pages.append(page.extract_text() or "")
+            pages.append(_unspace_letters(page.extract_text() or ""))
         except Exception as err:  # pypdf가 던지는 예외 타입이 일정하지 않다 (KeyError 등)
             log.warning("PDF %d/%d페이지 텍스트 추출 실패: %s", i + 1, total, err)
             pages.append(f"[※ {i + 1}페이지 텍스트 추출 실패 — 이 페이지는 원본 파일에서 직접 확인해야 합니다]")
@@ -602,6 +602,20 @@ def _extract_pdf_text(data: bytes) -> str:
         raise AttachmentError(f"PDF 모든 페이지({total}개) 텍스트 추출 실패")
 
     return "\n\n".join(pages).strip()
+
+
+def _unspace_letters(text: str) -> str:
+    """글자마다 빈칸 하나, 낱말 사이 빈칸 둘로 뽑히는 PDF(2026-12-04: 인천국제공항 안전체험교육장 공고문 — '소 프 트 웨 어 사 업 자
+    ( … 업 종 코 드  1 4 6 9 )')를 되돌림. 빈칸으로 나뉜 조각 대부분(85% 이상)이 한 글자인 쪽만 — 빈칸 하나는 지우고 둘 이상은 하나로.
+    이대로면 업종코드·세부품명번호를 숫자로 못 읽고 금지 문장('대기업 … 참여 제한')도 못 알아봄."""
+    tokens = text.split()
+    if len(tokens) < 40 or sum(1 for t in tokens if len(t) == 1) < len(tokens) * 0.85:
+        return text
+    out = []
+    for line in text.split("\n"):
+        parts = re.split(r"( {2,})", line)
+        out.append("".join(" " if re.fullmatch(r" {2,}", p) else p.replace(" ", "") for p in parts))
+    return "\n".join(out)
 
 
 def _patch_missing_descendant_fonts(reader) -> int:

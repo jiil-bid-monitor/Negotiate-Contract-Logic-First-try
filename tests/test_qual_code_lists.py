@@ -32,6 +32,14 @@ class TestCodeNameLists(unittest.TestCase):
         self.assertEqual(names(r), [["버스승강장(3022200301)"],
                                     ["퍼걸러(4924151101)", "차양(3015190101)", "기타조경시설물(4924159601)"]])
 
+    def test_label_junk_trimmed(self):
+        """12/04 이름표 점검 — 앞 '】 및 【'·'‘'·'는 ', 뒤 ' :'·'-', 낱말 사이 빈칸 여럿."""
+        d = qualify.drop_item_marks
+        self.assertEqual(d("】 및 【측량업(기타-수치지도제작업)(5029)"), "측량업(기타-수치지도제작업)(5029)")
+        self.assertEqual(d("정보   시스템유지관리서비스 :(8111189901)"), "정보 시스템유지관리서비스(8111189901)")
+        self.assertEqual(d("는 건설엔지니어링업(설계,사업관리-일반)(4967)"), "건설엔지니어링업(설계,사업관리-일반)(4967)")
+        self.assertEqual(d("산업디자인전문회사(환경디자인분야)(4442)"), "산업디자인전문회사(환경디자인분야)(4442)")
+
     def test_label_bullet_dropped(self):
         self.assertEqual(qualify.drop_item_marks("• 퍼걸러"), "퍼걸러")
 

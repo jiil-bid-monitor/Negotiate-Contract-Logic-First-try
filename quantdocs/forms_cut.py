@@ -219,6 +219,9 @@ def page_title(body_xml: str, heights: dict[str, int], source: str = "") -> str:
     for h, t, ok in paras[i + 1:i + 4]:  # 줄이 넘어간 제목
         if h != best or not ok or re.match(r"\s*(?:\d{1,2}|[가-하])\s*[.)]\s|\s*[①-⑳]", t):
             break  # 번호 붙은 항목('1. 프로젝트 수행 조직도')은 제목이 넘어간 줄이 아님(11/23)
+        done, nxt = keyof("".join(lines)), keyof(t)
+        if done in nxt or nxt in done:  # 같은 제목을 한 번 더 적은 줄('… 동의서' / '… 동의서 (양식)' — 12/04 국립김해박물관)
+            break
         lines.append(t)
     words = " ".join(lines).split()
     if len(src) >= 8:  # 파일 이름에 이어서 나오는 낱말 묶음(공고명)은 뺌

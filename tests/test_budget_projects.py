@@ -178,3 +178,18 @@ def test_garbled_text_page_goes_to_ocr():
     assert not bp.no_text(normal)
     # 숫자 위주 쪽(총괄표)도 한글 머리가 조금만 있으면 OCR 안 함
     assert not bp.no_text("세출 총괄 " + "1,234,567 2,345,678 " * 20)
+
+
+def test_paddle_boxes_used_instead_of_tesseract(tmp_path, monkeypatch):
+    import json
+    import budget_projects as bp
+    pdf = tmp_path / "시군구청" / "강원 원주시_2027 예산안.pdf"
+    pdf.parent.mkdir()
+    pdf.write_bytes(b"%PDF")
+    d = pdf.parent / bp.OCR_DIR / pdf.stem
+    d.mkdir(parents=True)
+    (d / "p0001.json").write_text(json.dumps([{"t": "1,234", "s": 0.9, "b": [500, 100, 560, 120]},
+                                               {"t": "202 여비", "s": 0.9, "b": [10, 102, 100, 122]}]), encoding="utf-8")
+    got = bp.paddle_pages(pdf, [0])
+    assert got and "202 여비 1,234" in got[0]
+    assert bp.paddle_pages(pdf, [0, 1]) is None  # 다 안 읽었으면 Tesseract로

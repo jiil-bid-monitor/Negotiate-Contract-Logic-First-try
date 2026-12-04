@@ -434,6 +434,35 @@ def _ocr_kind(text: str) -> str:
     return k
 
 
+OCR_DIR = "_OCR_paddle"  # scripts/paddle_budget_ocr.py 결과 — PDF 옆 '_OCR_paddle/{PDF 이름}/p0001.json'
+
+
+def paddle_text(boxes: list[dict]) -> str:
+    """PaddleOCR 글 상자 → 줄 글. 세로 가운데가 상자 높이 절반 안이면 같은 줄, 줄 안은 왼쪽부터 빈칸으로 이음."""
+    items = sorted(((b["b"][1] + b["b"][3]) / 2, b["b"][3] - b["b"][1], b["b"][0], b["t"]) for b in boxes if b.get("t"))
+    lines: list[list] = []
+    for cy, h, x, t in items:
+        if lines and abs(cy - lines[-1][0]) <= max(h, lines[-1][1]) * 0.5:
+            line = lines[-1]
+            line[2].append((x, t))
+            line[0] = (line[0] * (len(line[2]) - 1) + cy) / len(line[2])
+        else:
+            lines.append([cy, h, [(x, t)]])
+    return "\n".join(" ".join(t for _, t in sorted(words)) for _, _, words in lines)
+
+
+def paddle_pages(path: Path, which: list[int]) -> dict[int, str] | None:
+    """GPU PaddleOCR로 미리 읽은 쪽 — 필요한 쪽이 다 있을 때만(없으면 Tesseract로)."""
+    d = path.parent / OCR_DIR / path.stem
+    files = {i: d / f"p{i + 1:04d}.json" for i in which}
+    if not which or not all(f.exists() for f in files.values()):
+        return None
+    try:
+        return {i: ocr_clean(paddle_text(json.loads(f.read_text(encoding="utf-8")))) for i, f in files.items()}
+    except (OSError, json.JSONDecodeError, KeyError, IndexError):
+        return None
+
+
 def no_text(page: str) -> bool:
     """OCR할 쪽 — 글이 거의 없거나(글자가 선으로 그려짐), 글자는 많은데 한글이 거의 없음
     (12/03 곡성 — 화면엔 '정주지원 사업추진 19,770'인데 뽑은 글은 'iOS- HIîß :4 94:', 글꼴 대응표가 깨짐)."""
@@ -454,8 +483,12 @@ def extract(path: Path) -> dict:
     # 글자가 모양으로 그려진 PDF(동두천·양양 등)·글꼴 대응표가 깨진 PDF(곡성) — 그런 쪽이 절반 넘으면 그 쪽들만 OCR
     empty = [i for i, p in enumerate(pages) if no_text(p)]
     ocr = len(empty) > len(pages) * 0.5
+    engine = ""
     if ocr:
-        got = ocr_pages(path, empty)
+        got = paddle_pages(path, empty)
+        engine = "paddle" if got is not None else "tesseract"
+        if got is None:
+            got = ocr_pages(path, empty)
         if got is None:
             return {"file": str(path), "version": VERSION, "pages": len(pages), "projects": [],
                     "error": "글자가 모양으로 그려진 PDF — Tesseract(한국어)가 없어 못 읽음"}
@@ -477,7 +510,7 @@ def extract(path: Path) -> dict:
     return {"file": str(path), "version": VERSION, "sido": sido, "org": org,
             "form": ("표준" if len(std) >= len(seoul) else "서울식") + (" (OCR)" if ocr else ""), "pages": len(pages),
             "projects": projects, "checked": ok, "seconds": round(time.time() - t0, 1), "text_check": TEXT_CHECK,
-            **({"ocr_version": OCR_VERSION} if ocr else {})}
+            **({"ocr_version": OCR_VERSION, "ocr_engine": engine, "ocr_pages": empty} if ocr else {})}
 
 
 def candidates(result: dict, words: list[str], exc: dict, check: set[str] | frozenset = frozenset()) -> list[dict]:
@@ -573,31 +606,38 @@ def write_xlsx(results: list[dict], out: Path, words, exc, check: set[str] | fro
     return len(rows)
 
 
-def scan_pages(path: Path) -> tuple[int, int]:
-    """(전체 쪽, OCR이 필요한 쪽) — extract와 같은 기준(no_text)."""
+def scan_pages(path: Path) -> tuple[int, list[int]]:
+    """(전체 쪽, OCR이 필요한 쪽 번호들(0부터)) — extract와 같은 기준(no_text)."""
     pages = bs._pages(path)
-    return len(pages), sum(1 for p in pages if no_text(p))
+    return len(pages), [i for i, p in enumerate(pages) if no_text(p)]
 
 
 def list_scan(root: Path) -> int:
     """폴더(하위 포함) PDF 중 OCR할 파일 — 필요한 쪽이 절반 넘으면 extract가 그 쪽들만 OCR함(12/04 사용자 '스캔본만 추려서').
     결과는 화면과 그 폴더 '_스캔본_목록.txt'."""
     files = sorted(p for p in root.rglob("*") if p.suffix.lower() == ".pdf" and not p.name.startswith("~"))
-    lines, need = [], 0
+    lines, need, plan = [], 0, {}
     for i, p in enumerate(files, 1):
+        if OCR_DIR in p.parts:
+            continue
         try:
-            total, empty = scan_pages(p)
+            total, empty_pages = scan_pages(p)
         except Exception as err:  # noqa: BLE001
             lines.append(f"못 읽음\t{p.relative_to(root)}\t{type(err).__name__}")
             continue
+        empty = len(empty_pages)
         scan = total and empty > total * 0.5
-        need += empty if scan else 0
+        if scan:
+            need += empty
+            plan[str(p.relative_to(root))] = empty_pages
         lines.append(f"{'스캔본' if scan else ('일부' if empty else '글자 있음')}\t{p.relative_to(root)}\t{empty}/{total}쪽")
         print(f"[{i}/{len(files)}] {lines[-1]}", flush=True)
     scans = [ln for ln in lines if ln.startswith("스캔본")]
     head = f"OCR할 PDF {len(scans)}개 · {need}쪽 (Tesseract 쪽당 약 1.5초 ≈ {need * 1.5 / 3600:.1f}시간)"
     (root / "_스캔본_목록.txt").write_text(head + "\n\n" + "\n".join(scans + [""] + [ln for ln in lines if ln not in scans]),
                                        encoding="utf-8")
+    # GPU PaddleOCR(scripts/paddle_budget_ocr.py)가 읽을 쪽 목록
+    (root / "_스캔본_쪽.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
     print("\n" + head)
     for ln in scans:
         print("  " + ln)
@@ -640,13 +680,20 @@ def main(argv: list[str] | None = None) -> int:
     if forms:
         files = [p for p in files if str(p) not in forms
                  or str(forms[str(p)].get("form", "")).startswith(("표준", "서울식", "못 읽음"))]
-    def stale(r: dict) -> bool:  # OCR 파일은 OCR 읽기를 고친 판(OCR_VERSION)이 바뀌면 다시 — 표준 파일은 그대로
+    def stale(r: dict, p: Path) -> bool:  # OCR 파일은 OCR 읽기를 고친 판(OCR_VERSION)이 바뀌면 다시 — 표준 파일은 그대로
+        if ("OCR" in r.get("form", "") or "Tesseract" in r.get("error", "")) and r.get("ocr_engine") != "paddle" \
+                and (p.parent / OCR_DIR / p.stem).is_dir():
+            # GPU PaddleOCR 결과가 그 파일 OCR 쪽을 다 덮으면 그걸로 다시(12/04) — 쪽 목록을 모르는 예전 기록은 한 번 다시 읽음
+            pages = r.get("ocr_pages")
+            if pages is None or all((p.parent / OCR_DIR / p.stem / f"p{i + 1:04d}.json").exists() for i in pages):
+                return True
         if r.get("version") != VERSION or ("OCR" in r.get("form", "") and r.get("ocr_version") != OCR_VERSION):
             return True
         # 글꼴이 깨진 쪽을 OCR하기 전(TEXT_CHECK)에 읽어 세부사업이 0개였던 파일만 한 번 더(12/03 곡성)
         return not r.get("projects") and "error" not in r and r.get("text_check") != TEXT_CHECK
 
-    todo = [p for p in files if stale(cache.get(str(p), {}))]
+    files = [p for p in files if OCR_DIR not in p.parts]
+    todo = [p for p in files if stale(cache.get(str(p), {}), p)]
     print(f"읽을 PDF {len(files)}개 — 새로 읽을 것 {len(todo)}개 (동시에 {args.workers}개)")
     done = 0
     with ProcessPoolExecutor(max_workers=args.workers) as ex:

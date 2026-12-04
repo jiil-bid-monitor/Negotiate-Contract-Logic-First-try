@@ -637,11 +637,29 @@ _CIRCLED_MARK_RE = re.compile(r"[①-⑳㉮-㉻㉠-㉭⑴-⒇⒜-⒵Ⓐ-Ⓩⓐ-�
 _LEAD_PUNCT = r"^[\s,;，:：·•∙◦▪‧ㆍ・\-\[\ue000-\uf8ff]+"
 
 
+# 이름표 앞뒤 찌꺼기(2026-12-04 이름표 점검 qual_audit — 수집 공고 254건): 앞 '】 및 【'·'【'·'‘'·'는 '·'과 ', 뒤 ' :'·'-', 낱말 사이 빈칸 여럿
+_LEAD_JUNK_RE = re.compile(r"^(?:[\s,;，:：·•∙◦▪‧ㆍ・\-\[\]【】〔〕「」『』‘’“”'\"\ue000-\uf8ff]+|(?:및|또는|혹은|그리고|는|은|과|와|를|을)\s+)")
+_TAIL_JUNK_RE = re.compile(r"[\s,;，:：·\-–\[【〔「『‘“]+$")
+
+
+def _tidy_name(name: str) -> str:
+    name = re.sub(r"\s{2,}", " ", name).strip()
+    while (m := _LEAD_JUNK_RE.match(name)) and m.end() < len(name):
+        name = name[m.end():]
+    return _TAIL_JUNK_RE.sub("", name)
+
+
 def drop_item_marks(label: str) -> str:
-    """이름표 안 항목 기호(①·㉮·⑴ …)와 그 앞 조각을 뗀다 — 기호 뒤가 이름이다. 뒤에 남는 게 없으면 그대로."""
+    """이름표 안 항목 기호(①·㉮·⑴ …)와 그 앞 조각을 뗀다 — 기호 뒤가 이름이다. 뒤에 남는 게 없으면 그대로.
+    앞뒤 찌꺼기(괄호 조각·조사·쌍점)도 뗌 — 맨 뒤 '(코드)'는 그대로."""
     tail = _CIRCLED_MARK_RE.split(label)[-1]
     tail = re.sub(_LEAD_PUNCT, "", tail)
-    return tail if tail and not re.fullmatch(r"\(?[0-9]{4,10}\)?", tail) else label
+    out = tail if tail and not re.fullmatch(r"\(?[0-9]{4,10}\)?", tail) else label
+    m = re.search(r"\(([0-9]{4,10})\)$", out)
+    name = _tidy_name(out[: m.start()] if m else out)
+    if not name:
+        return out
+    return f"{name}({m.group(1)})" if m else name
 
 
 def _truncate_label(name: str) -> str:

@@ -5881,3 +5881,19 @@ def test_signature_slots_any_shape(tmp_path: Path):
         assert "홍길동" in text and "○" not in text and "[" not in text, (line, text)
         if i < 3:
             assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명", text), (line, text)
+
+
+def test_receipt_number_from_ref_no_without_gonggo(tmp_path: Path):
+    """12/04 사용자 제보(화성 우리꽃식물원) — 참조번호 '화성시 공원녹지사업소 2026-214호'('공고 제' 없음)라 접수번호 '제2026-   호'가 비었음."""
+    from quantdocs.fill import agency_notice_no, fill_hwpx
+
+    c = lambda col, row, t: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                             f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    body = ("<hp:p><hp:run><hp:tbl><hp:tr>" + c(0, 0, "접   수   번   호") + c(1, 0, " 제2026-          호") + "</hp:tr><hp:tr>"
+            + c(0, 1, "업  체  명") + c(1, 1, "") + "</hp:tr></hp:tbl></hp:run></hp:p>")
+    no = agency_notice_no({"참조번호": "화성시 공원녹지사업소 2026-214호"})
+    assert no == ("2026", "214")
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", v, notice_no=no)
+    text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
+    assert "제2026-214" in text and "호" in text, text

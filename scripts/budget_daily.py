@@ -1,5 +1,5 @@
-"""예산안 매일 자동 수집 — 시·군·구 홈페이지 → 교육청·중앙부처 홈페이지 → CLIK 의안 첨부를 차례로 돌려 예산안 폴더에 넣음(2026-12-04 사용자 결정:
-매일 오전 9시, 알림 없음, 수집만 — 사업 후보 뽑기는 안 함).
+"""예산안 매일 자동 수집 — 시·군·구 홈페이지 → 교육청·중앙부처 홈페이지 → CLIK 의안 첨부 → 열린재정 중앙부처 목록을 차례로 돌려 예산안 폴더에 넣음(2026-12-04 사용자 결정:
+매일 오전 9시 30분, 알림 없음, 수집만 — 사업 후보 뽑기는 안 함).
 
 서버 PC에서:  py scripts/budget_daily.py --to "C:\\Users\\HJE\\Desktop\\99_영업자료\\1.예산서\\2027년도 예산안"
 매일 실행 등록은 scripts/windows/setup_budget_daily.ps1. 받은 파일은 건너뛰므로 새로 올라온 예산안만 더해짐.
@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         ("교육청·중앙부처 홈페이지", ["scripts/budget_crawl.py", str(work / "교육청·부처"), "--to", str(to),
                                   "--boards", "config/budget_boards_agency.csv", *year]),
         ("CLIK 의안 첨부", ["scripts/clik_budget_bills.py", "--into", str(to), *year, "--from", f"{int(y) - 1}1001"]),
+        # 열린재정 중앙부처 세부사업 목록(정부안·국회확정 금액) — 목록 엑셀만, 사업설명자료(--docs)는 오래 걸려 손으로(12/04 사용자)
+        ("열린재정 중앙부처 목록", ["scripts/openfiscal_budget.py", "--to", str(to), *year]),
     ]
     before = snapshot(to)
     started = datetime.now()

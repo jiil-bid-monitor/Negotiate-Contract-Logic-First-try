@@ -1,15 +1,15 @@
-﻿# 서버 PC: 예산안 매일 자동 수집을 Windows 작업 스케줄러에 등록(2026-12-04 사용자 결정 — 매일 오전 9시, 알림 없음, 수집만).
+﻿# 서버 PC: 예산안 매일 자동 수집을 Windows 작업 스케줄러에 등록(2026-12-04 사용자 결정 — 매일 오전 9시 30분, 알림 없음, 수집만).
 #
 #   Git Bash에서 (저장소 폴더):  powershell -ExecutionPolicy Bypass -File scripts/windows/setup_budget_daily.ps1
 #   되돌리기:                   powershell -ExecutionPolicy Bypass -File scripts/windows/setup_budget_daily.ps1 -Remove
-#   다른 시각·폴더:              … -Time 09:00 -To "C:\…\2027년도 예산안"
+#   다른 시각·폴더:              … -Time 09:30 -To "C:\…\2027년도 예산안"
 #
 # 작업 이름 '지일 예산안 매일 수집' — 이 PC 사용자로, 로그인해 있을 때 돎. 그 시각에 PC가 꺼져 있었으면 켜진 뒤 한 번(놓친 실행).
 # 실행: py scripts\budget_daily.py --to <폴더> (저장소 폴더에서). 기록은 <폴더>\_수집 작업\_매일수집_기록.txt.
 
 param(
     [switch]$Remove,
-    [string]$Time = '09:00',
+    [string]$Time = '09:30',
     [string]$To = (Join-Path ([Environment]::GetFolderPath('Desktop')) '99_영업자료\1.예산서\2027년도 예산안')
 )
 $ErrorActionPreference = 'Stop'

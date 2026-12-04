@@ -7,7 +7,7 @@
 응답 칸 이름(의회 이름·파일 이름 등)은 명세의 출력 표를 못 봐서, 모든 칸을 그대로 열로 씀.
   --download: 위에서 만든 원본 json의 의안마다 포털 화면(searchView)을 열어 첨부 링크를 찾아 받음
   → 저장 폴더 '첨부/{의회}_{제목}/', 받은 목록 '지방의회_{연도}예산안_첨부.xlsx', 화면 원문 '_화면/{DOCID}.html'(링크를 못 찾았을 때 고칠 근거).
-  --into 예산안폴더: (--download와 함께) 받은 첨부 중 그 해 예산서만(첫 쪽 연도·쪽 수 — 의안 표지·시정연설은 뺌) 골라 예산안 폴더의
+  --into 예산안폴더: (목록·첨부 받기까지 한 번에, 작업 폴더를 안 주면 '{예산안폴더}/_수집 작업/CLIK') 받은 첨부 중 그 해 예산서만(첫 쪽 연도·쪽 수 — 의안 표지·시정연설은 뺌) 골라 예산안 폴더의
   시군구청·교육청에 '{지역 기관}_{연도} 예산안.pdf'로 넣음(budget_tidy --collect). 홈페이지에서 이미 받은 곳은 건드리지 않음.
 결과 파일은 회사 영업 자료 — 저장소에 올리지 않음.
 """
@@ -382,17 +382,23 @@ def to_budget_folder(rows: list[dict], out: Path, year: str, to: str) -> int:
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("out", nargs="?", default="output")
+    ap.add_argument("out", nargs="?", default="", help="작업 폴더(의안 목록·첨부) — --into만 주면 '{into}/_수집 작업/CLIK'")
     ap.add_argument("--year", default=str(date.today().year + 1))
     ap.add_argument("--from", dest="start", default=f"{date.today().year}1001")
     ap.add_argument("--to", dest="end", default=date.today().strftime("%Y%m%d"))
     ap.add_argument("--keyword", default="예산안")
     ap.add_argument("--download", action="store_true")
-    ap.add_argument("--into", dest="into", default="", help="--download 뒤 그 해 예산서만 예산안 폴더(시군구청·교육청)로")
+    ap.add_argument("--into", dest="into", default="", help="그 해 예산서만 예산안 폴더(시군구청·교육청)로 — 목록·첨부 받기까지 한 번에")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    # --into만 주면 목록 → 첨부 → 예산안 폴더까지 한 번에, 작업 자료는 예산안 폴더 안 '_수집 작업/CLIK'(12/04 사용자 — budget_crawl --to와 같게)
+    out = Path(a.out) if a.out else (Path(a.into) / "_수집 작업" / "CLIK" if a.into else Path("output"))
     out.mkdir(parents=True, exist_ok=True)
-    if a.download:
+    if not a.download:
+        items = fetch(_key(), a.year, a.start, a.end, a.keyword)
+        (out / f"지방의회_{a.year}예산안_원본.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
+        write_xlsx(items, out / f"지방의회_{a.year}예산안.xlsx")
+        print(f"완료 — {a.year}년도 예산안 의안 {len(items)}건 → {out / f'지방의회_{a.year}예산안.xlsx'}")
+    if a.download or a.into:
         src = out / f"지방의회_{a.year}예산안_원본.json"
         if not src.exists():
             sys.exit(f"{src}가 없습니다 — 먼저 --download 없이 한 번 돌리세요")
@@ -401,11 +407,6 @@ def main(argv=None) -> None:
         print(f"완료 — 의안 {len(rows)}건, 파일 받은 의안 {sum(1 for r in rows if r['받은 파일'])}건 → {out / '첨부'}")
         if a.into:
             to_budget_folder(rows, out, a.year, a.into)
-        return
-    items = fetch(_key(), a.year, a.start, a.end, a.keyword)
-    (out / f"지방의회_{a.year}예산안_원본.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
-    write_xlsx(items, out / f"지방의회_{a.year}예산안.xlsx")
-    print(f"완료 — {a.year}년도 예산안 의안 {len(items)}건 → {out / f'지방의회_{a.year}예산안.xlsx'}")
 
 
 if __name__ == "__main__":

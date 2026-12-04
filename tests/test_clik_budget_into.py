@@ -46,3 +46,17 @@ def test_into_budget_folder_picks_budget_books_only(tmp_path, monkeypatch):
     assert seo.exists() and len(PdfReader(str(seo)).pages) == 40
     assert (to / "교육청" / "충남 교육청_2027 예산안.pdf").exists()
     assert (to / "시군구청" / "경기 고양시_2027 예산안.pdf").read_bytes() == b"%PDF"
+
+
+def test_into_alone_runs_all_steps_in_budget_folder(tmp_path, monkeypatch):
+    to = tmp_path / "2027년도 예산안"
+    got = {}
+    monkeypatch.setattr(cb, "_key", lambda: "k")
+    monkeypatch.setattr(cb, "fetch", lambda *a, **k: [{"list": [], "detail": []}])
+    monkeypatch.setattr(cb, "write_xlsx", lambda items, path: None)
+    monkeypatch.setattr(cb, "write_rows", lambda rows, path: None)
+    monkeypatch.setattr(cb, "download", lambda items, out: [{"의회": "", "제목": "", "받은 파일": ""}])
+    monkeypatch.setattr(cb, "to_budget_folder", lambda rows, out, year, into: got.update(out=out, into=into))
+    cb.main(["--into", str(to), "--year", "2027"])
+    assert got["out"] == to / "_수집 작업" / "CLIK" and got["into"] == str(to)
+    assert (to / "_수집 작업" / "CLIK" / "지방의회_2027예산안_원본.json").exists()

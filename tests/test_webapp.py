@@ -546,6 +546,12 @@ class TestServer(unittest.TestCase):
         self.assertTrue(meta["static_version"])
         self.assertEqual(meta["static_version"], res["static_version"])
 
+    def test_ping_boot_for_auto_reload(self):
+        """서버를 다시 켜면 열린 화면이 저절로 새로고침(12/04) — /api/ping의 boot 값이 켤 때마다 바뀜."""
+        boot = self.call("/api/ping")[1]["boot"]
+        self.assertTrue(boot and boot.endswith(self.call("/api/meta")[1]["static_version"]))
+        self.assertEqual(self.call("/api/ping", token="wrong")[0], 401)
+
     def test_help_request_logged_with_who(self):
         """도우미(11/27): 바라는 점·질문 기록에 적은 사람·회사. 개발 담당 이름은 화면에 안 보냄."""
         self.assertNotIn("help_devs", self.call("/api/meta")[1])  # 개발 담당 이름은 화면에 안 보냄(11/27)

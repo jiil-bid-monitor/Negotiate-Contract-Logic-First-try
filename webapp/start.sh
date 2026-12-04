@@ -75,6 +75,7 @@ stop_old() {
   for pid in $(port_pids); do
     [ -n "$pid" ] && [ "$pid" != "0" ] || continue
     echo "8765 포트를 쓰던 예전 서버(PID $pid)를 정리합니다."
+    WAS_RUNNING=1
     if command -v taskkill >/dev/null 2>&1; then
       taskkill //PID "$pid" //F >/dev/null 2>&1
     else
@@ -119,6 +120,7 @@ if [ -f "$PID_FILE" ]; then
   old_pid="$(cat "$PID_FILE" 2>/dev/null)"
   if [ -n "$old_pid" ] && [ "$old_pid" != "$$" ] && kill -0 "$old_pid" 2>/dev/null; then
     echo "먼저 켜 둔 웹앱 창을 닫습니다."
+    WAS_RUNNING=1
     kill "$old_pid" 2>/dev/null
     sleep 2
   fi
@@ -143,6 +145,8 @@ trap 'on_stop 0' TERM HUP
 
 stop_old
 IP="$(lan_ip)"
+# 예전 서버가 켜져 있었으면 열려 있던 브라우저 창이 저절로 새로고침되므로(화면이 10초마다 서버를 확인) 새 창은 안 엶(12/04 사용자)
+[ "${WAS_RUNNING:-0}" = 1 ] && OPEN_BROWSER=0
 while true; do
   "$PY" -u -m webapp &
   SERVER_PID=$!

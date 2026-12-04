@@ -573,17 +573,52 @@ def write_xlsx(results: list[dict], out: Path, words, exc, check: set[str] | fro
     return len(rows)
 
 
+def scan_pages(path: Path) -> tuple[int, int]:
+    """(전체 쪽, OCR이 필요한 쪽) — extract와 같은 기준(no_text)."""
+    pages = bs._pages(path)
+    return len(pages), sum(1 for p in pages if no_text(p))
+
+
+def list_scan(root: Path) -> int:
+    """폴더(하위 포함) PDF 중 OCR할 파일 — 필요한 쪽이 절반 넘으면 extract가 그 쪽들만 OCR함(12/04 사용자 '스캔본만 추려서').
+    결과는 화면과 그 폴더 '_스캔본_목록.txt'."""
+    files = sorted(p for p in root.rglob("*") if p.suffix.lower() == ".pdf" and not p.name.startswith("~"))
+    lines, need = [], 0
+    for i, p in enumerate(files, 1):
+        try:
+            total, empty = scan_pages(p)
+        except Exception as err:  # noqa: BLE001
+            lines.append(f"못 읽음\t{p.relative_to(root)}\t{type(err).__name__}")
+            continue
+        scan = total and empty > total * 0.5
+        need += empty if scan else 0
+        lines.append(f"{'스캔본' if scan else ('일부' if empty else '글자 있음')}\t{p.relative_to(root)}\t{empty}/{total}쪽")
+        print(f"[{i}/{len(files)}] {lines[-1]}", flush=True)
+    scans = [ln for ln in lines if ln.startswith("스캔본")]
+    head = f"OCR할 PDF {len(scans)}개 · {need}쪽 (Tesseract 쪽당 약 1.5초 ≈ {need * 1.5 / 3600:.1f}시간)"
+    (root / "_스캔본_목록.txt").write_text(head + "\n\n" + "\n".join(scans + [""] + [ln for ln in lines if ln not in scans]),
+                                       encoding="utf-8")
+    print("\n" + head)
+    for ln in scans:
+        print("  " + ln)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="예산서 PDF에서 지일 사업 후보 뽑기")
     ap.add_argument("folder", help="예산서 PDF 폴더(하위 폴더 포함)")
     ap.add_argument("--out", help="결과 엑셀(기본: 그 폴더/예산서_지일사업.xlsx)")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument("--list-scan", action="store_true",
+                    help="OCR이 필요한 PDF(스캔본·글자가 깨진 PDF)만 골라 보여 주기 — 읽지는 않음")
     args = ap.parse_args(argv)
 
     root = Path(args.folder).expanduser().resolve()
     if not root.is_dir():
         print(f"폴더가 없습니다: {root}")
         return 1
+    if args.list_scan:
+        return list_scan(root)
     out = Path(args.out) if args.out else root / "예산서_지일사업.xlsx"
     forms: dict = {}
     fp = root / "_서식정리_기록.json"

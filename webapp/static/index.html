@@ -1960,6 +1960,8 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .notice.live.compact .card-score b i { font-size: 13.5px; }
 .notice.live.compact .card-score small { display: inline; margin: 0; font-size: 13px; color: var(--muted); }
 .notice.live.compact .card-score .score-bar { display: none; }
+.card-score .task-flag { position: absolute; top: 100%; right: 0; margin-top: 6px; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--warn); }
+@media (max-width: 760px) { .card-score .task-flag { position: static; margin: 0; align-self: center; } }
 .notice.live.compact .facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 9px; font-size: 13.5px; }
 .notice.live.compact .facts { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 0; border: 0; }
 .notice.live.compact .facts div { padding: 0 14px; border-left: 1px solid var(--line); }
@@ -3470,7 +3472,6 @@ function applyFilters() {
     { key: "사전규격", note: "아직 공고 전 단계: 의견 제출과 사전 준비 대상입니다" },
   ];
 
-  const suspects = [];
   $("liveResults").innerHTML = groups
     .map(({ key, note }) => {
       // 담당자가 고른 정렬 (LIVE_SORTS) — 기본은 자격등록 마감 순
@@ -3482,10 +3483,7 @@ function applyFilters() {
       // 불참으로 판단한 공고는 수집 공고 탭에서 뺌 — 판단 기록 탭에서만 봄(11/26 사용자 요청, 11/24 접힌 '불참' 칸을 대체).
       // 이 화면에서 방금 판단한 공고는 사유를 고르는 동안 제자리에 둔다. 참가여부 필터로 '불참'을 고르면 보임.
       const hides = filters.part !== "불참";
-      const kept = hides ? list.filter((n) => !(partOf(n) === "불참" && !TOUCHED.has(n.noticeNo))) : list;
-      // 지일 핵심 과업이 적은 용역·물품은 아래 '과업 다름 의심' 칸으로(2026-12-04 사용자 결정) — 올린 공고는 그대로
-      suspects.push(...kept.filter(isTaskSuspect));
-      const rest = kept.filter((n) => !isTaskSuspect(n));
+      const rest = hides ? list.filter((n) => !(partOf(n) === "불참" && !TOUCHED.has(n.noticeNo))) : list;
       if (rest.length === 0) return "";
       return `
         <div class="group" id="${key === "본공고" ? "grpMain" : "grpPre"}">
@@ -3495,27 +3493,12 @@ function applyFilters() {
           ${rest.map(renderNotice).join("")}
         </div>`;
     })
-    .join("") + taskSuspectGroup(suspects);
+    .join("");
   renderJumpNav();
 }
 
-/** '과업 다름 의심' 칸 — 접힌 채, 펼침 상태는 다시 그려도 그대로(찾는 중이면 펼침) */
+/** 지일 핵심 과업이 3개 미만인 용역·물품 — 싱크로율 아래 '과업 다름 의심'(2026-12-04 사용자 결정, 제외에서 올린 공고는 안 붙임) */
 const isTaskSuspect = (n) => !!n.taskSuspect && !n.promoted;
-let TASK_OPEN = false;
-function taskSuspectGroup(list) {
-  if (!list.length) return "";
-  const open = TASK_OPEN || !!($("liveQ").value || "").trim();
-  return `<details class="group off-group" id="grpTask" ${open ? "open" : ""} ontoggle="TASK_OPEN = this.open">
-    <summary><h2>과업 다름 의심 <span class="group-n">${list.length}건</span></h2></summary>
-    ${list.map(renderNotice).join("")}
-  </details>`;
-}
-function taskSuspectBadge(n) {
-  if (!isTaskSuspect(n)) return "";
-  const found = n.taskSuspect.found || [];
-  return tipBadge("", `지일 핵심 과업 ${found.length}개`, "지일 핵심 과업",
-    `<p>${found.length ? `찾은 과업: <b>${found.map(esc).join(", ")}</b>` : "찾은 과업 없음"}</p>`);
-}
 
 /**
  * 오른쪽 바로가기 — 목록이 길어 아래 칸까지 스크롤이 멀다(2026-10-01 요청).
@@ -3526,7 +3509,6 @@ const JUMPS = [
   { id: "grpProduct", label: "세부품명 공고" },
   { id: "grpMain", label: "본공고" },
   { id: "grpPre", label: "사전규격" },
-  { id: "grpTask", label: "과업 다름 의심" },
   // 화면에 놓인 순서와 같아야 한다 — markJump가 이 순서로 '지금 보는 칸'을 고른다
   { id: "reviewGroup", label: "검토필요" },
 ];
@@ -3661,6 +3643,7 @@ function scoreBoxHtml(n, open = false) {
       <b>${Math.round(n.maxScore * 100)}<i>%</i></b>
       <span class="score-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Math.round(n.maxScore * 100)))}%"></span></span>
       <small><u>싱크로율</u></small>
+      ${isTaskSuspect(n) ? `<span class="task-flag">과업 다름 의심</span>` : ""}
       <div class="score-why" role="dialog" aria-label="싱크로율 근거">${scoreWhyHtml(n)}</div>
     </div>`;
 }
@@ -3689,13 +3672,15 @@ function scoreWhyHtml(n) {
   const head = `<h4>싱크로율 근거</h4>
     <p class="meta">비교한 것: ${esc(s.docs_from === "첨부 전체" ? "공고 제목 + 첨부 공고문" : basis)}<br>${docs}${s.score == null ? "판정 불가: 비교할 과업 항목이 없습니다" : `가장 비슷한 과거 실적과의 유사도 ${Math.round(s.score * 100)}% · ${esc(s.level || "")}`}</p>`;
   const facets = Object.entries(s.tags || {}).filter(([, t]) => (t || []).length);
+  const found = isTaskSuspect(n) ? n.taskSuspect.found || [] : null;
+  const suspect = found ? `<p class="meta">과업 다름 의심 · 지일 핵심 과업 ${found.length}개${found.length ? `: ${found.map(esc).join(", ")}` : ""}</p>` : "";
   const profileHtml =
     `<h5>이 공고의 과업 프로필</h5>` +
     (facets.length
       ? `<dl class="profile">${facets.map(([f, ts]) => `<dt>${esc(f)}</dt><dd class="tags">${ts.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</dd>`).join("")}</dl>`
       : `<p class="meta">공고 글에서 과업 항목을 찾지 못했습니다.</p>`);
   const top = s.top || [];
-  if (!top.length) return head + profileHtml + `<p class="meta">비교할 과거 사업이 없습니다.</p>`;
+  if (!top.length) return head + suspect + profileHtml + `<p class="meta">비교할 과거 사업이 없습니다.</p>`;
   const rows = top
     .map((t, i) => {
       const shared = t.shared || [];
@@ -3708,7 +3693,7 @@ function scoreWhyHtml(n) {
       return `<li><b>${i + 1}. ${esc(t.title)}</b> (${esc(t.year)}): ${Math.round((t.score || 0) * 100)}%${tags}${ex}</li>`;
     })
     .join("");
-  return head + profileHtml + `<h5>비슷한 과거 사업</h5><p class="meta">꼬리표는 이 공고와 겹치는 과업 항목입니다.</p><ol>${rows}</ol>
+  return head + suspect + profileHtml + `<h5>비슷한 과거 사업</h5><p class="meta">꼬리표는 이 공고와 겹치는 과업 항목입니다.</p><ol>${rows}</ol>
     <p class="note">싱크로율 = 공고의 과업 프로필과 지일 과거 실적 프로필의 가중 코사인 유사도 중 최고값 (흔한 항목은 무게를 낮춰 셉니다).
     높음 ${Math.round(HIGH * 100)}% 이상 · 경계선 ${Math.round(LOW * 100)}% 이상 · 그 아래 낮음.</p>`;
 }
@@ -3730,7 +3715,6 @@ function renderNotice(n) {
       <div class="badges">
         ${promotedBadge(n)}
         ${briefingBadge(n)}
-        ${taskSuspectBadge(n)}
         <span class="kind-line">${n.bidMethodCategory ? bidMethodBadge(n) : ""}${businessTypeBadge(n)}</span>
         ${n.reNotice ? reNoticeBadge() : ""}
         ${overseasBadges(n)}

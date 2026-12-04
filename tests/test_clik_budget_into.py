@@ -46,6 +46,19 @@ def test_into_budget_folder_picks_budget_books_only(tmp_path, monkeypatch):
     assert seo.exists() and len(PdfReader(str(seo)).pages) == 40
     assert (to / "교육청" / "충남 교육청_2027 예산안.pdf").exists()
     assert (to / "시군구청" / "경기 고양시_2027 예산안.pdf").read_bytes() == b"%PDF"
+    # 예산서 본문만 남김 — 표지·다른 해 PDF는 지우고, 표에 본문 이름
+    assert sorted(f.name for f in s.iterdir()) == ["사업명세서.pdf"]
+    assert rows[0]["예산서 본문"] == "사업명세서.pdf"
+
+
+def test_bill_without_body_folder_removed(tmp_path):
+    out = tmp_path / "clik"
+    rows = [{"의회": "경기도 부천시의회", "제목": "2027년 예산안"}]
+    f = out / "첨부" / cb._safe("경기도 부천시의회_2027년 예산안")
+    _pdf(f / "첨부1.pdf", 2)
+    (f / "첨부2.hwpx").write_bytes(b"x")
+    assert cb.to_budget_folder(rows, out, "2027", str(tmp_path / "to")) == 0
+    assert not f.exists() and rows[0]["예산서 본문"] == ""
 
 
 def test_into_alone_runs_all_steps_in_budget_folder(tmp_path, monkeypatch):

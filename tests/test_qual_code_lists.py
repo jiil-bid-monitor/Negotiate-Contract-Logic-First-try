@@ -40,6 +40,16 @@ class TestCodeNameLists(unittest.TestCase):
         self.assertEqual(d("는 건설엔지니어링업(설계,사업관리-일반)(4967)"), "건설엔지니어링업(설계,사업관리-일반)(4967)")
         self.assertEqual(d("산업디자인전문회사(환경디자인분야)(4442)"), "산업디자인전문회사(환경디자인분야)(4442)")
 
+    def test_direct_product_name_in_brackets(self):
+        """12/04 점검 — '[제품명: …, 세부품명: …서비스로 발급된 …]'은 세부품명 값, '(시스템에서 확인 가능)'은 품명 아님."""
+        from nego.text_requirements import name_bundles
+        held = {"8111229901": "소프트웨어유지및지원서비스"}
+        a = ("4) 직접생산확인증명서[제품명: 소프트웨어유지및지원, 세부품명: 소프트웨어유지및지원서비스로 발급된 것으로서 "
+             "유효기간 내에 있어야 함]를 소지한 업체")
+        self.assertEqual([[(r.label, r.held) for r in b] for b in name_bundles(a, held, {})],
+                         [[("소프트웨어유지및지원서비스", True)]])
+        self.assertEqual(name_bundles("④ 직접생산확인증명서(시스템에서 확인 가능)", held, {}), [])
+
     def test_label_bullet_dropped(self):
         self.assertEqual(qualify.drop_item_marks("• 퍼걸러"), "퍼걸러")
 

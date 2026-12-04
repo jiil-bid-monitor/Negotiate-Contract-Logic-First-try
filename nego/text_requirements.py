@@ -158,10 +158,18 @@ def name_bundles(
             label = next((name for code, name in held_products.items() if code.startswith(cls)), None)
             found.append(NameReq(f"{label or '물품분류'}({cls})", held, cls))
         if not _CLASS8_RE.search(item):
-            for m in re.finditer(r"증명(?:서)?\s*[\[(<〔]+\s*(?:세부\s*품명\s*[:：]?\s*)?([가-힣A-Za-z]{2,20})", item):
+            for m in re.finditer(r"증명(?:서)?\s*[\[(<〔]+\s*(?:(?:세부\s*)?(?:제\s*)?품명\s*[:：]?\s*)?([가-힣A-Za-z]{2,20})([^\])>〕]{0,80})", item):
                 pname = m.group(1)
-                if "번호" in pname or pname in ("세부품명", "물품", "품명"):
+                # '[제품명: 소프트웨어유지및지원, 세부품명: 소프트웨어유지및지원서비스로 발급된 …]' — 괄호 안에 '세부품명:'이 따로 있으면 그 값
+                # (2026-12-04 이름표 점검: 미래교육원 체험누리집 R26BK01842045 — '제품명'이 이름으로 잡혀 미달)
+                if sub := re.search(r"세부\s*품명\s*[:：]\s*([가-힣A-Za-z]{2,20})", m.group(2)):
+                    pname = sub.group(1)
+                pname = re.sub(r"(?:으로|로|를|을|이|가|은|는)$", "", pname) if len(pname) > 3 else pname
+                if "번호" in pname or pname in ("세부품명", "물품", "품명", "제품명"):
                     continue  # "(물품분류번호 …)" 같은 머리말은 품명이 아니다
+                # '직접생산확인증명서(시스템에서 확인 가능)'처럼 괄호가 제출 안내면 품명이 아님(12/04: 전남광주 대표 누리집 R26BK01844031)
+                if re.search(r"시스템|확인|가능|해당|제출|발급|사본|원본|있을|경우", pname):
+                    continue
                 hit = next((name for name in held_products.values() if _norm(name).startswith(_norm(pname))), None)
                 found.append(NameReq(pname, hit is not None))
 

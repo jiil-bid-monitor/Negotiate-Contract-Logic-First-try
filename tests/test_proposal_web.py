@@ -173,3 +173,55 @@ def test_figma_layout_export(tmp_path):
     assert texts["직접 만지는 공간"]["runs"][0]["bold"]
     assert all(t["x"] >= 75 for t in p["texts"])  # 여백(20mm) 안쪽
     assert any(all(b and b["dashed"] for b in r["borders"]) for r in p["rects"])  # 이미지 자리 점선
+
+
+def test_figma_push_scripts_and_check(tmp_path, monkeypatch):
+    from proposal import figmapush
+    layout = {"title": "빛의 숲", "font": "", "pages": [
+        {"name": "01 표지", "w": 793.7, "h": 1122.5,
+         "rects": [{"x": 10, "y": 10, "w": 100, "h": 50, "fill": None,
+                    "borders": [{"w": 1, "c": {"r": 0.7, "g": 0.3, "b": 0, "a": 1}, "dashed": True}] * 4}],
+         "texts": [{"x": 75, "y": 80, "w": 600, "h": 20, "text": "직접 만지는 공간", "lineHeight": 25, "align": "left",
+                    "single": True, "runs": [{"start": 0, "end": 2, "size": 18, "bold": True, "color": {"r": 0, "g": 0, "b": 0, "a": 1}}]}]},
+        {"name": "02 개요", "w": 793.7, "h": 1122.5, "rects": [],
+         "texts": [{"x": 0, "y": 0, "w": 10, "h": 10, "text": "가" * 500, "lineHeight": 20, "align": "center",
+                    "single": False, "runs": [{"start": 0, "end": 500, "size": 12, "bold": False, "color": None}]}] * 120}]}
+    items = figmapush.scripts(layout)
+    assert items[0]["expect"] == {"rects": 1, "texts": 1, "chars": 9}
+    assert len(items) > 2 and all(len(it["code"]) < 50000 for it in items)  # 긴 쪽은 나눔
+    assert items[1]["key"] == "02-1" and items[2]["expect"]["rects"] == 0
+    assert sum(it["expect"]["texts"] for it in items[1:]) == 120
+    assert figmapush._hex({"r": 1, "g": 0, "b": 0, "a": 1}) == "ff0000"
+    assert figmapush._hex({"r": 1, "g": 0, "b": 0, "a": 0.5}) == "ff000080"
+
+    # 가짜 claude: 스크립트를 실행한 것처럼 기대값을 돌려줌(02-2만 틀리게)
+    exp = {it["key"]: it["expect"] for it in items}
+    res = [{"key": k, **v, "error": ""} for k, v in exp.items()]
+    res[2]["chars"] -= 1
+    out = {"type": "result", "subtype": "success", "is_error": False,
+           "structured_output": {"file_url": "https://www.figma.com/design/abc", "error": "", "results": res}}
+    fake = tmp_path / "claude"
+    fake.write_text("#!/bin/sh\ncat > /dev/null\nls script_*.js > " + str(tmp_path / "seen.txt") + "\necho '" + json.dumps(out) + "'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PROPOSAL_CLAUDE", str(fake))
+    r = figmapush.push(layout, "빛의 숲")
+    assert r == {"url": "https://www.figma.com/design/abc", "pages": len(items), "bad": [items[2]["key"]]}
+    assert len((tmp_path / "seen.txt").read_text().split()) == len(items)
+
+    bad = {"file_url": "", "error": "피그마 연결 도구가 없음", "results": []}
+    with pytest.raises(figmapush.ai.AIError, match="피그마 연결 도구가 없음"):
+        figmapush.check(items, bad)
+
+
+def test_figma_push_step(server, tmp_path, monkeypatch):
+    base, app = server
+    job = app.create("", [("a.hwpx", b"x")], [])
+    (job.root / web.FIGMA_FILE).write_text(json.dumps({"pages": []}), encoding="utf-8")
+    monkeypatch.setattr(web.ai, "claude_bin", lambda: "claude")
+    monkeypatch.setattr(web.figmapush, "push", lambda layout, title: {"url": "https://www.figma.com/design/x", "pages": 3, "bad": ["02"]})
+    req(base, f"/api/jobs/{job.id}/run", json.dumps({"step": "figma"}).encode())
+    wait(app, job.id)
+    d = json.loads(req(base, f"/api/jobs/{job.id}"))
+    assert d["figma_url"] == "https://www.figma.com/design/x" and d["figma_bad"] == ["02"] and not d["error"]
+    job.clear_after("write")  # 본문을 다시 쓰면 예전 피그마 링크는 지움
+    assert not json.loads(req(base, f"/api/jobs/{job.id}"))["figma_url"]

@@ -165,6 +165,11 @@ def _call_cli(content: list[dict], schema: dict, effort: str) -> dict:
             raise AIError(f"Claude Code가 {CLI_TIMEOUT // 60}분 안에 끝내지 못했습니다") from err
         except OSError as err:
             raise AIError(f"Claude Code를 실행하지 못했습니다: {err}") from err
+    return parse_cli(proc)
+
+
+def parse_cli(proc) -> dict:
+    """`claude -p --output-format json` 결과 → structured_output(JSON). 로그인·한도·오류는 AIError."""
     out = proc.stdout.decode("utf-8", "replace").strip()
     try:
         res = json.loads(out.splitlines()[-1] if out else "")

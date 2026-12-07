@@ -127,3 +127,15 @@ def test_claude_code_usage_limit(tmp_path, monkeypatch):
                                                                    "result": "Claude AI usage limit reached|1796700000"}))
     with pytest.raises(ai.AIError, match="한도"):
         ai._call([{"type": "text", "text": "q"}], {"type": "object"})
+
+
+def test_delete_job(server):
+    base, app = server
+    job = app.create("", [("a.hwpx", b"x")], [])
+    req(base, f"/api/jobs/{urllib.parse.quote(job.id)}/delete", b"{}")
+    assert not job.root.exists()
+    busy = app.create("", [("b.hwpx", b"x")], [])
+    app.running[busy.id] = {"step": "read"}
+    with pytest.raises(urllib.error.HTTPError) as e:
+        req(base, f"/api/jobs/{urllib.parse.quote(busy.id)}/delete", b"{}")
+    assert e.value.code == 400 and busy.root.exists()

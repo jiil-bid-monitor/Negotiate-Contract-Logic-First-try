@@ -28,6 +28,37 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-12-07 — 프로젝트 3 디자인 제안서 자동화: 기본 파이프라인 (브랜치 `claude/focused-cori-iz1mz2`, 사용자 요청 — 계획서 검토 뒤)
+
+- 계획서(제안서 제작 5단계 조사 → 분석 → 기획 → 공간디자인 → 제안서 편집, AI 오케스트레이션 허브, 1단계 = RFP 파싱 + 표준 PPT 먼저)를 따라 뼈대만:
+  `py -m proposal 공고번호`(나라장터에서 첨부 받기 — `quantdocs.g2b.fetch_notice`) 또는 `--files 첨부폴더` → 작업 폴더 `output/proposal/<번호>/`에
+  단계마다 `stageN_*.json`, 끝에 `제안서_초안.pptx`. `--from N`(N단계부터 다시)·`--only N`. 결과는 공고 원문·제안 내용이라 저장소에 안 올림(output/).
+- 허브 `proposal/hub.py`: 단계마다 '제공자'를 `config/proposal_hub.json`에서 고름(지금 모두 '규칙'), AI 서비스는 `hub.register(단계, 이름, 함수)`로 붙임 —
+  **아직 어떤 AI도 연결 안 함**(어느 단계에 무엇을 붙일지는 디자인팀 온보딩 뒤, 계획서). 한 단계가 실패해도 다음 단계는 빈 자리로 진행, 완료 단계는 다시 안 돌림('대기'는 다시).
+- ① 조사(규칙): 사업명·발주기관·예산·사업기간·위치·면적·대상·제안서 분량·규격·발표 시간(값 + 원문 줄 + 출처 파일, 이름표 글자 띄움 허용, 서식 빈 자리 '2026.  .  .' 건너뜀),
+  면적 표기, 과업 범위(`nego.business_scope`), 평가 항목 '항목 N점' ② 분석(규칙): '하여야·반드시·포함·준수' + 과업 낱말 문장을 분야별 체크리스트(입찰·계약 행정 문장 뺌),
+  공공데이터는 자리만 ③ 기획: '대기' — 과업 낱말만 모아 둠 ④ 공간: 면적이 적힌 실·존 이름 목록(요소 빈칸) ⑤ 편집: python-pptx 표지·사업 개요·과업 범위·평가 항목·요구조건·콘셉트·공간 구성
+  (회사 표준 템플릿은 `PROPOSAL_TEMPLATE` 또는 `config/proposal_template.pptx` — 회사 자료라 안 올림, 없으면 기본 16:9). requirements에 python-pptx.
+- 시험 `tests/test_proposal_pipeline.py`(가짜 제안요청서 글), 정선 복합문화센터 시험 파일로도 돌려 봄(9쪽). 서버 코드(웹앱)는 안 바뀜.
+- **(이어서 사용자 '수집 웹앱처럼 디자인 평가서 제작 웹앱도 따로 — AI 연결하고 서버 PC에 다른 포트로') `bash proposal/start.sh` → 서버 PC 8770 포트**(`PROPOSAL_PORT`, 수집 웹앱 8765와 따로,
+  같은 `.env`의 APP_TOKEN·ANTHROPIC_API_KEY·NARA_SERVICE_KEY, 쿠키 이름 `proposal_token`). 작업 = 공고 하나, `output/proposal_web/<작업>/`(공고 원문·제안서 — 저장소에 안 올림).
+  흐름: 만들기(공고번호 또는 첨부 올리기 + 도면) → 읽기 → 분석(`proposal/ai.py` — 사업 개요·규격·평가항목·요구조건·공간, 도면은 PDF 쪽 그림으로) → 콘셉트 후보 3개(사람이 고름, '다시 뽑기'에 반영할 점)
+  → 쪽 구성안 → 본문(쪽마다 4개씩 동시, 실패한 쪽만 다시) → `proposal/render.py` HTML → PDF(Playwright, 넘친 쪽 번호 알림). 앞 단계를 다시 돌리면 뒤 결과는 지움.
+  모델 `claude-opus-5-5`(`PROPOSAL_MODEL`), 구조화 출력(json_schema)·문서 캐시·서버 측 대체 모델. 그림 자리는 점선 상자 + 영어 이미지 설명(이미지 생성은 안 붙임).
+  지어낸 사실 금지('(확인 필요)')·익명 제출(회사명 안 씀)은 시스템 프롬프트에. 시험 `tests/test_proposal_web.py`(가짜 AI로 끝까지). 실제 Claude 호출은 이 환경에서 안 해 봄 — 서버 PC 첫 실행 확인 대기.
+- **(이어서 사용자 결정 — API 키 대신 구독) Claude는 서버 PC Claude Code(`claude -p`, 구독 계정 로그인)를 먼저 씀**(`ai.backend()` — `PROPOSAL_AI=api|claude-code`로 고정, 없으면 Claude Code가 있을 때 그쪽,
+  실행 파일 `PROPOSAL_CLAUDE` 또는 PATH·`~/.local/bin`): 글은 표준 입력, 답은 `--json-schema`(structured_output), 시스템 프롬프트는 파일, 도면은 임시 폴더 그림 + Read 도구만,
+  설정 파일·세션 저장 안 함, **ANTHROPIC_API_KEY는 지우고 부름**(남아 있으면 Claude Code가 API로 요금을 냄). 쪽 동시 작성 2개(`PROPOSAL_WORKERS`), 한 번에 20분(`PROPOSAL_CLI_TIMEOUT`).
+  구독 한도에 걸리면 '구독 사용 한도' 오류. 이 환경에서 실제 Claude Code로 분석 단계(도면 그림 포함) 확인. 개인 구독을 팀 서버에 거는 것이 약관에 맞는지는 사용자 확인 대기.
+- **(이어서 사용자 '수집 웹앱과 최대한 비슷하고 사용자 친화적으로') 화면을 수집 웹앱 모양으로**(`proposal/static/index.html`): 같은 색 토큰·글꼴·짙은 초록 상단 바(JIIL 로고 | 디자인 평가서 제작)·라이트/다크 버튼,
+  밑줄 탭 '작업 목록 N · 새 작업', 작업 카드(왼쪽 띠 = 진행 중 노랑·오류 빨강·PDF 초록, 낙찰 후 서류 탭과 같은 단계 줄 읽기~PDF), 새 작업 = 공고번호 '또는' 첨부·도면 끌어다 놓기 칸(파일 칩 ✕로 빼기),
+  작업 화면 = 단계 줄 + **지금 할 일 버튼 하나**(분석하기 → 콘셉트 뽑기 → 콘셉트 고르기 → 제안서 만들기 → PDF 받기·미리 보기) + '다시 하기 ▾', 분석·콘셉트·쪽 구성은 접는 칸(지금 단계 칸만 펼침), 쪽 작성 진행 막대.
+  못 여는 도면은 건너뜀(예전엔 분석이 통째로 실패). 설명 문구는 안 넣음.
+- **(이어서 사용자 'md 파일 + 바탕화면 아이콘') 사용 안내 `docs/proposal_webapp.md`**, 아이콘 `powershell -ExecutionPolicy Bypass -File scripts/windows/setup_proposal_shortcut.ps1`(`-Remove`로 지움):
+  바탕화면 '지일 디자인 평가서'(`proposal/update_and_start.sh --open` — 지금 브랜치 그대로 git pull·requirements 바뀌면 pip·켜진 뒤 브라우저, Ctrl+C면 창 남김)·'(팀원용)' .url·'(팀원용 설치).cmd',
+  그림 `scripts/windows/proposal.ico`(벽돌색 바탕 흰 문서 — 수집 웹앱 초록 J와 구분). `proposal/start.sh`도 수집 웹앱처럼 먼저 켠 창 닫기(`.proposal_start.pid`)·접속 확인·OPEN_BROWSER.
+  ⚠ 수집 웹앱 아이콘은 main으로 바꾸므로 병합 전엔 디자인 평가서 파일이 사라짐 — 같이 쓰려면 병합 필요(사용자 결정 대기). PowerShell 스크립트는 이 환경에 PowerShell이 없어 실행 확인 못 함.
+
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 
 - 제안요청서 HWPX가 있는데 '서식이 PDF에만 있음: 통합서식(한글) 안 만듦' — 서식 머리가 괄호 없이 '별지 제1호 서식  사업수행능력평가서 표지'라

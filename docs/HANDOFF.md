@@ -11,6 +11,12 @@
 
 ---
 
+## 12/07 — 디자인 평가서 제작 웹앱 (브랜치 `claude/focused-cori-iz1mz2`, main 미병합)
+
+- 먼저 읽을 것: `CLAUDE.md` 12/07 절, `docs/worklog/2026-12-07.md`.
+- 서버 PC: 브랜치 받아 `py -m pip install -r requirements.txt`, Claude Code 설치·`claude` 로그인(구독 계정 — API 키 대신), `bash proposal/start.sh`(8770). PDF는 playwright + chromium 필요.
+- 다음: 서버 PC 첫 실행으로 실제 Claude 분석·작성 확인, 조명 샘플 받으면 조명 파트 쪽 규칙 보강, 병합은 사용자 결정 대기.
+
 ## 12/04 저녁 — 수집 공고 자격 판정·과업 다름 의심·정량평가서 세션 종료 시점 (다음 세션은 여기부터)
 
 - 먼저 읽을 것: `CLAUDE.md`, 이 파일, `docs/worklog/2026-12-04_수집_정량평가서.md`.

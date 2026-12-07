@@ -41,7 +41,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(ai, "_call", fake_call)
     monkeypatch.setattr(ai, "ready", lambda: True)
     monkeypatch.setattr(web.sources, "read_texts", lambda ws: {"제안요청서.hwpx": RFP})
-    monkeypatch.setattr(render, "to_pdf", lambda h, p: (_ for _ in ()).throw(ImportError()))
+    monkeypatch.setattr(render, "to_pdf", lambda h, p, *a, **k: (_ for _ in ()).throw(ImportError()))
     app = web.App("tok")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(app))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -139,3 +139,37 @@ def test_delete_job(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         req(base, f"/api/jobs/{urllib.parse.quote(busy.id)}/delete", b"{}")
     assert e.value.code == 400 and busy.root.exists()
+
+
+def test_figma_plugin_zip(server):
+    import io
+    import zipfile
+
+    base, _ = server
+    names = zipfile.ZipFile(io.BytesIO(req(base, "/api/figma-plugin"))).namelist()
+    assert {n.split("/")[-1] for n in names} >= {"manifest.json", "code.js", "ui.html"}
+
+
+def test_figma_layout_export(tmp_path):
+    pytest.importorskip("playwright")
+    an = {"spec": {"paper": "A4"}, "project": {"name": "사업", "exhibit_title": "빛의 숲"}}
+    ol = {"pages": [{"no": 1, "part": "Ⅰ", "title": "사업 개요"}]}
+    pages = {"1": {"blocks": [{"type": "lead", "sub": "방향", "text": "**직접** 만지는 공간"},
+                              {"type": "bullets", "items": ["체험물 12종"]},
+                              {"type": "image", "images": [{"title": "입구", "prompt": "entrance"}]}]}}
+    hp = tmp_path / "t.html"
+    hp.write_text(render.document(an, ol, pages), encoding="utf-8")
+    fp = tmp_path / "f.json"
+    try:
+        render.to_pdf(hp, tmp_path / "t.pdf", fp, an["spec"], "시험")
+    except RuntimeError:
+        pytest.skip("브라우저 없음")
+    d = json.loads(fp.read_text(encoding="utf-8"))
+    assert [p["name"] for p in d["pages"]] == ["01 표지", "02 목차", "03 사업 개요"]
+    p = d["pages"][2]
+    assert round(p["w"]) == 794 and round(p["h"]) == 1123
+    texts = {t["text"]: t for t in p["texts"]}
+    assert "• 체험물 12종" in texts and "직접 만지는 공간" in texts and "- 1 -" in texts
+    assert texts["직접 만지는 공간"]["runs"][0]["bold"]
+    assert all(t["x"] >= 75 for t in p["texts"])  # 여백(20mm) 안쪽
+    assert any(all(b and b["dashed"] for b in r["borders"]) for r in p["rects"])  # 이미지 자리 점선

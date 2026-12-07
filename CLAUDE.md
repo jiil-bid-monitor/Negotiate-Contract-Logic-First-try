@@ -40,6 +40,12 @@
   공공데이터는 자리만 ③ 기획: '대기' — 과업 낱말만 모아 둠 ④ 공간: 면적이 적힌 실·존 이름 목록(요소 빈칸) ⑤ 편집: python-pptx 표지·사업 개요·과업 범위·평가 항목·요구조건·콘셉트·공간 구성
   (회사 표준 템플릿은 `PROPOSAL_TEMPLATE` 또는 `config/proposal_template.pptx` — 회사 자료라 안 올림, 없으면 기본 16:9). requirements에 python-pptx.
 - 시험 `tests/test_proposal_pipeline.py`(가짜 제안요청서 글), 정선 복합문화센터 시험 파일로도 돌려 봄(9쪽). 서버 코드(웹앱)는 안 바뀜.
+- **(이어서 사용자 '수집 웹앱처럼 디자인 평가서 제작 웹앱도 따로 — AI 연결하고 서버 PC에 다른 포트로') `bash proposal/start.sh` → 서버 PC 8770 포트**(`PROPOSAL_PORT`, 수집 웹앱 8765와 따로,
+  같은 `.env`의 APP_TOKEN·ANTHROPIC_API_KEY·NARA_SERVICE_KEY, 쿠키 이름 `proposal_token`). 작업 = 공고 하나, `output/proposal_web/<작업>/`(공고 원문·제안서 — 저장소에 안 올림).
+  흐름: 만들기(공고번호 또는 첨부 올리기 + 도면) → 읽기 → 분석(`proposal/ai.py` — 사업 개요·규격·평가항목·요구조건·공간, 도면은 PDF 쪽 그림으로) → 콘셉트 후보 3개(사람이 고름, '다시 뽑기'에 반영할 점)
+  → 쪽 구성안 → 본문(쪽마다 4개씩 동시, 실패한 쪽만 다시) → `proposal/render.py` HTML → PDF(Playwright, 넘친 쪽 번호 알림). 앞 단계를 다시 돌리면 뒤 결과는 지움.
+  모델 `claude-opus-5-5`(`PROPOSAL_MODEL`), 구조화 출력(json_schema)·문서 캐시·서버 측 대체 모델. 그림 자리는 점선 상자 + 영어 이미지 설명(이미지 생성은 안 붙임).
+  지어낸 사실 금지('(확인 필요)')·익명 제출(회사명 안 씀)은 시스템 프롬프트에. 시험 `tests/test_proposal_web.py`(가짜 AI로 끝까지). 실제 Claude 호출은 이 환경에서 안 해 봄 — 서버 PC 첫 실행 확인 대기.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 

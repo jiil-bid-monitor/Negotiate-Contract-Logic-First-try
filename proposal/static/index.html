@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>디자인 평가서 제작</title>
+<style>
+:root{--bg:#f7f6f3;--panel:#fff;--line:#e2ded6;--ink:#1c1917;--mute:#78716c;--brand:#1b6e43;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}body{margin:0;font-family:'Pretendard','Malgun Gothic',sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{background:#17291f;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center}
+header b{font-size:16px}header span{color:#cbd5c9;font-size:12px}
+main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+h3{margin:0 0 10px;font-size:15px}h4{margin:12px 0 6px;font-size:13px}
+input[type=text],textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit}
+textarea{min-height:60px}label{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
+button{background:var(--brand);color:#fff;border:0;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+button.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand)}button:disabled{opacity:.45;cursor:default}
+.jobs div{padding:8px;border-radius:6px;cursor:pointer;border:1px solid transparent}.jobs div:hover{background:#f1efe9}
+.jobs div.on{border-color:var(--brand);background:#eef6f1}.jobs small{display:block;color:var(--mute)}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.steps span{font-size:12px;padding:3px 8px;border-radius:12px;background:#eee;color:var(--mute)}
+.steps span.ok{background:#dcefe3;color:var(--brand)}.steps span.run{background:#fff3d6;color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600}
+.err{color:var(--bad);margin:6px 0}.kv{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:13px}.kv b{color:var(--mute);font-weight:500}
+.cands{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.cand{border:1px solid var(--line);border-radius:8px;padding:10px}
+.cand.on{border-color:var(--brand);box-shadow:0 0 0 2px #cfe6d8}.cand p{margin:4px 0;font-size:13px}.cand .tag{color:var(--brand);font-weight:700}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pill{font-size:12px;color:var(--mute)}
+[hidden]{display:none!important}
+</style></head><body>
+<header><b>디자인 평가서 제작</b><span id="aiState"></span></header>
+<main>
+<aside>
+ <div class="card"><h3>새 작업</h3>
+  <label>공고번호</label><input type="text" id="notice">
+  <label>첨부</label><input type="file" id="files" multiple>
+  <label>도면</label><input type="file" id="drawings" multiple accept=".pdf,.png,.jpg,.jpeg">
+  <div class="row" style="margin-top:10px"><button id="create">만들기</button></div>
+  <div class="err" id="createErr"></div>
+ </div>
+ <div class="card"><h3>작업 목록</h3><div class="jobs" id="jobs"></div></div>
+</aside>
+<section id="detail"></section>
+</main>
+<script>
+const T=new URLSearchParams(location.search).get('t')||'';
+const H=T?{'X-App-Token':T}:{};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STEP={read:'읽기',analyze:'분석',concepts:'콘셉트',outline:'구성안',write:'본문',render:'PDF'};
+let CUR=null,TIMER=null,WAS=false;
+async function api(path,opt={}){
+ let r;try{r=await fetch(path,{...opt,headers:{...H,...(opt.headers||{})}})}catch(e){throw new Error('서버에 연결하지 못했습니다')}
+ const j=await r.json().catch(()=>({error:'응답 오류'}));if(!r.ok)throw new Error(j.error||'오류');return j}
+async function loadJobs(){
+ const d=await api('/api/jobs');$('#aiState').textContent=d.ai?'':'Claude API 키 없음';
+ $('#jobs').innerHTML=d.jobs.map(j=>`<div data-id="${esc(j.id)}" class="${j.id===CUR?'on':''}">${esc(j.title)}<small>${esc(j.created||'')}${j.pdf?' · PDF':''}</small></div>`).join('')||'<small>없습니다</small>';
+ document.querySelectorAll('#jobs div[data-id]').forEach(el=>el.onclick=()=>{CUR=el.dataset.id;loadJobs();show()})}
+$('#create').onclick=async()=>{
+ $('#createErr').textContent='';const fd=new FormData();fd.append('notice',$('#notice').value.trim());
+ for(const f of $('#files').files)fd.append('files',f);for(const f of $('#drawings').files)fd.append('drawings',f);
+ $('#create').disabled=true;
+ try{const j=await api('/api/jobs',{method:'POST',body:fd});CUR=j.id;$('#notice').value='';$('#files').value='';$('#drawings').value='';await loadJobs();show()}
+ catch(e){$('#createErr').textContent=e.message}finally{$('#create').disabled=false}};
+async function run(step,extra={}){
+ try{await api(`/api/jobs/${encodeURIComponent(CUR)}/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({step,...extra})});show()}
+ catch(e){alert(e.message)}}
+async function choose(i){
+ try{await api(`/api/jobs/${encodeURIComponent(CUR)}/choose`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({index:i})});show()}catch(e){alert(e.message)}}
+function steps(d){return '<div class="steps">'+Object.entries(STEP).map(([k,v])=>{
+ const cls=d.running&&d.running.step===k?'run':(d.done[k]?'ok':'');
+ return `<span class="${cls}">${v}${cls==='run'&&d.running.progress?' '+esc(d.running.progress):''}</span>`}).join('')+'</div>'}
+function analysisHtml(a){
+ if(!a)return'';const p=a.project||{},s=a.spec||{};
+ const kv=[['사업명',p.name],['발주기관',p.client],['전시명',p.exhibit_title],['장소',p.site],['면적',p.area],['기간',p.period],['예산',p.budget],['파트',(a.parts||[]).join(', ')],
+  ['규격',[s.paper,s.orientation,s.page_limit?s.page_limit+'쪽':'',s.font,s.body_pt?s.body_pt+'pt':''].filter(Boolean).join(' · ')],['정성 배점',a.qualitative_total]];
+ return `<div class="card"><h3>분석</h3><div class="kv">${kv.filter(x=>x[1]).map(([k,v])=>`<b>${k}</b><span>${esc(v)}</span>`).join('')}</div>
+ <h4>평가항목</h4><table><tr><th>묶음</th><th>항목</th><th>배점</th></tr>${(a.criteria||[]).map(c=>`<tr><td>${esc(c.group)}</td><td>${esc(c.item)}</td><td>${esc(c.points)}</td></tr>`).join('')}</table>
+ <h4>요구조건 ${(a.requirements||[]).length}개</h4><table>${(a.requirements||[]).map(r=>`<tr><td style="width:110px">${esc(r.topic)}</td><td>${esc(r.text)}</td></tr>`).join('')}</table></div>`}
+function conceptHtml(d){
+ const c=d.concepts;if(!c)return'';
+ return `<div class="card"><h3>콘셉트</h3>${c.problem?`<p><b>${esc(c.problem)}</b></p>`:''}<div class="cands">${(c.candidates||[]).map((x,i)=>`
+ <div class="cand ${c.chosen===i?'on':''}"><div class="tag">${esc(x.name)}${c.recommend===x.name?' · 추천':''}</div><p><b>${esc(x.tagline)}</b></p><p>${esc(x.story)}</p>
+ <p class="pill">${(x.devices||[]).map(v=>esc(v.name)).join(' · ')}</p><button ${c.chosen===i?'disabled':''} onclick="choose(${i})">${c.chosen===i?'선택됨':'고르기'}</button></div>`).join('')}</div>
+ <label>다시 뽑을 때 반영할 점</label><textarea id="note"></textarea><div class="row" style="margin-top:6px"><button class="ghost" onclick="run('concepts',{note:document.getElementById('note').value})" ${d.running?'disabled':''}>다시 뽑기</button></div></div>`}
+function outlineHtml(d){
+ const o=d.outline;if(!o)return'';
+ return `<div class="card"><h3>쪽 구성 ${(o.pages||[]).length}쪽</h3><table><tr><th>쪽</th><th>파트</th><th>제목</th><th>평가항목</th><th></th></tr>${(o.pages||[]).map(p=>{
+  const st=d.pages[String(p.no)];return `<tr><td>${p.no}</td><td>${esc(p.part)}</td><td>${esc(p.title)}</td><td>${esc((p.criteria||[]).join(', '))}</td><td>${st==='ok'?'✓':st==='error'?'<span class="err">실패</span>':''}</td></tr>`}).join('')}</table>
+ ${Object.keys(d.page_errors||{}).length?`<div class="err">${Object.entries(d.page_errors).map(([k,v])=>`${k}쪽: ${esc(v)}`).join('<br>')}</div>`:''}</div>`}
+async function show(){
+ clearTimeout(TIMER);if(!CUR){$('#detail').innerHTML='';return}
+ let d;try{d=await api(`/api/jobs/${encodeURIComponent(CUR)}`)}catch(e){$('#detail').innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}
+ const busy=!!d.running,chosen=d.concepts&&d.concepts.chosen!=null;
+ const acts=[
+  ['read','다시 읽기',true],['analyze','분석',d.done.read],['concepts','콘셉트 뽑기',d.done.analyze],
+  ['outline','구성안',chosen],['write','본문 쓰기',d.done.outline],['render','PDF 만들기',d.done.write],['auto','구성안부터 PDF까지',chosen]];
+ const q=T?'?t='+encodeURIComponent(T):'';
+ $('#detail').innerHTML=`<div class="card"><h3>${esc(d.title)}</h3>${steps(d)}
+  <div class="row">${acts.map(([k,v,ok])=>`<button class="${k==='auto'?'':'ghost'}" ${busy||!ok?'disabled':''} onclick="run('${k}')">${v}</button>`).join('')}</div>
+  ${d.error?`<div class="err">${esc(d.error)}</div>`:''}
+  <div class="row" style="margin-top:8px">${d.pdf?`<a href="/api/jobs/${encodeURIComponent(d.id)}/pdf${q}"><button>PDF 받기</button></a>`:''}${d.done.render?`<a target="_blank" href="/api/jobs/${encodeURIComponent(d.id)}/html${q}"><button class="ghost">미리 보기</button></a>`:''}
+  ${d.overflow&&d.overflow.length?`<span class="err">넘친 쪽: ${d.overflow.join(', ')}</span>`:''}${d.pdf_note?`<span class="err">${esc(d.pdf_note)}</span>`:''}</div>
+  <p class="pill">첨부 ${d.files.length}개 · 도면 ${d.drawings.length}개 · 읽은 문서 ${Object.keys(d.texts).length}개 · ${esc(d.model)}</p></div>
+  ${analysisHtml(d.analysis)}${conceptHtml(d)}${outlineHtml(d)}`;
+ if(WAS&&!busy)loadJobs();WAS=busy;if(busy)TIMER=setTimeout(show,3000)}
+loadJobs();
+</script></body></html>

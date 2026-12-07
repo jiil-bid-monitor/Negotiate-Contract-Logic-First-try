@@ -1,0 +1,103 @@
+"""디자인 평가서 웹앱 — 가짜 AI로 작업 흐름(만들기 → 분석 → 콘셉트 → 고르기 → 구성안 → 본문 → HTML)."""
+
+import json
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from proposal import ai, render, web
+
+RFP = "제안요청서\n사업명: 시험 기획전시\n정성평가 70점\n- 전시 연출 계획 20점\n- 조형물 계획 10점\n"
+
+
+def fake_call(content, schema, effort="medium", max_tokens=32000):
+    props = schema["properties"]
+    if "project" in props:
+        return {"project": {"name": "시험 기획전시", "client": "시험관", "site": "", "area": "", "period": "", "budget": "",
+                            "exhibit_title": "빛의 기억", "summary": ""},
+                "parts": ["전시"], "spec": {"paper": "A4", "orientation": "세로", "page_limit": 3, "font": "", "body_pt": 11,
+                                           "title_pt": 15, "margin_mm": 20, "anonymous": True, "toc_required": True, "notes": ""},
+                "qualitative_total": 70, "criteria": [{"group": "전시", "item": "전시 연출 계획", "points": 20, "elements": []}],
+                "requirements": [{"topic": "공간", "text": "동선 확보"}], "client_plan": [],
+                "space": {"description": "", "width_m": 0, "depth_m": 0, "entrances": "", "constraints": ""}, "presentation": ""}
+    if "candidates" in props:
+        cand = {"name": "A", "tagline": "불씨의 선", "story": "s", "devices": [], "per_section": [], "strengths": "", "risks": ""}
+        return {"problem": "p", "problem_basis": "", "recommend": "A", "candidates": [cand, dict(cand, name="B")]}
+    if "pages" in props:
+        return {"pages": [{"no": 1, "part": "전시", "title": "연출 계획", "criteria": ["전시 연출 계획"], "points": 20, "visuals": []}]}
+    return {"blocks": [{"type": "h2", "text": "연출 **계획**", "sub": "", "items": [], "headers": [], "rows": [], "widths": [],
+                        "images": [], "height_mm": 0},
+                       {"type": "image", "text": "", "sub": "", "items": [], "headers": [], "rows": [], "widths": [],
+                        "images": [{"title": "투시도", "prompt": "exhibition hall"}], "height_mm": 40}]}
+
+
+@pytest.fixture()
+def server(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "JOBS", tmp_path)
+    monkeypatch.setattr(ai, "_call", fake_call)
+    monkeypatch.setattr(ai, "ready", lambda: True)
+    monkeypatch.setattr(web.sources, "read_texts", lambda ws: {"제안요청서.hwpx": RFP})
+    monkeypatch.setattr(render, "to_pdf", lambda h, p: (_ for _ in ()).throw(ImportError()))
+    app = web.App("tok")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(app))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", app
+    srv.shutdown()
+
+
+def req(base, path, data=None, ctype="application/json", token="tok"):
+    r = urllib.request.Request(base + path, data=data, headers={"X-App-Token": token, "Content-Type": ctype} if data else {"X-App-Token": token})
+    with urllib.request.urlopen(r) as resp:
+        return resp.read()
+
+
+def wait(app, jid):
+    for _ in range(100):
+        if jid not in app.running:
+            return
+        time.sleep(0.05)
+    raise AssertionError("단계가 끝나지 않음")
+
+
+def test_job_flow(server):
+    base, app = server
+    boundary = "XB"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"notice\"\r\n\r\n\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"제안요청서.hwpx\"\r\n"
+            f"Content-Type: application/octet-stream\r\n\r\nxx\r\n--{boundary}--\r\n").encode()
+    raw = json.loads(req(base, "/api/jobs", body, f"multipart/form-data; boundary={boundary}"))["id"]
+    wait(app, raw)
+    jid = urllib.parse.quote(raw)
+    for step in ["analyze", "concepts"]:
+        req(base, f"/api/jobs/{jid}/run", json.dumps({"step": step}).encode())
+        wait(app, raw)
+    req(base, f"/api/jobs/{jid}/choose", json.dumps({"index": 1}).encode())
+    req(base, f"/api/jobs/{jid}/run", json.dumps({"step": "auto"}).encode())
+    wait(app, raw)
+    d = json.loads(req(base, f"/api/jobs/{jid}"))
+    assert d["error"] is None, d["error"]
+    assert all(d["done"].values()), [k for k, v in d["done"].items() if not v]
+    assert d["concepts"]["chosen"] == 1 and d["title"] == "빛의 기억"
+    html_text = req(base, f"/api/jobs/{jid}/html").decode()
+    assert "<b>계획</b>" in html_text and "exhibition hall" in html_text and "- 1 -" in html_text
+
+
+def test_token_required(server):
+    base, _ = server
+    with pytest.raises(urllib.error.HTTPError) as e:
+        req(base, "/api/jobs", token="bad")
+    assert e.value.code == 403
+
+
+def test_choose_clears_later_steps(server, tmp_path):
+    _, app = server
+    job = app.create("", [("a.hwpx", b"x")], [])
+    job.put("concepts", {"candidates": [{"name": "A"}], "chosen": None})
+    job.put("outline", {"pages": []})
+    assert job.path("outline").exists()
+    job.clear_after("concepts")
+    assert not job.path("outline").exists()

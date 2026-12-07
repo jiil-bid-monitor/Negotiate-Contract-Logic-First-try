@@ -33,6 +33,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font
 .tabs .cnt{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;font-size:12px;border-radius:999px;background:var(--line-soft);color:var(--muted)}
 button.btn,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px;font:inherit;font-size:14px;font-weight:600;border-radius:4px;cursor:pointer;text-decoration:none;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink-strong)}
 .btn:hover{border-color:var(--brand);color:var(--brand)}
+.btn.del:hover{border-color:var(--urgent);color:var(--urgent)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.btn.primary:hover{background:var(--brand-hover);color:var(--on-brand)}
 .btn:disabled{opacity:.45;cursor:default}.btn.sm{height:30px;padding:0 12px;font-size:13px}
 .btn.big{height:44px;padding:0 22px;font-size:15px}
@@ -163,9 +164,12 @@ async function loadJobs(){
  $('#tab-list').innerHTML=JOBS.map(j=>{const run=j.running,cls=run?'run':(j.error?'bad':(j.pdf?'ok':''));
   const st=run?`<span class="state run"><span class="spin"></span>${RUN[run.step]||'진행 중'}${run.progress?' '+esc(run.progress):''}</span>`:(j.error?'<span class="state bad">오류</span>':'');
   return `<div class="job ${cls}" data-id="${esc(j.id)}"><div class="main"><h3>${esc(j.title)}</h3><div class="meta">${j.client?`<span>${esc(j.client)}</span>`:''}${j.no?`<span>${esc(j.no)}</span>`:''}<span>${esc(j.created||'')}</span></div>${stepsHtml(j)}</div>
-  <div class="side">${st}${j.pdf?`<a class="btn sm" href="/api/jobs/${encodeURIComponent(j.id)}/pdf${Q}" onclick="event.stopPropagation()">PDF 받기</a>`:''}</div></div>`}).join('');
+  <div class="side">${st}<div class="actions">${j.pdf?`<a class="btn sm" href="/api/jobs/${encodeURIComponent(j.id)}/pdf${Q}" onclick="event.stopPropagation()">PDF 받기</a>`:''}<button type="button" class="btn sm del" data-del="${esc(j.id)}" ${run?'disabled':''}>삭제</button></div></div></div>`}).join('');
  document.querySelectorAll('.job').forEach(el=>el.onclick=()=>openJob(el.dataset.id));
+ document.querySelectorAll('.job .del').forEach(b=>b.onclick=e=>{e.stopPropagation();delJob(b.dataset.del)});
  clearTimeout(TIMER);if(JOBS.some(j=>j.running)&&!$('#tab-list').hidden)TIMER=setTimeout(loadJobs,4000)}
+async function delJob(id){const j=JOBS.find(x=>x.id===id);if(!confirm(`'${j?j.title:id}' 작업을 삭제할까요?`))return;
+ try{await post(`/api/jobs/${encodeURIComponent(id)}/delete`,{});loadJobs()}catch(e){alert(e.message)}}
 /* 새 작업 */
 function chips(kind){$('#'+kind+'Chips').innerHTML=PICK[kind].map((f,i)=>`<span class="chip"><span>${esc(f.name)}</span><button type="button" aria-label="빼기" data-k="${kind}" data-i="${i}">✕</button></span>`).join('');
  document.querySelectorAll(`#${kind}Chips button`).forEach(b=>b.onclick=()=>{PICK[kind].splice(+b.dataset.i,1);chips(kind)})}

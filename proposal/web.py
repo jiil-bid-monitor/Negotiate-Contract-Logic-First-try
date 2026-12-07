@@ -18,6 +18,7 @@ import logging
 import mimetypes
 import os
 import re
+import shutil
 import threading
 import time
 import traceback
@@ -356,6 +357,12 @@ def make_handler(app: App):
                         if step not in STEPS + ["auto"]:
                             return self._json({"error": "없는 단계"}, 400)
                         app.start(job, step, note=str(data.get("note") or "")[:2000])
+                        return self._json({"ok": True})
+                    if action == "delete":
+                        if job.id in app.running:
+                            return self._json({"error": "진행 중인 작업은 삭제할 수 없습니다"}, 400)
+                        shutil.rmtree(job.root)
+                        app.errors.pop(job.id, None)
                         return self._json({"ok": True})
                     if action == "choose":
                         c = job.get("concepts")

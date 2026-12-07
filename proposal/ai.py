@@ -172,14 +172,14 @@ def _call_cli(content: list[dict], schema: dict, effort: str) -> dict:
         msg = (proc.stderr.decode("utf-8", "replace") or out).strip()
         low = msg.lower()
         if "login" in low or "authenticat" in low or "api key" in low:
-            raise AIError("서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login") from None
+            raise AIError(f"서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login (원문: {msg[:200]})") from None
         raise AIError(f"Claude Code 오류: {msg[:300]}") from None
     if res.get("is_error") or res.get("subtype") != "success":
         msg = str(res.get("result") or res.get("subtype") or "")
         if any(w in msg.lower() for w in _LIMIT_WORDS):
             raise AIError("Claude 구독 사용 한도에 걸렸습니다 — 한도가 풀린 뒤 다시") from None
         if "login" in msg.lower() or "authenticat" in msg.lower():
-            raise AIError("서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login") from None
+            raise AIError(f"서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login (원문: {msg[:200]})") from None
         raise AIError(f"Claude Code 오류: {msg[:300]}")
     data = res.get("structured_output")
     if data is None:

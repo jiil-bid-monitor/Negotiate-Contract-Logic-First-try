@@ -349,6 +349,16 @@ def make_handler(app: App):
             given = self.headers.get("X-App-Token") or self._url_token() or self._cookie()
             return hmac.compare_digest(given.encode(), app.token.encode())
 
+        def _local_mark(self, name: str) -> None:
+            # 서버 PC 자신의 브라우저만 셈 — 팀원 PC 화면은 아이콘이 탭을 열지와 상관없음(12/07 사용자)
+            try:
+                me = self.connection.getsockname()[0]
+                who = self.client_address[0]
+                if who in ("127.0.0.1", "::1", "::ffff:127.0.0.1") or who == me:
+                    Path(name).write_text(str(int(time.time())), encoding="utf-8")
+            except OSError:
+                pass
+
         def _url_token(self) -> str:
             # '?t=토큰?dev=1'처럼 ?를 두 번 쓴 주소도(11/27 사용자) — 토큰엔 ?가 없음(token_urlsafe)
             return parse_qs(urlparse(self.path).query).get("t", [""])[0].split("?")[0]
@@ -606,13 +616,8 @@ def make_handler(app: App):
                 return self._json({"running": False, "done": 0, "total": 0, "byNo": {}, "keepQualifications": [],
                                    "headquartersRegion": co.held_raw().get("companyRegion")})
             if url.path == "/api/ping":
-                # 열린 화면이 있다는 표시 — start.sh가 2분 안에 표시가 있으면 새 브라우저 탭을 안 엶(12/04)
-                try:
-                    mark = Path(".webapp_last_ping")
-                    if not mark.exists() or time.time() - mark.stat().st_mtime > 30:
-                        mark.write_text(str(int(time.time())), encoding="utf-8")
-                except OSError:
-                    pass
+                # 서버 PC에서 열린 화면이 있다는 표시 — 아이콘(start.sh)이 이 표시로 새 탭을 열지 정함(12/07)
+                self._local_mark(".webapp_local_ping")
                 return self._json({"boot": app.boot})
             if url.path == "/api/participation":
                 if app.team_remote:
@@ -740,6 +745,9 @@ def make_handler(app: App):
             try:
                 if url.path == "/api/import-run":
                     return self._import_run(co)
+                if url.path == "/api/bye":  # 서버 PC 화면을 닫음(새로고침 포함) — 다음 ping이 오면 다시 열린 것
+                    self._local_mark(".webapp_local_bye")
+                    return self._json({"ok": True})
                 data = self._body()
                 if url.path.startswith("/api/quant/"):
                     return self._quant("POST", url.path[len("/api/quant"):], data)

@@ -7841,6 +7841,8 @@ async function checkServerBoot() {
 }
 checkServerBoot();
 setInterval(checkServerBoot, 10000);
+// 창을 닫으면 서버에 알림 — 서버 PC 창을 다 닫은 뒤 아이콘을 누르면 새 탭이 열리게(12/07)
+addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/bye" + location.search); } catch {} });
 
 // 텔레그램 '판단하러 가기' 링크(…#log) — 판단 기록 탭으로 바로
 // 주소 끝 #탭이름으로 그 탭을 바로 연다(#log 그대로) — 새 화면 시험판(/v2/)의 도구 단추가 쓴다(2026-11-16).

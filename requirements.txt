@@ -12,3 +12,4 @@ Pillow>=10
 pytesseract>=0.3
 pypdfium2>=4.30
 python-hwpx>=6.11
+python-pptx>=1.0

@@ -5916,3 +5916,27 @@ def test_bare_byeolji_form_heads(tmp_path: Path):
     assert [f.no for f in forms] == ["1", "2"]
     assert build._form_heads(src) == 2
     assert not build._hwp_needed(["1", "2"], [src], {})
+
+
+def test_suwon_bond_notice_slot_and_joint_member_block(tmp_path: Path):
+    """12/07 제보(수원 입찰보증금 지급각서): '❍ 공 고 번 호 :  입찰공고 제2026-     호'가 빔 — 쌍점 뒤가 빈 줄만 채웠음.
+    기관 공고번호가 있으면 서식 글 그대로 '-' 뒤 번호, 없으면 나라장터 번호. '공동참여회사' 묶음(머리 앞 기호 없음)은 다른 회사 칸이라 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    def p(t):
+        return f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+
+    def block(head):
+        return (p(f"{head}   업 체 명 :") + p("             주    소 :") + p("             대 표 자 :              (인)")
+                + p("             전화번호 :"))
+    body = p("❍ 공 고 번 호 :  입찰공고 제2026-     호 ") + p("2026.    .    .") + block("대 표 회 사") + p("") + block("공동참여회사") + p("수원시장  귀하")
+    src = _mini_hwpx(tmp_path / "bond.hwpx", body)
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "주소": "강원 정선", "전화번호": "033-000-0000"}
+    for nn, want in ((("2026", "3051"), "입찰공고 제2026-3051 호"), (None, "R26BK01870000-000")):
+        fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info=dict(info)), g2b_no="R26BK01870000-000", notice_no=nn)
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode().replace("", "")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out))
+        assert want in text, text[:200]
+        lead, rest = text.split("공동참여회사", 1)
+        assert "(주)가상" in lead and "033-000-0000" in lead
+        assert "(주)가상" not in rest and "홍길동" not in rest and "강원" not in rest and "033" not in rest

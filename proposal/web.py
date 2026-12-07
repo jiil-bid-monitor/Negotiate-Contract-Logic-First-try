@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import ai, figma, render, sources
+from . import ai, figma, figmapush, render, sources
 from .model import Workspace
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,6 +82,13 @@ class Job:
                 q = self.root / extra
                 if q.exists():
                     q.unlink()
+            self.drop_figma_link()
+
+    def drop_figma_link(self) -> None:
+        self.ws = Workspace.open(self.root)
+        if self.ws.meta.pop("figma_url", None) is not None:
+            self.ws.meta.pop("figma_bad", None)
+            self.ws.save_meta()
 
     @property
     def drawings(self) -> list[Path]:
@@ -96,7 +103,8 @@ class Job:
         done = {s: self.path(s).exists() for s in STEPS}
         return {"id": self.id, "title": meta.get("title") or self.id, "no": meta.get("notice") or "",
                 "created": meta.get("created"), "done": done,
-                "pdf": (self.root / "제안서.pdf").exists(), "figma": (self.root / FIGMA_FILE).exists()}
+                "pdf": (self.root / "제안서.pdf").exists(), "figma": (self.root / FIGMA_FILE).exists(),
+                "figma_url": meta.get("figma_url") or "", "figma_bad": meta.get("figma_bad") or []}
 
 
 class App:
@@ -171,6 +179,14 @@ class App:
             self.running.pop(job.id, None)
 
     def _step(self, job: Job, step: str, note: str = "", **_):
+        if step == "figma":
+            src = job.root / FIGMA_FILE
+            if not src.exists():
+                raise RuntimeError("PDF를 먼저 만드세요")
+            res = figmapush.push(json.loads(src.read_text(encoding="utf-8")), job.ws.meta.get("title") or job.id)
+            job.ws.meta["figma_url"], job.ws.meta["figma_bad"] = res["url"], res["bad"]
+            job.ws.save_meta()
+            return
         if step != "read" and not ai.ready() and step != "render":
             raise RuntimeError("서버 PC에 Claude Code가 없습니다 — 설치 후 claude 로그인" if ai.backend() == "claude-code"
                                else "Claude API 키가 없습니다 — 서버 PC .env에 ANTHROPIC_API_KEY")
@@ -217,11 +233,13 @@ class App:
             for p in [job.root / "제안서.pdf", job.root / FIGMA_FILE, job.path("render")]:
                 if p.exists():
                     p.unlink()
+            job.drop_figma_link()
         elif step == "render":
             c = job.get("concepts") or {}
             html_text = render.document(job.get("analyze") or {}, job.get("outline") or {}, job.get("write") or {}, c.get("chosen_concept"))
             hp = job.path("render")
             hp.write_text(html_text, encoding="utf-8")
+            job.drop_figma_link()
             try:
                 spec = (job.get("analyze") or {}).get("spec") or {}
                 over = render.to_pdf(hp, job.root / "제안서.pdf", job.root / FIGMA_FILE, spec,
@@ -362,8 +380,10 @@ def make_handler(app: App):
                     action = parts[3]
                     if action == "run":
                         step = data.get("step")
-                        if step not in STEPS + ["auto"]:
+                        if step not in STEPS + ["auto", "figma"]:
                             return self._json({"error": "없는 단계"}, 400)
+                        if step == "figma" and not (ai.claude_bin() and (job.root / FIGMA_FILE).exists()):
+                            return self._json({"error": "서버 PC Claude Code와 PDF가 있어야 합니다"}, 400)
                         app.start(job, step, note=str(data.get("note") or "")[:2000])
                         return self._json({"ok": True})
                     if action == "delete":

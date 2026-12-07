@@ -63,6 +63,11 @@
   `제안서_피그마.json`(`proposal/figma.py` LAYOUT_JS — 글 상자 위치·폭·글자 크기·굵기·색, 상자 바탕·테두리·점선, CSS px = 피그마 단위, 쪽 여백 더함), 작업 화면 '피그마용 파일'·'피그마 플러그인'(zip, `/api/figma-plugin`).
   플러그인 `proposal/figma_plugin/`(manifest·code.js·ui.html, 네트워크 없음): 파일 고르기 → 새 페이지에 쪽마다 프레임, 글은 텍스트 레이어(맑은 고딕 → Pretendard → Noto Sans KR), 한 줄 글은 줄바꿈 안 되게.
   디자이너 PC 피그마 **데스크톱 앱**에서 '매니페스트에서 플러그인 가져오기'로 설치(`docs/proposal_webapp.md`). 실제 피그마에서 돌려 보는 시험은 이 세션 피그마 계정 호출 한도로 못 함 — 사용자 확인 대기.
+- **(이어서 사용자 '웹앱 버튼에서 바로') '피그마로 보내기'**(`proposal/figmapush.py`): 피그마 JSON을 쪽마다 use_figma 스크립트(자료 + BUILDER, 2만8천 자 넘으면 나눔)로 →
+  서버 PC `claude -p`(PROPOSAL_FIGMA_MODEL 기본 Sonnet, Read + 피그마 연결 도구만 `PROPOSAL_FIGMA_TOOLS`)가 새 파일(PROPOSAL_FIGMA_PLAN 팀, 없으면 첫 팀)·세션 → 스크립트 그대로 실행 →
+  돌려준 상자·글·글자 수를 기대값과 맞춰 틀린 쪽 '피그마 확인할 쪽'. 결과 meta `figma_url`(PDF·본문 다시 만들면 지움), 화면 '피그마에서 열기'. 플러그인 방식은 남김.
+  **피그마 연결은 편집 권한 계정이어야 함** — 무료 Starter 보기 좌석은 첫 호출에서 한도(이 세션 연결을 사용자 한양대 교육용 팀으로 바꾼 뒤 실제 쓰기 확인).
+  서버 PC 준비: `claude` → `/mcp`에 Figma 연결(없으면 `claude mcp add --transport http --scope user figma https://mcp.figma.com/mcp` 뒤 인증). 서버 PC 끝까지 실행은 확인 대기.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 

@@ -37,11 +37,13 @@
   - 지일 관련 엑셀 24개(지자체 21 + 교육청 3), 수집 엑셀 `2027_예산안_수집.xlsx`.
   - 곳별 요약 보고서 표준틀 `도구\보고서_표준틀.html` + 원주 샘플 `원주시_2027_지일관련사업_보고서(샘플).html`·`.pdf`(claude.ai 페이지 https://claude.ai/artifact/S198zYJVPUc5THLn5dwPni — 지금 '링크 있는 누구나' 공개).
   - 체크리스트·작업 메모·질문과 답: https://claude.ai/artifact/7ezAxtQdbJk5WYtwoSM82U
+  - **통합 보고서**(24곳 전체 요약 3쪽 + 곳별 한 쪽, 27쪽) `2027_지일관련사업_통합보고서.html`·`.pdf`, https://claude.ai/artifact/9BU6kp7NKTtCtPoAvEPFVe —
+    지자체 20곳은 편성목까지 다시 뽑아 엑셀에 신규·발주 주체 칸이 생김(교육청 3곳은 서식이 달라 없음). 만들기 `도구\all_report27.py`, 검증 `도구\cross_all_report27.py`.
   - 도구·곳별 뽑은 결과(`res_*.json`)는 `도구\`에 있음(12/04 저녁에 임시 폴더에서 옮김 — 도구는 이 폴더에서 돌릴 것).
 - 다음에 할 것:
   ① 원주 샘플을 대표님께 보고(12/04 퇴근 전) — 결과에 따라 보고서 모양 확정. 확정 전엔 다른 곳으로 넓히지 않음.
-  ② 확정되면 나머지 23곳 보고서: 곳마다 `extract_one.py`로 다시 뽑아 편성목('세목')을 남겨야 신규·발주 주체·비고 칸이 생김
-     → `rebuild_keep.py`(판단 칸 유지, `BAK=_이전판_날짜_N` 새 폴더) → `place_report27.py` → `place_pdf27.py` → `cross_report27.py 엑셀 html pdf res.json`.
+  ② 확정되면 나머지 23곳 곳별 보고서(편성목은 12/04 저녁 다시 뽑아 엑셀에 이미 있음): `place_report27.py` → `place_pdf27.py` → `cross_report27.py 엑셀 html pdf res.json`.
+     엑셀을 다시 만들 땐 `rebuild_keep.py`(판단 칸 유지, `BAK=_이전판_날짜_N` 새 폴더). 통합 보고서는 `all_report27.py` → `place_pdf27.py` → `cross_all_report27.py`.
      받는 곳(보조사업자 이름)은 원본 쪽 그림으로 확인해 `recipients27.json`에(OCR은 다음 쪽으로 이어진 이름을 놓침).
   ③ 매일 10시 다시 찾기 결과 확인(지자체 222곳·교육청 13곳은 2027 공개 전), 확정 예산서는 의결(시도 12/16·시군구 12/21) 뒤.
   ④ 사용자·대표님 결정 대기: 키워드 '쓸지' 칸, 대구 본청형·당진형 쪽을 다른 곳에서도 찾을지, 의회 의안 화면을 매일 찾기에 넣을지(세종 먼저),

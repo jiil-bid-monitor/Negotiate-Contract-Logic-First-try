@@ -2070,7 +2070,8 @@ def _party_head(text: str) -> tuple[str | None, str] | None:
     """묶음 머리가 앞에 붙은 줄 → (묶음 'own'/'other'/None, 머리 뗀 나머지). 머리가 없으면 None.
     '○ 대 표 사      업 체 명 :'·'○ 공동참여자'·'서 약 자   업 체 명 :'·'공동수급체 구성원  상 호 :'(11/06 청주·과거 제안요청서 검사)."""
     hm = re.fullmatch(r"\s*[○●◦□■▪·\-]\s*(\S(?:.{0,14}?\S)?)(?:\s{3,}(.*))?", text, re.S) or re.fullmatch(
-        r"\s*((?:공\s*동\s*수\s*급\s*체\s*)?(?:대\s*표(?!\s*(?:자|이\s*사))|구\s*성\s*원)|서\s*약\s*자|제\s*출\s*자|신\s*청\s*(?:자|인)(?:\s*\([^)]{0,20}\))?|"
+        r"\s*(대\s*표\s*(?:회\s*사|업\s*체)|공\s*동\s*(?:참\s*여|참\s*가|수\s*급|이\s*행|도\s*급)\s*(?:회\s*사|업\s*체)|"
+        r"(?:공\s*동\s*수\s*급\s*체\s*)?(?:대\s*표(?!\s*(?:자|이\s*사))|구\s*성\s*원)|서\s*약\s*자|제\s*출\s*자|신\s*청\s*(?:자|인)(?:\s*\([^)]{0,20}\))?|"
         r"입\s*찰\s*자|제\s*안\s*자|확\s*약\s*자|대\s*표\s*자)\s{2,}(\S.*[:：].*)", text, re.S)
     if not hm or re.search(r"[:：]", hm.group(1)):
         return None
@@ -3476,23 +3477,34 @@ def _para_before(xml: str, pos: int) -> str:
     return _sq(_text(xml[starts[-1].end() if starts else lo:pos]))
 
 
-def _fill_notice_no_para(xml: str, number: str, rep: FillReport) -> str:
-    """표 밖·칸 안 문단 '○ 공 고 번 호 :'(뒤가 비었을 때) — 나라장터 공고번호(11/06 제보: 청주 입찰보증금 지급각서)."""
-    if not number:
+def _fill_notice_no_para(xml: str, number: str, rep: FillReport, agency: tuple[str, str] | None = None) -> str:
+    """표 밖·칸 안 문단 '○ 공 고 번 호 :'(뒤가 비었을 때) — 나라장터 공고번호(11/06 제보: 청주 입찰보증금 지급각서).
+    쌍점 뒤에 '입찰공고 제2026-   호'처럼 자리표시가 미리 적혀 있으면(12/07 수원 입찰보증금 지급각서) 표 칸 규칙(11/18)과 같게:
+    기관 공고번호(나라장터 참조번호)가 있고 연도가 같으면 서식 글은 그대로 두고 '-' 뒤에 번호만, 없으면 자리표시를 나라장터 번호로."""
+    if not number and not agency:
         return xml
     done = []
+    slot = re.compile(rf"({_NOTICE_NO_LABEL}\s*[:：]\s*)((?:[가-힣]{{2,12}}\s*공\s*고\s*)?제\s*(\d{{4}})\s*[-–])(\s*)(호?)(\s*)$")
 
     def fill_t(m):
         body = m.group(2)
         if re.search(rf"{_NOTICE_NO_LABEL}\s*[:：]\s*$", body) and not _rest_of_para(xml, m.end()):
-            body = re.sub(rf"({_NOTICE_NO_LABEL}\s*[:：])\s*$", lambda mm: f"{mm.group(1)} {_mark(number)}", body, count=1)
-            done.append(1)
+            if number:
+                body = re.sub(rf"({_NOTICE_NO_LABEL}\s*[:：])\s*$", lambda mm: f"{mm.group(1)} {_mark(number)}", body, count=1)
+                done.append(number)
+        elif (sm := slot.search(body)) and not _rest_of_para(xml, m.end()):
+            if agency and agency[0] == sm.group(3):
+                body = body[:sm.end(2)] + _mark(agency[1]) + " " + (sm.group(5) or "호") + sm.group(6)
+                done.append(f"제{agency[0]}-{agency[1]}호(서식 글 그대로)")
+            elif number:
+                body = body[:sm.end(1)] + _mark(number) + sm.group(6)
+                done.append(number)
         return m.group(1) + body + m.group(3)
     new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, xml, flags=re.S)
     if done:
         new = re.sub(r"(<(?:[\w.-]+:)?p\b[^>]*>(?:(?!</(?:[\w.-]+:)?p>).)*?\ue000(?:(?!</(?:[\w.-]+:)?p>).)*?)"
                      r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", r"\1", new, flags=re.S)
-        rep.filled.append(f"공고번호(문단) → {number}")
+        rep.filled.append(f"공고번호(문단) → {done[0]}")
     return new
 
 
@@ -4460,7 +4472,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     chars.cur_face, chars.cur_height = "", 0
                 xml = xml[:cell.start] + _set_cell(seg, lines, keep, char_id, hist_para) + xml[cell.end:]
             xml = _fill_bond(xml, basis, rep, title)
-            xml = _fill_notice_no_para(xml, no_text, rep)
+            xml = _fill_notice_no_para(xml, no_text, rep, notice_no)
             xml = _plain_title(xml, title)
             xml = _fill_label_paragraphs(xml, vault, rep, chars, sign_only)
             xml = _fill_pledge_signer(xml, vault, rep)

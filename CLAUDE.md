@@ -59,6 +59,10 @@
   그림 `scripts/windows/proposal.ico`(벽돌색 바탕 흰 문서 — 수집 웹앱 초록 J와 구분). `proposal/start.sh`도 수집 웹앱처럼 먼저 켠 창 닫기(`.proposal_start.pid`)·접속 확인·OPEN_BROWSER.
   (12/07 사용자 요청) main 병합 #941 — 두 아이콘 모두 main을 받아 켬. PowerShell 스크립트는 이 환경에 PowerShell이 없어 실행 확인 못 함.
 - (이어서 사용자 요청) 작업 카드 오른쪽 '삭제'(묻는 말 뒤 작업 폴더째 지움, 진행 중인 작업은 버튼 꺼짐·서버도 거부 — `POST /api/jobs/<id>/delete`).
+- **(이어서 사용자 '피그마 파일로 내보내는 방식') 피그마 내보내기**: 피그마 REST API는 레이어를 못 만들어(읽기·댓글뿐) **플러그인 방식** — PDF 만들 때 같은 브라우저 화면의 배치를 읽어
+  `제안서_피그마.json`(`proposal/figma.py` LAYOUT_JS — 글 상자 위치·폭·글자 크기·굵기·색, 상자 바탕·테두리·점선, CSS px = 피그마 단위, 쪽 여백 더함), 작업 화면 '피그마용 파일'·'피그마 플러그인'(zip, `/api/figma-plugin`).
+  플러그인 `proposal/figma_plugin/`(manifest·code.js·ui.html, 네트워크 없음): 파일 고르기 → 새 페이지에 쪽마다 프레임, 글은 텍스트 레이어(맑은 고딕 → Pretendard → Noto Sans KR), 한 줄 글은 줄바꿈 안 되게.
+  디자이너 PC 피그마 **데스크톱 앱**에서 '매니페스트에서 플러그인 가져오기'로 설치(`docs/proposal_webapp.md`). 실제 피그마에서 돌려 보는 시험은 이 세션 피그마 계정 호출 한도로 못 함 — 사용자 확인 대기.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 

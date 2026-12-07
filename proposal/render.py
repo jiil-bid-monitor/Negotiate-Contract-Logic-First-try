@@ -118,7 +118,7 @@ def document(analysis: dict, outline: dict, pages: dict, concept: dict | None = 
     parts = []
     idbox = '<div class="idbox"><div></div><div></div><div></div></div>' if spec.get("anonymous", True) else ""
     tagline = (concept or {}).get("tagline") or ""
-    parts.append(f'<div class="page cover">{idbox}<div style="font-size:13pt;color:#57534e">{_esc(proj.get("name"))}</div>'
+    parts.append(f'<div class="page cover" data-name="표지">{idbox}<div style="font-size:13pt;color:#57534e">{_esc(proj.get("name"))}</div>'
                  f'<div style="font-size:28pt;font-weight:800;margin:6mm 0 2mm">{_esc(title)}</div>'
                  f'<div style="font-size:15pt;font-weight:700">정성평가 제안서</div>'
                  f'<div style="font-size:12pt;color:#c2410c;font-weight:700;margin-top:14mm">{_esc(tagline)}</div></div>')
@@ -128,14 +128,14 @@ def document(analysis: dict, outline: dict, pages: dict, concept: dict | None = 
     for c in crit:
         nos = [str(int(p["no"])) for p in plist if any(c.get("item", "")[:6] in x or x[:6] in c.get("item", "") for x in p.get("criteria") or [])]
         crows += f"<tr><td class=k>{_esc(c.get('group'))}</td><td>{_esc(c.get('item'))} ({c.get('points')})</td><td style='text-align:center'>{', '.join(nos)}</td></tr>"
-    parts.append(f'<div class="page"><h1>목 차</h1><table><tr><th style="width:24%">구분</th><th>내용</th><th style="width:9%">쪽</th></tr>{rows}</table>'
+    parts.append(f'<div class="page" data-name="목차"><h1>목 차</h1><table><tr><th style="width:24%">구분</th><th>내용</th><th style="width:9%">쪽</th></tr>{rows}</table>'
                  + (f'<h3>평가항목별 수록 쪽</h3><table><tr><th style="width:24%">묶음</th><th>평가항목 (배점)</th><th style="width:15%">쪽</th></tr>{crows}</table>' if crows else "")
                  + "</div>")
     for p in plist:
         no = int(p.get("no", 0))
         res = pages.get(str(no)) or {}
         body = blocks_html(res.get("blocks") or []) if "blocks" in res else f'<div class="box">이 쪽을 쓰지 못함: {_esc(res.get("error", "아직 안 씀"))}</div>'
-        parts.append(f'<div class="page"><div class="hd"><span>{_esc(title)}</span><span>{_esc(p.get("part"))}</span></div>{body}<div class="ft">- {no} -</div></div>')
+        parts.append(f'<div class="page" data-name="{_esc(p.get("title"))}"><div class="hd"><span>{_esc(title)}</span><span>{_esc(p.get("part"))}</span></div>{body}<div class="ft">- {no} -</div></div>')
     return f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>{_esc(title)}</title><style>{css(spec)}</style></head><body>{"".join(parts)}</body></html>'
 
 
@@ -158,8 +158,10 @@ def _launch(pw):
     raise RuntimeError(f"PDF용 브라우저를 열지 못했습니다 — py -m playwright install chromium ({str(last).splitlines()[0][:120]})")
 
 
-def to_pdf(html_path: Path, pdf_path: Path) -> list[int]:
-    """PDF로 저장하고 내용이 쪽을 넘친 쪽 번호(본문 기준)를 돌려줌. Playwright가 없으면 ImportError."""
+def to_pdf(html_path: Path, pdf_path: Path, figma_path: Path | None = None, spec: dict | None = None,
+           title: str = "") -> list[int]:
+    """PDF로 저장하고 내용이 쪽을 넘친 쪽 번호(본문 기준)를 돌려줌. Playwright가 없으면 ImportError.
+    figma_path를 주면 같은 화면의 배치를 피그마 플러그인용 JSON으로도 씀."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
@@ -169,5 +171,10 @@ def to_pdf(html_path: Path, pdf_path: Path) -> list[int]:
         page.wait_for_timeout(300)
         over = page.evaluate("""() => [...document.querySelectorAll('.page')].map((el,i)=>[i, el.scrollHeight-el.clientHeight]).filter(x=>x[1]>2).map(x=>x[0]-1)""")
         page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
+        if figma_path is not None:
+            from . import figma
+
+            page.emulate_media(media="print")
+            figma.write(page, spec or {}, figma_path, title)
         browser.close()
     return [n for n in over if n >= 1]

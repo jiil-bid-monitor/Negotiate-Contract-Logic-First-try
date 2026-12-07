@@ -28,12 +28,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import ai, render, sources
+from . import ai, figma, render, sources
 from .model import Workspace
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
 JOBS = Path(os.environ.get("PROPOSAL_JOBS_DIR") or ROOT / "output" / "proposal_web")
+FIGMA_FILE = "제안서_피그마.json"
 STEPS = ["read", "analyze", "concepts", "outline", "write", "render"]
 FILES = {"read": "texts.json", "analyze": "analysis.json", "concepts": "concept.json",
          "outline": "outline.json", "write": "pages.json", "render": "제안서.html"}
@@ -77,7 +78,7 @@ class Job:
             if p.exists():
                 p.unlink()
         if STEPS.index(step) < STEPS.index("render"):
-            for extra in ("제안서.pdf",):
+            for extra in ("제안서.pdf", FIGMA_FILE):
                 q = self.root / extra
                 if q.exists():
                     q.unlink()
@@ -95,7 +96,7 @@ class Job:
         done = {s: self.path(s).exists() for s in STEPS}
         return {"id": self.id, "title": meta.get("title") or self.id, "no": meta.get("notice") or "",
                 "created": meta.get("created"), "done": done,
-                "pdf": (self.root / "제안서.pdf").exists()}
+                "pdf": (self.root / "제안서.pdf").exists(), "figma": (self.root / FIGMA_FILE).exists()}
 
 
 class App:
@@ -213,7 +214,7 @@ class App:
                 self.running[job.id]["progress"] = f"{sum(1 for v in done.values() if 'blocks' in v)}/{total}"
 
             ai.write_all(job.texts(), job.get("analyze"), c["chosen_concept"], o["pages"], done, on_page=on_page)
-            for p in [job.root / "제안서.pdf", job.path("render")]:
+            for p in [job.root / "제안서.pdf", job.root / FIGMA_FILE, job.path("render")]:
                 if p.exists():
                     p.unlink()
         elif step == "render":
@@ -222,7 +223,9 @@ class App:
             hp = job.path("render")
             hp.write_text(html_text, encoding="utf-8")
             try:
-                over = render.to_pdf(hp, job.root / "제안서.pdf")
+                spec = (job.get("analyze") or {}).get("spec") or {}
+                over = render.to_pdf(hp, job.root / "제안서.pdf", job.root / FIGMA_FILE, spec,
+                                     job.ws.meta.get("title") or job.id)
                 job.ws.meta["overflow"] = over
                 job.ws.meta.pop("pdf_note", None)
             except ImportError:
@@ -318,12 +321,17 @@ def make_handler(app: App):
                     return self._json({"jobs": app.jobs(), "ai": ai.ready()})
                 if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
                     return self._json(app.detail(app.job(parts[2])))
-                if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] in ("pdf", "html"):
+                if parts == ["api", "figma-plugin"]:
+                    return self._send(200, figma.plugin_zip(), "application/zip",
+                                      {"Content-Disposition": f"attachment; filename*=UTF-8''{quote('지일 제안서 가져오기.zip')}"})
+                if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] in ("pdf", "html", "figma"):
                     job = app.job(parts[2])
-                    p = job.root / ("제안서.pdf" if parts[3] == "pdf" else "제안서.html")
+                    fname = {"pdf": "제안서.pdf", "html": "제안서.html", "figma": FIGMA_FILE}[parts[3]]
+                    p = job.root / fname
                     if not p.exists():
                         return self._json({"error": "아직 없습니다"}, 404)
-                    name = f"{_safe(job.ws.meta.get('title') or job.id)}_정성제안서.{parts[3]}"
+                    ext = "json" if parts[3] == "figma" else parts[3]
+                    name = f"{_safe(job.ws.meta.get('title') or job.id)}_정성제안서{'_피그마' if parts[3] == 'figma' else ''}.{ext}"
                     disp = "inline" if parts[3] == "html" else f"attachment; filename*=UTF-8''{quote(name)}"
                     return self._send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or "application/octet-stream",
                                       {"Content-Disposition": disp})

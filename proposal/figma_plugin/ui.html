@@ -1,0 +1,21 @@
+<style>
+body{font:13px "Malgun Gothic",sans-serif;margin:14px;color:#1c1917}
+input{width:100%;margin-bottom:10px}
+button{width:100%;padding:8px;background:#1d6b4f;color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}
+button:disabled{background:#a8a29e}
+#msg{margin-top:10px;min-height:18px}
+</style>
+<input type="file" id="f" accept=".json">
+<button id="go" disabled>만들기</button>
+<div id="msg"></div>
+<script>
+const f = document.getElementById('f'), go = document.getElementById('go'), msg = document.getElementById('msg');
+let data = null;
+f.onchange = async () => {
+  msg.textContent = ''; data = null; go.disabled = true;
+  try { data = JSON.parse(await f.files[0].text()); if (!data.pages) throw 0; go.disabled = false; }
+  catch (e) { msg.textContent = '제안서 피그마용 파일이 아닙니다'; }
+};
+go.onclick = () => { go.disabled = true; msg.textContent = '만드는 중…'; parent.postMessage({ pluginMessage: { type: 'build', data } }, '*'); };
+onmessage = e => { const m = e.data.pluginMessage; if (!m) return; msg.textContent = m.text; go.disabled = !data; };
+</script>

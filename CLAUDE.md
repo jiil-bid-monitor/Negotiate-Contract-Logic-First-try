@@ -57,7 +57,7 @@
 - **(이어서 사용자 'md 파일 + 바탕화면 아이콘') 사용 안내 `docs/proposal_webapp.md`**, 아이콘 `powershell -ExecutionPolicy Bypass -File scripts/windows/setup_proposal_shortcut.ps1`(`-Remove`로 지움):
   바탕화면 '지일 디자인 평가서'(`proposal/update_and_start.sh --open` — 지금 브랜치 그대로 git pull·requirements 바뀌면 pip·켜진 뒤 브라우저, Ctrl+C면 창 남김)·'(팀원용)' .url·'(팀원용 설치).cmd',
   그림 `scripts/windows/proposal.ico`(벽돌색 바탕 흰 문서 — 수집 웹앱 초록 J와 구분). `proposal/start.sh`도 수집 웹앱처럼 먼저 켠 창 닫기(`.proposal_start.pid`)·접속 확인·OPEN_BROWSER.
-  ⚠ 수집 웹앱 아이콘은 main으로 바꾸므로 병합 전엔 디자인 평가서 파일이 사라짐 — 같이 쓰려면 병합 필요(사용자 결정 대기). PowerShell 스크립트는 이 환경에 PowerShell이 없어 실행 확인 못 함.
+  (12/07 사용자 요청) main 병합 #941 — 두 아이콘 모두 main을 받아 켬. PowerShell 스크립트는 이 환경에 PowerShell이 없어 실행 확인 못 함.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 

@@ -20,7 +20,7 @@ claude auth status
 ### 1-2. 코드 받기와 패키지 설치
 
 ```bash
-cd "C:\Users\HJE\나라장터 수집\Negotiate-Contract-Logic-First-try" && git fetch && git checkout claude/focused-cori-iz1mz2 && git pull && py -m pip install -r requirements.txt
+cd "C:\Users\HJE\나라장터 수집\Negotiate-Contract-Logic-First-try" && git checkout main && git pull && py -m pip install -r requirements.txt
 ```
 
 PDF를 만들려면 브라우저 엔진도 필요하다(없으면 HTML 미리 보기만 됨):
@@ -97,7 +97,7 @@ powershell -ExecutionPolicy Bypass -File scripts/windows/setup_proposal_shortcut
 ## 5. 알아 둘 것
 
 - 공고 원문과 만든 제안서는 서버 PC `output/proposal_web/<작업>/`에만 남는다(회사 자료 — 저장소에 안 올라감).
-- 지금 이 웹앱은 브랜치 `claude/focused-cori-iz1mz2`에만 있다. 수집 웹앱 아이콘(지일 입찰 공고)은 누를 때 main으로 바꾸므로, **병합 전에는 그 아이콘을 누르면 디자인 평가서 웹앱 파일이 사라진다**(다시 이 브랜치로 바꾸면 돌아옴, 작업 결과는 그대로). 두 웹앱을 같이 쓰려면 main에 병합할 것.
+- 수집 웹앱(지일 입찰 공고)과 같은 저장소·같은 `.env`를 쓴다. 두 아이콘 모두 최신 main을 받아 켠다.
 - 설정(저장소 `.env`, 모두 선택):
   - `PROPOSAL_PORT` 포트(기본 8770)
   - `PROPOSAL_AI` `api` / `claude-code`로 고정(기본: Claude Code가 있으면 그쪽)

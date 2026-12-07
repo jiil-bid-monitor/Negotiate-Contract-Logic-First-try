@@ -101,3 +101,29 @@ def test_choose_clears_later_steps(server, tmp_path):
     assert job.path("outline").exists()
     job.clear_after("concepts")
     assert not job.path("outline").exists()
+
+
+def _fake_claude(tmp_path, result: dict):
+    exe = tmp_path / "claude"
+    exe.write_text("#!/usr/bin/env python3\nimport sys, json, os\nsys.stdin.read()\n"
+                   "assert 'ANTHROPIC_API_KEY' not in os.environ\n"
+                   f"print(json.dumps({result!r}))\n", encoding="utf-8")
+    exe.chmod(0o755)
+    return str(exe)
+
+
+def test_claude_code_backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("PROPOSAL_AI", "claude-code")
+    monkeypatch.setenv("PROPOSAL_CLAUDE", _fake_claude(tmp_path, {"type": "result", "subtype": "success", "is_error": False,
+                                                                   "result": "", "structured_output": {"color": "빨강"}}))
+    assert ai.backend() == "claude-code" and ai.ready()
+    assert ai._call([{"type": "text", "text": "q"}], {"type": "object"}) == {"color": "빨강"}
+
+
+def test_claude_code_usage_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROPOSAL_AI", "claude-code")
+    monkeypatch.setenv("PROPOSAL_CLAUDE", _fake_claude(tmp_path, {"type": "result", "subtype": "success", "is_error": True,
+                                                                   "result": "Claude AI usage limit reached|1796700000"}))
+    with pytest.raises(ai.AIError, match="한도"):
+        ai._call([{"type": "text", "text": "q"}], {"type": "object"})

@@ -1,9 +1,10 @@
 """정성평가 제안서(디자인 평가서)를 Claude로 쓰는 단계들 — 공고 분석 → 콘셉트 후보 → 쪽 구성안 → 쪽마다 본문.
 
-모두 Claude API(claude-opus-5-5) 한 번씩 부르고, 답은 JSON 스키마로 받음(structured outputs).
-공고 글(제안요청서·과업지시서·공고문)은 매번 같은 첫 블록으로 보내 프롬프트 캐시를 씀 — 단계마다 다시 읽는 비용이 1/10.
-키: 저장소 .env 또는 환경 변수 ANTHROPIC_API_KEY. 모델은 PROPOSAL_MODEL로 바꿀 수 있음.
-안전 분류기가 거절하면(stop_reason 'refusal') 서버 쪽 대체 모델로 다시 돎(fallbacks 'default').
+Claude를 부르는 길은 둘(PROPOSAL_AI로 고름, 없으면 서버 PC에 Claude Code가 있으면 그쪽):
+  claude-code — 서버 PC에 깔고 구독 계정으로 로그인한 Claude Code를 `claude -p`로 부름(구독 한도에서 빠짐, API 키 안 씀).
+                API 키 환경 변수는 지우고 부름 — 남아 있으면 Claude Code가 API로 요금을 냄.
+  api         — Claude API(.env ANTHROPIC_API_KEY). 공고 글 프롬프트 캐시·서버 쪽 대체 모델(fallbacks 'default').
+어느 쪽이든 답은 JSON 스키마로 받음(structured outputs). 모델은 PROPOSAL_MODEL로 바꿀 수 있음.
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -42,7 +46,28 @@ def _env_key() -> str:
         return ""
 
 
+def claude_bin() -> str:
+    """서버 PC의 Claude Code 실행 파일(PROPOSAL_CLAUDE로 지정, 없으면 PATH·흔한 설치 자리)."""
+    exe = os.environ.get("PROPOSAL_CLAUDE") or shutil.which("claude") or ""
+    if not exe:
+        home = Path.home()
+        for p in (home / ".local" / "bin" / "claude.exe", home / ".local" / "bin" / "claude",
+                  home / "AppData" / "Roaming" / "npm" / "claude.cmd"):
+            if p.exists():
+                return str(p)
+    return exe
+
+
+def backend() -> str:
+    want = (os.environ.get("PROPOSAL_AI") or "").strip().lower()
+    if want in ("api", "claude-code"):
+        return want
+    return "claude-code" if claude_bin() else "api"
+
+
 def ready() -> bool:
+    if backend() == "claude-code":
+        return bool(claude_bin())
     return bool(_env_key() or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
@@ -96,6 +121,71 @@ def _images(paths: list[Path]) -> list[dict]:
 
 def _call(content: list[dict], schema: dict, effort: str = "medium", max_tokens: int = 32000) -> dict:
     """한 번 부르고 JSON을 돌려줌. 거절·잘림이면 AIError."""
+    if backend() == "claude-code":
+        return _call_cli(content, schema, effort)
+    return _call_api(content, schema, effort, max_tokens)
+
+
+CLI_TIMEOUT = int(os.environ.get("PROPOSAL_CLI_TIMEOUT", "1200"))
+_LIMIT_WORDS = ("usage limit", "limit reached", "rate limit", "5-hour limit", "weekly limit", "out of extra usage")
+
+
+def _call_cli(content: list[dict], schema: dict, effort: str) -> dict:
+    """서버 PC Claude Code(`claude -p`) — 글은 표준 입력으로, 도면 그림은 임시 폴더 파일로 두고 Read 도구로만 보게 함."""
+    exe = claude_bin()
+    if not exe:
+        raise AIError("서버 PC에 Claude Code가 없습니다 — 설치 후 claude 로그인")
+    with tempfile.TemporaryDirectory(prefix="proposal_ai_") as tmp:
+        parts, pics = [], []
+        for b in content:
+            if b["type"] == "text":
+                parts.append(b["text"])
+            elif b["type"] == "image":
+                ext = ".jpg" if b["source"]["media_type"] == "image/jpeg" else ".png"
+                pic = Path(tmp) / f"도면_{len(pics) + 1}{ext}"
+                pic.write_bytes(base64.b64decode(b["source"]["data"]))
+                pics.append(pic)
+        if pics:
+            parts.insert(1, "도면 그림 파일(Read 도구로 모두 열어 볼 것): " + ", ".join(str(p) for p in pics))
+        sys_file = Path(tmp) / "system.txt"
+        sys_file.write_text(SYSTEM, encoding="utf-8")
+        cmd = [exe, "-p", "--output-format", "json", "--json-schema", json.dumps(schema, ensure_ascii=False),
+               "--system-prompt-file", str(sys_file), "--tools", "Read" if pics else "",
+               "--no-session-persistence", "--setting-sources", "", "--model", MODEL, "--effort", effort]
+        env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+        try:
+            proc = subprocess.run(cmd, input="\n\n".join(parts).encode("utf-8"), cwd=tmp, env=env,
+                                  capture_output=True, timeout=CLI_TIMEOUT)
+        except subprocess.TimeoutExpired as err:
+            raise AIError(f"Claude Code가 {CLI_TIMEOUT // 60}분 안에 끝내지 못했습니다") from err
+        except OSError as err:
+            raise AIError(f"Claude Code를 실행하지 못했습니다: {err}") from err
+    out = proc.stdout.decode("utf-8", "replace").strip()
+    try:
+        res = json.loads(out.splitlines()[-1] if out else "")
+    except (json.JSONDecodeError, IndexError):
+        msg = (proc.stderr.decode("utf-8", "replace") or out).strip()
+        low = msg.lower()
+        if "login" in low or "authenticat" in low or "api key" in low:
+            raise AIError("서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login") from None
+        raise AIError(f"Claude Code 오류: {msg[:300]}") from None
+    if res.get("is_error") or res.get("subtype") != "success":
+        msg = str(res.get("result") or res.get("subtype") or "")
+        if any(w in msg.lower() for w in _LIMIT_WORDS):
+            raise AIError("Claude 구독 사용 한도에 걸렸습니다 — 한도가 풀린 뒤 다시") from None
+        if "login" in msg.lower() or "authenticat" in msg.lower():
+            raise AIError("서버 PC Claude Code가 로그인돼 있지 않습니다 — 서버 PC에서 claude 실행 후 /login") from None
+        raise AIError(f"Claude Code 오류: {msg[:300]}")
+    data = res.get("structured_output")
+    if data is None:
+        try:
+            data = json.loads(res.get("result") or "")
+        except json.JSONDecodeError as err:
+            raise AIError("Claude 답을 읽지 못했습니다(JSON 아님)") from err
+    return data
+
+
+def _call_api(content: list[dict], schema: dict, effort: str, max_tokens: int) -> dict:
     import anthropic
 
     try:
@@ -231,8 +321,8 @@ def write_page(texts: dict[str, str], analysis: dict, concept: dict, pages: list
     return _call(content, PAGE_SCHEMA, effort="medium", max_tokens=24000)
 
 
-def write_all(texts, analysis, concept, pages, done: dict | None = None, workers: int = 4, on_page=None) -> dict:
-    """쪽마다 동시에 4개씩. done = {쪽 번호: 결과}에 있는 쪽은 다시 안 씀. 실패한 쪽은 {'error': …}."""
+def write_all(texts, analysis, concept, pages, done: dict | None = None, workers: int | None = None, on_page=None) -> dict:
+    """쪽마다 동시에 몇 개씩(API 4 · Claude Code 2, PROPOSAL_WORKERS). done = {쪽 번호: 결과}에 있는 쪽은 다시 안 씀. 실패한 쪽은 {'error': …}."""
     done = dict(done or {})
     todo = [p for p in pages if str(int(p["no"])) not in done or "error" in done[str(int(p["no"]))]]
 
@@ -242,6 +332,8 @@ def write_all(texts, analysis, concept, pages, done: dict | None = None, workers
         except Exception as err:  # noqa: BLE001 — 한 쪽이 실패해도 나머지는 계속
             return p, {"error": str(err)[:300]}
 
+    if not workers:
+        workers = int(os.environ.get("PROPOSAL_WORKERS") or (2 if backend() == "claude-code" else 4))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         for p, res in ex.map(one, todo):
             done[str(int(p["no"]))] = res

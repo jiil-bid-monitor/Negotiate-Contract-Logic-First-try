@@ -50,7 +50,7 @@ async function api(path,opt={}){
  let r;try{r=await fetch(path,{...opt,headers:{...H,...(opt.headers||{})}})}catch(e){throw new Error('서버에 연결하지 못했습니다')}
  const j=await r.json().catch(()=>({error:'응답 오류'}));if(!r.ok)throw new Error(j.error||'오류');return j}
 async function loadJobs(){
- const d=await api('/api/jobs');$('#aiState').textContent=d.ai?'':'Claude API 키 없음';
+ const d=await api('/api/jobs');$('#aiState').textContent=d.ai?'':'Claude 연결 안 됨';
  $('#jobs').innerHTML=d.jobs.map(j=>`<div data-id="${esc(j.id)}" class="${j.id===CUR?'on':''}">${esc(j.title)}<small>${esc(j.created||'')}${j.pdf?' · PDF':''}</small></div>`).join('')||'<small>없습니다</small>';
  document.querySelectorAll('#jobs div[data-id]').forEach(el=>el.onclick=()=>{CUR=el.dataset.id;loadJobs();show()})}
 $('#create').onclick=async()=>{
@@ -98,7 +98,7 @@ async function show(){
   ${d.error?`<div class="err">${esc(d.error)}</div>`:''}
   <div class="row" style="margin-top:8px">${d.pdf?`<a href="/api/jobs/${encodeURIComponent(d.id)}/pdf${q}"><button>PDF 받기</button></a>`:''}${d.done.render?`<a target="_blank" href="/api/jobs/${encodeURIComponent(d.id)}/html${q}"><button class="ghost">미리 보기</button></a>`:''}
   ${d.overflow&&d.overflow.length?`<span class="err">넘친 쪽: ${d.overflow.join(', ')}</span>`:''}${d.pdf_note?`<span class="err">${esc(d.pdf_note)}</span>`:''}</div>
-  <p class="pill">첨부 ${d.files.length}개 · 도면 ${d.drawings.length}개 · 읽은 문서 ${Object.keys(d.texts).length}개 · ${esc(d.model)}</p></div>
+  <p class="pill">첨부 ${d.files.length}개 · 도면 ${d.drawings.length}개 · 읽은 문서 ${Object.keys(d.texts).length}개 · ${esc(d.backend)} · ${esc(d.model)}</p></div>
   ${analysisHtml(d.analysis)}${conceptHtml(d)}${outlineHtml(d)}`;
  if(WAS&&!busy)loadJobs();WAS=busy;if(busy)TIMER=setTimeout(show,3000)}
 loadJobs();

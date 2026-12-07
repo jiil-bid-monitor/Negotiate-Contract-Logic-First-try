@@ -161,7 +161,8 @@ class App:
 
     def _step(self, job: Job, step: str, note: str = "", **_):
         if step != "read" and not ai.ready() and step != "render":
-            raise RuntimeError("Claude API 키가 없습니다 — 서버 PC .env에 ANTHROPIC_API_KEY")
+            raise RuntimeError("서버 PC에 Claude Code가 없습니다 — 설치 후 claude 로그인" if ai.backend() == "claude-code"
+                               else "Claude API 키가 없습니다 — 서버 PC .env에 ANTHROPIC_API_KEY")
         if step == "read":
             notice = job.ws.meta.get("notice")
             if notice and not any(job.ws.files_dir.glob("*")):
@@ -231,7 +232,7 @@ class App:
                   "drawings": [p.name for p in job.drawings], "texts": {k: len(v) for k, v in job.texts().items()},
                   "running": self.running.get(job.id), "error": self.errors.get(job.id),
                   "overflow": job.ws.meta.get("overflow"), "pdf_note": job.ws.meta.get("pdf_note"),
-                  "ai": ai.ready(), "model": ai.MODEL})
+                  "ai": ai.ready(), "model": ai.MODEL, "backend": "Claude Code" if ai.backend() == "claude-code" else "API"})
         return d
 
 
@@ -383,7 +384,7 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = App(os.environ.get("APP_TOKEN", "").strip() or None)
     srv = ThreadingHTTPServer((args.host, args.port), make_handler(app))
-    log.info("디자인 평가서 웹앱: http://%s:%d/ (AI %s, 모델 %s)", args.host, args.port, "연결됨" if ai.ready() else "키 없음", ai.MODEL)
+    log.info("디자인 평가서 웹앱: http://%s:%d/ (Claude %s · %s, 모델 %s)", args.host, args.port, ai.backend(), "준비됨" if ai.ready() else "준비 안 됨", ai.MODEL)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

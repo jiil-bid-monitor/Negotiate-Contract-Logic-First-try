@@ -46,6 +46,10 @@
   → 쪽 구성안 → 본문(쪽마다 4개씩 동시, 실패한 쪽만 다시) → `proposal/render.py` HTML → PDF(Playwright, 넘친 쪽 번호 알림). 앞 단계를 다시 돌리면 뒤 결과는 지움.
   모델 `claude-opus-5-5`(`PROPOSAL_MODEL`), 구조화 출력(json_schema)·문서 캐시·서버 측 대체 모델. 그림 자리는 점선 상자 + 영어 이미지 설명(이미지 생성은 안 붙임).
   지어낸 사실 금지('(확인 필요)')·익명 제출(회사명 안 씀)은 시스템 프롬프트에. 시험 `tests/test_proposal_web.py`(가짜 AI로 끝까지). 실제 Claude 호출은 이 환경에서 안 해 봄 — 서버 PC 첫 실행 확인 대기.
+- **(이어서 사용자 결정 — API 키 대신 구독) Claude는 서버 PC Claude Code(`claude -p`, 구독 계정 로그인)를 먼저 씀**(`ai.backend()` — `PROPOSAL_AI=api|claude-code`로 고정, 없으면 Claude Code가 있을 때 그쪽,
+  실행 파일 `PROPOSAL_CLAUDE` 또는 PATH·`~/.local/bin`): 글은 표준 입력, 답은 `--json-schema`(structured_output), 시스템 프롬프트는 파일, 도면은 임시 폴더 그림 + Read 도구만,
+  설정 파일·세션 저장 안 함, **ANTHROPIC_API_KEY는 지우고 부름**(남아 있으면 Claude Code가 API로 요금을 냄). 쪽 동시 작성 2개(`PROPOSAL_WORKERS`), 한 번에 20분(`PROPOSAL_CLI_TIMEOUT`).
+  구독 한도에 걸리면 '구독 사용 한도' 오류. 이 환경에서 실제 Claude Code로 분석 단계(도면 그림 포함) 확인. 개인 구독을 팀 서버에 거는 것이 약관에 맞는지는 사용자 확인 대기.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)
 

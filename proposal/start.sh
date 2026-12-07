@@ -3,7 +3,8 @@
 #
 #   bash proposal/start.sh
 #
-# - 저장소 루트 .env를 같이 씀: APP_TOKEN(접속 토큰), ANTHROPIC_API_KEY(Claude), NARA_SERVICE_KEY(공고번호로 첨부 받기).
+# - 저장소 루트 .env를 같이 씀: APP_TOKEN(접속 토큰), NARA_SERVICE_KEY(공고번호로 첨부 받기).
+#   Claude는 서버 PC Claude Code(구독 로그인)를 먼저, 없으면 ANTHROPIC_API_KEY.
 #   포트는 PROPOSAL_PORT(없으면 8770).
 # - 8770 포트에 예전 서버가 남아 있으면 정리하고 켠다. 오류로 꺼지면 5초 뒤 다시 켠다. 끝낼 때는 Ctrl+C.
 
@@ -23,8 +24,13 @@ set +a
 export PYTHONUTF8=1
 HOST="${HOST:-0.0.0.0}"; PORT="${PROPOSAL_PORT:-8770}"
 export HOST PROPOSAL_PORT="$PORT" APP_TOKEN
-[ -z "$ANTHROPIC_API_KEY" ] && echo "경고: $ENV_FILE 에 ANTHROPIC_API_KEY가 없습니다 — 분석·작성 단계가 실패합니다."
-"$PY" -c "import anthropic" 2>/dev/null || echo "경고: anthropic 패키지가 없습니다 — $PY -m pip install -r requirements.txt"
+# Claude: 서버 PC Claude Code(구독 로그인)가 있으면 그것, 없으면 .env ANTHROPIC_API_KEY. PROPOSAL_AI=api|claude-code로 고정.
+if [ "${PROPOSAL_AI:-}" != "api" ] && command -v "${PROPOSAL_CLAUDE:-claude}" >/dev/null 2>&1; then
+  echo "Claude: 서버 PC Claude Code(구독 계정) — 로그인이 안 돼 있으면 먼저 claude 실행 후 /login"
+else
+  [ -z "$ANTHROPIC_API_KEY" ] && echo "경고: Claude Code도 ANTHROPIC_API_KEY도 없습니다 — 분석·작성 단계가 실패합니다."
+  "$PY" -c "import anthropic" 2>/dev/null || echo "경고: anthropic 패키지가 없습니다 — $PY -m pip install -r requirements.txt"
+fi
 "$PY" -c "import playwright" 2>/dev/null || echo "경고: playwright가 없습니다 — PDF 대신 HTML만 ($PY -m pip install playwright && $PY -m playwright install chromium)"
 
 for pid in $(netstat -ano 2>/dev/null | grep -E "[:.]$PORT[[:space:]].*LISTEN" | awk '{print $NF}' | sort -u); do

@@ -75,7 +75,6 @@ stop_old() {
   for pid in $(port_pids); do
     [ -n "$pid" ] && [ "$pid" != "0" ] || continue
     echo "8765 포트를 쓰던 예전 서버(PID $pid)를 정리합니다."
-    WAS_RUNNING=1
     if command -v taskkill >/dev/null 2>&1; then
       taskkill //PID "$pid" //F >/dev/null 2>&1
     else
@@ -120,7 +119,6 @@ if [ -f "$PID_FILE" ]; then
   old_pid="$(cat "$PID_FILE" 2>/dev/null)"
   if [ -n "$old_pid" ] && [ "$old_pid" != "$$" ] && kill -0 "$old_pid" 2>/dev/null; then
     echo "먼저 켜 둔 웹앱 창을 닫습니다."
-    WAS_RUNNING=1
     kill "$old_pid" 2>/dev/null
     sleep 2
   fi
@@ -145,11 +143,22 @@ trap 'on_stop 0' TERM HUP
 
 stop_old
 IP="$(lan_ip)"
-# 예전 서버가 켜져 있었으면 열려 있던 브라우저 창이 저절로 새로고침되므로(화면이 10초마다 서버를 확인) 새 창은 안 엶(12/04 사용자)
-[ "${WAS_RUNNING:-0}" = 1 ] && OPEN_BROWSER=0
-# 2분 안에 열린 화면이 서버를 확인했으면(서버가 꺼져 있었어도) 그 창이 다시 켜진 서버를 보고 새로고침함 — 새 탭 안 엶
-if [ -f .webapp_last_ping ] && [ -n "$(find .webapp_last_ping -mmin -2 2>/dev/null)" ]; then OPEN_BROWSER=0; fi
+# 새 탭은 서버 PC에 웹앱 창이 하나도 없을 때만 엶(12/07 사용자 — 창을 다 닫았으면 새로 열려야 함).
+# 열린 창은 10초마다 서버를 확인(.webapp_local_ping)하고 다시 켜진 서버를 보면 저절로 새로고침, 창을 닫으면 .webapp_local_bye.
+# 팀원 PC 화면은 셈하지 않음(서버가 서버 PC 브라우저만 기록).
+mtime() { [ -f "$1" ] && "$PY" -c "import os,sys; print(int(os.path.getmtime(sys.argv[1])))" "$1" 2>/dev/null || echo 0; }
+page_open() {
+  local since="$1" ping bye
+  for _ in $(seq 1 15); do  # 켜진 뒤 15초 안에 열린 창이 서버를 확인하러 오는지
+    [ "$(mtime .webapp_local_ping)" -ge "$since" ] && return 0
+    sleep 1
+  done
+  # 뒤쪽 탭은 브라우저가 확인을 1분에 한 번으로 늦춤 — 75초 안에 확인했고 그 뒤 닫힌 기록이 없으면 열린 것으로 봄
+  ping="$(mtime .webapp_local_ping)"; bye="$(mtime .webapp_local_bye)"
+  [ $(( $(date +%s) - ping )) -le 75 ] && [ "$ping" -gt "$bye" ]
+}
 while true; do
+  STARTED_AT="$(date +%s)"
   "$PY" -u -m webapp &
   SERVER_PID=$!
   if check_up; then
@@ -162,9 +171,13 @@ while true; do
     # 바탕화면 '지일 입찰 공고' 아이콘으로 켰으면 처음 한 번 브라우저로 엶
     if [ "${OPEN_BROWSER:-}" = 1 ]; then
       OPEN_BROWSER=0
+      if page_open "$STARTED_AT"; then
+        echo "이 PC에 열린 웹앱 창이 있어 새 탭은 열지 않습니다(그 창이 새로고침됨)."
+      else
       url="http://localhost:$PORT/?t=$APP_TOKEN"
       if command -v cmd.exe >/dev/null 2>&1; then cmd.exe //c start "" "$url" >/dev/null 2>&1
       elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+      fi
       fi
     fi
   else

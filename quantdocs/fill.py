@@ -3995,6 +3995,12 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             edits.append((right, None, seg_r[:rm.end(2)] + _mark(notice_no[1]) + seg_r[rm.end():]))
                             rep.filled.append(f"접수번호 → {right.text.strip()}{notice_no[1]}(서식 글 그대로)")
                             continue
+                        if right is not None and right.blank:
+                            # 빈 접수번호 칸 = 기관 공고번호(12/07 사용자 결정, 수원 — 11/25 '접수번호는 비움'을 대체). 기관 번호를 모르면 그대로 비움
+                            line = f"제{notice_no[0]}-{notice_no[1]}호"
+                            edits.append((right, [line], False))
+                            rep.filled.append(f"접수번호 → {line}")
+                            continue
                     if key is None and re.fullmatch(r"기관명|대표", _sq(c.text)) and _sign_table(cells, by_pos):
                         # 각서·신청서 끝 서명 표 '제 출 일 | 2026년 월 일 / 기 관 명 | __ / 대    표 | (인)'(11/18 봉평) — 기관명 = 지일(입찰자), 대표 = 대표자
                         key = "회사명" if _sq(c.text) == "기관명" else "대표자"

@@ -5940,3 +5940,22 @@ def test_suwon_bond_notice_slot_and_joint_member_block(tmp_path: Path):
         lead, rest = text.split("공동참여회사", 1)
         assert "(주)가상" in lead and "033-000-0000" in lead
         assert "(주)가상" not in rest and "홍길동" not in rest and "강원" not in rest and "033" not in rest
+
+
+def test_blank_receipt_no_gets_agency_no(tmp_path: Path):
+    """12/07 사용자 결정(수원 접수증): 빈 '접수번호' 칸 = 기관 공고번호 '제2026-3051호'(11/25 '비움'을 대체). 기관 번호를 모르면 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    def c(col, row, text):
+        return (f'<hp:tc><hp:subList><hp:p><hp:run charPrIDRef="0"><hp:t>{text}</hp:t></hp:run></hp:p></hp:subList>'
+                f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    body = ('<hp:p><hp:run><hp:tbl>'
+            f'<hp:tr>{c(0, 0, "접수번호")}{c(1, 0, "")}{c(2, 0, "접수일자")}{c(3, 0, "2026.  .  .")}</hp:tr>'
+            f'<hp:tr>{c(0, 1, "업 체 명")}{c(1, 1, "")}{c(2, 1, "대 표 자")}{c(3, 1, "")}</hp:tr></hp:tbl></hp:run></hp:p>')
+    src = _mini_hwpx(tmp_path / "r.hwpx", body)
+    for nn, want in ((("2026", "3051"), True), (None, False)):
+        fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}),
+                  g2b_no="R26BK01870000-000", notice_no=nn)
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode().replace("", "")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out))
+        assert ("제2026-3051호" in text) is want and "R26BK" not in text and "(주)가상" in text

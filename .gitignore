@@ -4,6 +4,7 @@ output/
 cache/
 .env
 .webapp_start.pid
+.proposal_start.pid
 
 __pycache__/
 *.py[cod]

@@ -30,6 +30,9 @@
 
 ## 2026-12-07 — 프로젝트 3 디자인 제안서 자동화: 기본 파이프라인 (브랜치 `claude/focused-cori-iz1mz2`, 사용자 요청 — 계획서 검토 뒤)
 
+- **(12/07 사용자 요청) 디자인 평가서 웹앱·파이프라인(`proposal/`)은 레포 `jiil-bid-monitor/jiil-proposal-studio`로 옮김(그쪽 #1·#2) — 이 레포에선 지움.**
+  그 레포가 이 레포의 공고 읽기(`quantdocs`·`nego`)와 `.env`를 옆 폴더에서 같이 씀 — 이 둘을 고칠 땐 그 레포 시험도 같이 볼 것. 아래 기록은 옮기기 전 내용.
+
 - 계획서(제안서 제작 5단계 조사 → 분석 → 기획 → 공간디자인 → 제안서 편집, AI 오케스트레이션 허브, 1단계 = RFP 파싱 + 표준 PPT 먼저)를 따라 뼈대만:
   `py -m proposal 공고번호`(나라장터에서 첨부 받기 — `quantdocs.g2b.fetch_notice`) 또는 `--files 첨부폴더` → 작업 폴더 `output/proposal/<번호>/`에
   단계마다 `stageN_*.json`, 끝에 `제안서_초안.pptx`. `--from N`(N단계부터 다시)·`--only N`. 결과는 공고 원문·제안 내용이라 저장소에 안 올림(output/).

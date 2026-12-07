@@ -92,7 +92,7 @@ class Job:
     def summary(self) -> dict:
         meta = self.ws.meta
         done = {s: self.path(s).exists() for s in STEPS}
-        return {"id": self.id, "title": meta.get("title") or self.id, "no": meta.get("no"),
+        return {"id": self.id, "title": meta.get("title") or self.id, "no": meta.get("notice") or "",
                 "created": meta.get("created"), "done": done,
                 "pdf": (self.root / "제안서.pdf").exists()}
 
@@ -112,7 +112,16 @@ class App:
         return Job(root)
 
     def jobs(self) -> list[dict]:
-        out = [Job(p).summary() for p in JOBS.iterdir() if p.is_dir()]
+        out = []
+        for p in JOBS.iterdir():
+            if p.is_dir():
+                j = Job(p).summary()
+                j["running"], j["error"] = self.running.get(j["id"]), self.errors.get(j["id"])
+                c = Job(p).get("concepts") or {}
+                j["chosen"] = c.get("chosen") is not None
+                a = Job(p).get("analyze") or {}
+                j["client"] = (a.get("project") or {}).get("client") or ""
+                out.append(j)
         return sorted(out, key=lambda j: j.get("created") or "", reverse=True)
 
     def create(self, notice: str, files: list[tuple[str, bytes]], drawings: list[tuple[str, bytes]]) -> Job:

@@ -97,20 +97,25 @@ def _images(paths: list[Path]) -> list[dict]:
     out: list[dict] = []
     for p in paths:
         data: list[bytes] = []
-        if p.suffix.lower() == ".pdf":
-            import io
+        try:
+            if p.suffix.lower() == ".pdf":
+                import io
 
-            import pypdfium2
+                import pypdfium2
 
-            doc = pypdfium2.PdfDocument(str(p))
-            for i in range(min(len(doc), 4 - len(out))):
-                img = doc[i].render(scale=2).to_pil().convert("RGB")
-                img.thumbnail((2000, 2000))
-                buf = io.BytesIO()
-                img.save(buf, "PNG")
-                data.append(buf.getvalue())
-        elif p.suffix.lower() in (".png", ".jpg", ".jpeg"):
-            data.append(p.read_bytes())
+                doc = pypdfium2.PdfDocument(str(p))
+                for i in range(min(len(doc), 4 - len(out))):
+                    img = doc[i].render(scale=2).to_pil().convert("RGB")
+                    img.thumbnail((2000, 2000))
+                    buf = io.BytesIO()
+                    img.save(buf, "PNG")
+                    data.append(buf.getvalue())
+            elif p.suffix.lower() in (".png", ".jpg", ".jpeg"):
+                b = p.read_bytes()
+                if b[:3] == b"\xff\xd8\xff" or b[:8] == b"\x89PNG\r\n\x1a\n":
+                    data.append(b)
+        except Exception:  # noqa: BLE001 — 못 여는 도면은 건너뜀
+            continue
         for b in data:
             mt = "image/jpeg" if b[:3] == b"\xff\xd8\xff" else "image/png"
             out.append({"type": "image", "source": {"type": "base64", "media_type": mt, "data": base64.b64encode(b).decode()}})

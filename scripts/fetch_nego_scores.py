@@ -9,7 +9,7 @@
 순서: ① 개찰결과 목록(용역·물품·공사, 기간별)에서 공고명이 전시 분야인 공고 → ② 공고 조회로 낙찰방법 '협상' + 사업금액
 (배정예산, 없으면 추정가격 × 1.1) 10억 이상만 → ③ 참가업체 전체 행을 받아 원본 그대로 `output/nego_scores.jsonl`에 저장
 → ④ 업체 한 줄씩 `output/협상평가점수.csv`(엑셀로 열림). 이미 받은 공고는 건너뜀 — 끊겨도 다시 실행하면 이어서.
-점수 칸 이름은 실응답으로 아직 확인하지 않음 — 이름에 점수·평가 흔적이 있는 칸과 비고의 '기술 54.2' 같은 글을 찾아 씀.
+점수 칸 = bidPrceEvlVal(입찰가격)·techEvlVal(기술평가)·totalEvlAmtVal(종합) — 12/08 실측. 없으면 이름 흔적·비고 글로 찾음.
 """
 
 from __future__ import annotations
@@ -45,6 +45,8 @@ SCORE_TEXT = {
     "tech": re.compile(r"기술(?:평가)?\s*점수?\s*[:：]?\s*(\d+(?:\.\d+)?)"),
     "total": re.compile(r"종합(?:평점|점수)?\s*[:：]?\s*(\d+(?:\.\d+)?)"),
 }
+# 2026-12-08 실측(R25BK00654612) — 참가업체 행의 점수 칸
+KNOWN_SCORE_FIELDS = {"price": "bidPrceEvlVal", "tech": "techEvlVal", "total": "totalEvlAmtVal"}
 CSV_HEAD = ["공고번호", "공고명", "수요기관", "개찰일", "사업금액", "업무", "순위", "사업자등록번호", "업체명", "대표자명",
             "입찰금액", "투찰률", "입찰가격점수", "기술평가점수", "종합평점", "비고"]
 
@@ -77,7 +79,7 @@ def is_negotiation(row: dict) -> bool:
 
 def scores_of(row: dict) -> dict:
     """참가업체 한 행 → {price, tech, total}. 이름에 점수 흔적이 있는 칸 먼저, 없으면 비고 글."""
-    out: dict = {}
+    out: dict = {slot: _num(row.get(key)) for slot, key in KNOWN_SCORE_FIELDS.items() if _num(row.get(key)) is not None}
     for key, value in row.items():
         if not SCORE_KEY.search(key) or _num(value) is None:
             continue

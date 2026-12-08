@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FOLDERS = ("시군구청", "교육청", "중앙부처")
 STEP_TIMEOUT = 4 * 3600
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0  # 단계마다 콘솔 창이 뜨지 않게
 
 
 def snapshot(to: Path) -> dict[str, tuple[int, int]]:
@@ -48,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     year = ["--year", y]
     log, full = work / "_매일수집_기록.txt", work / "_매일수집_출력.txt"
     if not a.no_pull:  # main이면 최신 코드로(실패해도 지금 코드로 계속)
-        subprocess.run(["git", "pull", "--ff-only"], cwd=ROOT, capture_output=True)
+        subprocess.run(["git", "pull", "--ff-only"], cwd=ROOT, capture_output=True, creationflags=NO_WINDOW)
     steps = [
         ("시·군·구 홈페이지", ["scripts/budget_crawl.py", "--to", str(to), *year]),
         ("교육청·중앙부처 홈페이지", ["scripts/budget_crawl.py", str(work / "교육청·부처"), "--to", str(to),
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             fh.flush()
             try:
                 p = subprocess.run([sys.executable, "-u", *cmd], cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT,
-                                   timeout=STEP_TIMEOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                                   timeout=STEP_TIMEOUT, creationflags=NO_WINDOW, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
                 tail = f"끝(코드 {p.returncode})"
             except subprocess.TimeoutExpired:
                 tail = f"{STEP_TIMEOUT // 3600}시간 넘어 멈춤"

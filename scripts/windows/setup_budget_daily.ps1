@@ -5,7 +5,7 @@
 #   다른 시각·폴더:              … -Time 09:30 -To "C:\…\2027년도 예산안"
 #
 # 작업 이름 '지일 예산안 매일 수집' — 이 PC 사용자로, 로그인해 있을 때 돎. 그 시각에 PC가 꺼져 있었으면 켜진 뒤 한 번(놓친 실행).
-# 실행: py scripts\budget_daily.py --to <폴더> (저장소 폴더에서). 기록은 <폴더>\_수집 작업\_매일수집_기록.txt.
+# 실행: pyw scripts\budget_daily.py --to <폴더> (저장소 폴더에서). 기록은 <폴더>\_수집 작업\_매일수집_기록.txt.
 
 param(
     [switch]$Remove,
@@ -24,9 +24,10 @@ if ($Remove) {
     exit 0
 }
 
-$py = Get-Command py.exe -ErrorAction SilentlyContinue
-if (-not $py) { $py = Get-Command python.exe -ErrorAction SilentlyContinue }
-if (-not $py) { Write-Host '!! py.exe·python.exe를 찾지 못했습니다.'; exit 1 }
+# 창 없는 실행 파일(pyw·pythonw)로 — py.exe면 수집하는 몇 시간 동안 빈 검은 창이 떠 있음(12/08 사용자 제보)
+$py = Get-Command pyw.exe -ErrorAction SilentlyContinue
+if (-not $py) { $py = Get-Command pythonw.exe -ErrorAction SilentlyContinue }
+if (-not $py) { Write-Host '!! pyw.exe·pythonw.exe를 찾지 못했습니다.'; exit 1 }
 if (-not (Test-Path $To)) { Write-Host "!! 예산안 폴더가 없습니다: $To"; exit 1 }
 
 $action   = New-ScheduledTaskAction -Execute $py.Source -Argument "scripts\budget_daily.py --to `"$To`"" -WorkingDirectory $repo

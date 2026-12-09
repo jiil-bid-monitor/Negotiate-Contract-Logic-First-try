@@ -1,4 +1,4 @@
-# 작업 인수인계 (2026-12-04 저녁 기준 — 맨 위 절 먼저, 아래는 이전 기록)
+# 작업 인수인계 (2026-12-09 기준 — 맨 위 절 먼저, 아래는 이전 기록)
 
 > **10/19 — 팀원 수집기(iamhiki/narajangter-bid-monitor, TypeScript)와 통합 중.** 브랜치 `claude/collector-integration`
 > (main 미병합). 16개 항목 결정과 단계별 진행은 아래 "7. 수집기 통합"과 `CLAUDE.md` "2026-10-19" 절.
@@ -10,6 +10,14 @@
 > `docs/HANDOFF.md`와 `CLAUDE.md`를 읽고 이어서 작업해 줘.
 
 ---
+
+## 12/08~12/09 — 평가점수 수집·디자인 평가서·동해 달빛길 제안서 덱 (브랜치 `claude/exciting-hamilton-u45ake`)
+
+- 먼저 읽을 것: `CLAUDE.md` 12/08 절, `docs/worklog/2026-12-08.md`.
+- main 마지막(이 세션): #952(협상 평가점수 칸 이름). jiil-proposal-studio main #21, 병합 안 함: `claude/figma-fill-fix`.
+- 서버 PC: 예산안 매일 수집 등록 스크립트 한 번 다시 실행(빈 창 없앰). 평가점수 수집은 사용자가 2026년만 돌리는 중.
+- 다음: ① 동해 달빛길 덱 — 이미지 방식 사용자 결정 대기(본인 피그마 연결 / 원본 사진 배경 / 직접 준비), 노선·keymap·라벨은 원본 그대로 다시 짜기
+  ② figma-fill-fix 병합 여부 결정 대기 ③ 평가점수 CSV 결과 확인.
 
 ## 12/07 — 디자인 평가서 제작 웹앱 (브랜치 `claude/focused-cori-iz1mz2`, main 미병합)
 

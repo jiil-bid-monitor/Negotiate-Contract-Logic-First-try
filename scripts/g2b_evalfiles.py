@@ -95,19 +95,41 @@ def download(ctx, fname: str, timeout: int):
     raise RuntimeError(f"화면에서 파일 이름 '{fname}'을 못 찾음(열린 창 {len(ctx.pages)}개)")
 
 
-def close_notices(page) -> None:
-    """공고 화면 위에 뜨는 공지 창 닫기('일주일간 이 창을 열지 않음' 또는 '닫기')."""
-    page.wait_for_timeout(1500)
-    for _ in range(3):
+NOTICE_OFF = ("일주일간 이 창을 열지 않음", "오늘 하루 이 창을 열지 않음", "오늘 하루 열지 않음", "다시 보지 않기")
+
+
+def close_notices(page, wait_ms: int = 8000) -> int:
+    """화면 위 공지 창 닫기 — 늦게 뜨거나 프레임 안에 있어도. 닫은 수."""
+    closed, quiet = 0, 0
+    for _ in range(wait_ms // 500):
         hit = False
-        for label in ("일주일간 이 창을 열지 않음", "오늘 하루 이 창을 열지 않음", "오늘 하루 열지 않음"):
-            el = page.get_by_text(label, exact=False)
-            if el.count() and el.first.is_visible():
-                el.first.click()
-                hit = True
-        if not hit:
-            return
+        for fr in page.frames:
+            for label in NOTICE_OFF:
+                el = fr.get_by_text(label, exact=False).locator("visible=true")
+                if el.count():
+                    try:
+                        el.first.click(timeout=2000)
+                        hit = True
+                    except Exception:  # noqa: BLE001
+                        pass
+            if not hit:   # 글자 버튼이 안 눌리면 '[알림]' 창의 닫기(X) 버튼
+                box = fr.locator("div:has-text('[알림]')").locator("visible=true")
+                for btn in (box.locator("button[title*='닫기'], a[title*='닫기'], .w2window_close, .btn_close, [class*='close']"),):
+                    if btn.count():
+                        try:
+                            btn.last.click(timeout=2000)
+                            hit = True
+                        except Exception:  # noqa: BLE001
+                            pass
+        if hit:
+            closed += 1
+            quiet = 0
+        else:
+            quiet += 1
+            if closed and quiet >= 2:
+                break
         page.wait_for_timeout(500)
+    return closed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -147,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 page.goto(f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}",
                           wait_until="networkidle", timeout=args.timeout * 1000 * 2)
-                close_notices(page)
+                note["공지 창 닫음"] = close_notices(page)
                 got: dict = {}
 
                 def on_resp(res, got=got) -> None:

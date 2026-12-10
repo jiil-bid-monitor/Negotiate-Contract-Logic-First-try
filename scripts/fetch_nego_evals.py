@@ -58,7 +58,12 @@ def _norm(s: str) -> str:
 
 
 def load_targets(path: Path, since: str, until: str) -> list[dict]:
-    recs = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.exists() else []
+    recs = []
+    for x in (path.read_text(encoding="utf-8").splitlines() if path.exists() else []):
+        try:
+            recs.append(json.loads(x)) if x.strip() else None
+        except json.JSONDecodeError:              # 수집 중이라 마지막 줄이 덜 써졌을 때
+            continue
     out = []
     for r in recs:
         if not r.get("bidders"):

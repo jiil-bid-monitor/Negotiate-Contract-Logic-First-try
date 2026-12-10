@@ -10,6 +10,7 @@
     py scripts/g2b_evalfiles.py --only R25BK01126772       # 한 건 시험
     py scripts/g2b_evalfiles.py                            # output/nego_scores.jsonl의 2025·2026 대상 전부(받은 건 건너뜀)
     py scripts/g2b_evalfiles.py --status                   # 받지 않고 진행 상황만(다른 창에서 봐도 됨)
+    py scripts/g2b_evalfiles.py --follow                   # 수집(fetch_nego_scores.py)이 도는 동안 다른 창에서 — 새 대상이 생기는 대로 받고 정리
     py scripts/fetch_nego_evals.py --files output/평가결과_파일   # 받은 파일 읽고 정리
 
 Ctrl+C로 멈춰도 다시 실행하면 이어서 받음(받은 공고·'첨부 없음'·3번 실패한 공고는 건너뜀 — 다시 보려면 --retry).
@@ -21,6 +22,7 @@ Ctrl+C로 멈춰도 다시 실행하면 이어서 받음(받은 공고·'첨부 
 from __future__ import annotations
 
 import argparse
+import subprocess
 import html
 import json
 import re
@@ -216,6 +218,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sleep", type=float, default=1.0)
     p.add_argument("--status", action="store_true", help="받지 않고 지금까지 진행 상황만 보기")
     p.add_argument("--retry", action="store_true", help="'첨부 없음'·3번 실패한 공고도 다시")
+    p.add_argument("--follow", action="store_true",
+                   help="수집이 도는 동안 따라가며 받기 — 1분마다 새 대상을 보고, 받은 파일은 바로 정리(fetch_nego_evals)")
+    p.add_argument("--idle", type=int, default=30, help="--follow: 수집 파일이 이 분 동안 안 바뀌면 끝냄(기본 30)")
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -235,7 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     todo = [r for r in targets if classify_state(r["no"], logs) not in skip]
     print(status(targets))
     print(f"\n이번에 볼 공고 {len(todo)}건 — 멈추려면 Ctrl+C(다시 실행하면 이어서). 진행 상황은 {STATUS} 또는 --status")
-    if not todo:
+    if args.follow:
+        print(f"따라가기: 1분마다 {args.scores}의 새 대상을 보고, 수집이 {args.idle}분 동안 멈추면 끝냅니다.")
+    if not todo and not args.follow:
         return 0
     t0 = time.time()
     tally = {"받음": 0, "첨부 없음": 0, "실패": 0}
@@ -243,11 +250,54 @@ def main(argv: list[str] | None = None) -> int:
     from playwright.sync_api import sync_playwright
 
     ok = 0
+    sorted_at = [0]                       # 정리(fetch_nego_evals)를 돌린 때의 받은 건수
+
+    def tidy() -> None:                   # 받은 파일 읽고 심사위원 점수 정리 — 몇 초
+        if ok == sorted_at[0]:
+            return
+        sorted_at[0] = ok
+        res = subprocess.run([sys.executable, str(Path(__file__).with_name("fetch_nego_evals.py")), "--files", str(FILES),
+                              "--scores", args.scores, "--from", args.since, "--to", args.until],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        lines = [x for x in (res.stdout or "").splitlines() if x.strip()]
+        print("  정리 → " + (" / ".join(lines[-2:]) if lines else (res.stderr or "").strip()[-200:]))
+
+    def queue():
+        seen = {r["no"] for r in targets}
+        i = 0
+        while True:
+            while i < len(todo):
+                i += 1
+                yield i, todo[i - 1]
+            if not args.follow:
+                return
+            tidy()
+            src = Path(args.scores)
+            mtime, since = (src.stat().st_mtime if src.exists() else 0), time.time()
+            while True:
+                time.sleep(60)
+                from fetch_nego_evals import load_targets
+                lg = read_log()
+                fresh = [r for r in load_targets(src, args.since, args.until)
+                         if r["no"] not in seen and classify_state(r["no"], lg) not in skip]
+                if fresh:
+                    seen.update(r["no"] for r in fresh)
+                    targets.extend(fresh)
+                    todo.extend(fresh)
+                    print(f"새 대상 {len(fresh)}건: {', '.join(r['no'] for r in fresh)}")
+                    break
+                now = src.stat().st_mtime if src.exists() else 0
+                if now != mtime:
+                    mtime, since = now, time.time()
+                elif time.time() - since > args.idle * 60:
+                    print(f"수집 파일이 {args.idle}분 동안 바뀌지 않아 끝냅니다.")
+                    return
+
     try:
         with sync_playwright() as pw, LOG.open("a", encoding="utf-8") as log:
             browser = pw.chromium.launch(headless=not args.show)
             ctx = browser.new_context(accept_downloads=True)
-            for n, rec in enumerate(todo, 1):
+            for n, rec in queue():
                 no, ord_ = rec["no"], rec.get("ord") or "000"
                 step, note = "공고 열기", {}
                 page = ctx.new_page()
@@ -367,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
             browser.close()
     except KeyboardInterrupt:
         print("\nCtrl+C로 멈춤 — 다시 실행하면 이어서 받습니다(받던 파일은 .part로 남아 다시 받음).")
+    tidy()
     print("\n" + status(targets))
     print(f"이번 실행 받음 {ok}건 → {FILES}\n기록 → {LOG}")
     return 0

@@ -166,8 +166,30 @@ def analyse(rec: dict, text: str, results: dict) -> None:
     if not doc.sheets:
         doc = E.parse(text)
     save_text(rec["no"], text)
+    analyse_doc(rec, doc, results, "첨부 파일")
+
+
+MANUAL = OUT / "평가결과_직접입력.csv"
+
+
+def read_manual(path: Path) -> dict[str, list[dict]]:
+    """스캔본·손글씨를 사람이 옮겨 적은 표 — 공고번호, 심사위원, 업체, 평가항목(비우면 합계), 점수."""
+    if not path.exists():
+        return {}
+    out: dict[str, list[dict]] = {}
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            no = (r.get("공고번호") or "").strip().split("-")[0]
+            if no and (r.get("점수") or "").strip():
+                out.setdefault(no, []).append(r)
+    return out
+
+
+def analyse_doc(rec: dict, doc, results: dict, source: str) -> None:
+    bl = bidder_list(rec)
     base = {"공고번호": rec["no"], "공고명": rec.get("title", ""), "수요기관": rec.get("institution", ""),
-            "개찰일": rec.get("opened_at", ""), "사업금액": round(rec["amount"]) if rec.get("amount") else ""}
+            "개찰일": rec.get("opened_at", ""), "사업금액": round(rec["amount"]) if rec.get("amount") else "",
+            "점수 출처": source}
     if not doc.sheets:
         results["fail"].append({**base, "이유": "; ".join(doc.problems) or "표 없음"})
         return
@@ -218,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--probe", default="", help="공고번호 하나로 평가결과 첨부 주소가 어느 칸에 오는지 확인")
     p.add_argument("--files", default="", help="화면에서 받은 평가결과 파일 폴더(하위 폴더 포함)")
     p.add_argument("--scores", default=str(OUT / "nego_scores.jsonl"), help="fetch_nego_scores.py 결과")
+    p.add_argument("--manual", default=str(MANUAL), help="스캔본 점수를 옮겨 적은 CSV(공고번호,심사위원,업체,평가항목,점수)")
     p.add_argument("--from", dest="since", default="2025-01-01")
     p.add_argument("--to", dest="until", default="2026-12-31")
     p.add_argument("--sleep", type=float, default=0.3)
@@ -243,6 +266,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     results: dict = {"scores": [], "flags": [], "roster": [], "fail": [], "done": 0}
     got: set[str] = set()
+    manual = read_manual(Path(args.manual))
+    by_no = {r["no"]: r for r in recs}
+    for no, rows in manual.items():          # 직접 입력이 파일 읽기보다 먼저
+        rec = by_no.get(no) or {"no": no, "title": "", "bidders": []}
+        analyse_doc(rec, E.from_rows(rows), results, "직접 입력")
+        got.add(no)
+    if manual:
+        print(f"직접 입력 {len(manual)}건 ({args.manual})")
     if args.files:
         files = [f for f in Path(args.files).rglob("*") if f.suffix.lower() in DOC_EXT]
         print(f"폴더 파일 {len(files)}개")
@@ -266,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
         session = requests.Session()
         none = 0
         for n, rec in enumerate(recs, 1):
+            if rec["no"] in got:
+                continue
             have = sorted(store.glob(f"{rec['no']}_*"))
             if not have:
                 rows = list(rec.get("bidders", []))

@@ -101,3 +101,14 @@ def test_numbered_proposer_columns():
                 "사업계획 (5)", "4.00", "5.00", "합계", f"{a:.2f}", f"{b:.2f}"]
     doc = E.parse("\n".join(out))
     assert len(doc.sheets) == 3 and doc.companies == ["제안사 1", "제안사 2"]
+
+
+def test_manual_rows():
+    """스캔본을 사람이 옮겨 적은 줄 — 합계만, 또는 항목만(합계는 항목 합)."""
+    rows = [{"심사위원": f"위원{e}", "업체": c, "평가항목": "", "점수": v}
+            for e, vals in enumerate([(73.85, 80, 73), (70, 71, 72), (71, 70, 71)], 1) for c, v in zip("가나다", vals)]
+    doc = E.from_rows(rows)
+    assert doc.companies == ["가", "나", "다"] and doc.sheets[0].totals() == [73.85, 80, 73]
+    items = [{"심사위원": "A", "업체": c, "평가항목": k, "점수": v} for k, vals in (("기술", (9, 10)), ("계획", (18, 20)))
+             for c, v in zip("가나", vals)]
+    assert E.from_rows(items).sheets[0].totals() == [27, 30]

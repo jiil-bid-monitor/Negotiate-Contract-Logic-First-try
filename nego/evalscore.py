@@ -254,6 +254,38 @@ def parse_lines(text: str, n_companies: int | None = None) -> EvalDoc:
     return doc
 
 
+def from_rows(rows: list[dict]) -> EvalDoc:
+    """사람이 옮겨 적은 점수 [{심사위원, 업체, 평가항목, 점수}] → EvalDoc(스캔본·손글씨 — 12/10 사용자가 직접 알려 줌).
+    평가항목이 비었거나 '합계'면 그 위원의 합계, 아니면 항목 점수(합계가 없으면 항목 합)."""
+    doc = EvalDoc()
+    companies: list[str] = []
+    evaluators: list[str] = []
+    for r in rows:
+        c, e = str(r["업체"]).strip(), str(r["심사위원"]).strip()
+        if c not in companies:
+            companies.append(c)
+        if e not in evaluators:
+            evaluators.append(e)
+    for e in evaluators:
+        mine = [r for r in rows if str(r["심사위원"]).strip() == e]
+        items: dict[str, dict[str, float]] = {}
+        total: dict[str, float] = {}
+        for r in mine:
+            item = str(r.get("평가항목") or "").strip()
+            v = float(str(r["점수"]).replace(",", ""))
+            if not item or _TOTAL.match(item.replace(" ", "")):
+                total[str(r["업체"]).strip()] = v
+            else:
+                items.setdefault(item, {})[str(r["업체"]).strip()] = v
+        sh = Sheet(e, companies, [(k, [v.get(c, 0.0) for c in companies]) for k, v in items.items()],
+                   [total.get(c, float("nan")) for c in companies] if total else None)
+        if sh.total and any(v != v for v in sh.total):
+            doc.problems.append(f"심사위원 {e}: 합계가 빠진 업체 있음")
+            continue
+        doc.sheets.append(sh)
+    return doc
+
+
 # ── 집계·이상 점수 ────────────────────────────────────────────
 
 def trimmed_mean(vals: list[float], trim: bool | None = None) -> float:

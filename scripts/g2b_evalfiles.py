@@ -310,6 +310,9 @@ def main(argv: list[str] | None = None) -> int:
                         files = [f for f in files if f.get("orgnlAtchFileNm")]
                         if files:
                             break
+                        if m.get("evlRsltRlsYn") == "Y":    # 공개인데 첨부 0건 — 다른 업체도 같음
+                            note["비공개 사유"] = "공개됐지만 첨부 없음"
+                            break
                         note.setdefault("첨부 없는 업체", []).append(biz)
                         close = page.get_by_text("닫기", exact=True)
                         if close.count():

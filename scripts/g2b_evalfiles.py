@@ -9,7 +9,11 @@
 
     py scripts/g2b_evalfiles.py --only R25BK01126772       # 한 건 시험
     py scripts/g2b_evalfiles.py                            # output/nego_scores.jsonl의 2025·2026 대상 전부(받은 건 건너뜀)
+    py scripts/g2b_evalfiles.py --status                   # 받지 않고 진행 상황만(다른 창에서 봐도 됨)
     py scripts/fetch_nego_evals.py --files output/평가결과_파일   # 받은 파일 읽고 정리
+
+Ctrl+C로 멈춰도 다시 실행하면 이어서 받음(받은 공고·'첨부 없음'·3번 실패한 공고는 건너뜀 — 다시 보려면 --retry).
+받은 파일은 바로 읽어 보고 '위원 N명 · 업체 M곳'을 기록, 공고마다 한 줄 진행 표시 + output/평가결과_진행.txt.
 
 받은 파일 output/평가결과_파일/<공고번호>_<파일 이름>, 단계별 기록 output/g2b_평가결과_기록.jsonl(실패한 단계·이유).
 """
@@ -132,6 +136,71 @@ def close_notices(page, wait_ms: int = 8000) -> int:
     return closed
 
 
+NO_FILE = "평가결과 첨부 없음"
+STATUS = OUT / "평가결과_진행.txt"
+MAX_TRIES = 3
+
+
+def read_log() -> dict[str, list[dict]]:
+    """공고번호 → 기록 줄들(오래된 순)."""
+    out: dict[str, list[dict]] = {}
+    if LOG.exists():
+        for line in LOG.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            out.setdefault(r.get("no", ""), []).append(r)
+    return out
+
+
+def have_file(no: str) -> Path | None:
+    return next((f for f in FILES.glob(f"{no}_*") if not f.name.endswith(".part") and f.stat().st_size > 0), None)
+
+
+def check_file(path: Path) -> str:
+    """받은 파일이 읽히는지 — '위원 N명 · 업체 M곳' 또는 문제."""
+    try:
+        from nego import evalscore as E
+        from nego.attachments import extract_text
+        doc = E.parse(extract_text(path.read_bytes(), path.suffix.lstrip(".")))
+    except Exception as err:  # noqa: BLE001
+        return f"못 읽음: {str(err)[:80]}"
+    if not doc.sheets:
+        return "표 못 읽음(다른 서식)"
+    return f"위원 {len(doc.sheets)}명 · 업체 {len(doc.companies)}곳"
+
+
+def classify_state(no: str, logs: dict) -> str:
+    if have_file(no):
+        return "받음"
+    rows = logs.get(no, [])
+    if any(NO_FILE in (r.get("error") or "") for r in rows):
+        return "첨부 없음"
+    fails = sum(1 for r in rows if not r.get("ok"))
+    if fails >= MAX_TRIES:
+        return "실패(그만)"
+    return "실패(다시 시도)" if fails else "남음"
+
+
+def status(targets: list[dict]) -> str:
+    logs = read_log()
+    from collections import Counter
+    states = Counter(classify_state(r["no"], logs) for r in targets)
+    reasons = Counter((x[-1].get("step", ""), (x[-1].get("error") or "")[:40]) for no, x in logs.items()
+                      if x and not x[-1].get("ok") and not have_file(no) and NO_FILE not in (x[-1].get("error") or ""))
+    lines = [f"[{datetime.now():%m/%d %H:%M}] 대상 {len(targets)}건 — " + " · ".join(
+        f"{k} {states.get(k, 0)}" for k in ("받음", "첨부 없음", "실패(다시 시도)", "실패(그만)", "남음"))]
+    if reasons:
+        lines.append("실패 이유: " + " / ".join(f"{s}: {e} ({c}건)" for (s, e), c in reasons.most_common(5)))
+    recent = sorted((r for x in logs.values() for r in x), key=lambda r: r.get("at", ""))[-10:]
+    if recent:
+        lines.append("최근:")
+        lines += [f"  {r.get('at', '')[5:16].replace('T', ' ')} {r.get('no')} " + (f"받음 {r.get('file', '')} ({r.get('확인', '')})" if r.get("ok")
+                  else f"실패 — {r.get('step', '')}: {(r.get('error') or '')[:60]}") for r in recent]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="나라장터 화면에서 제안서 평가결과 첨부 받기")
     p.add_argument("--only", default="", help="공고번호 하나만(쉼표로 여러 개)")
@@ -141,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--headless", action="store_true", help="브라우저 창 안 띄움")
     p.add_argument("--timeout", type=int, default=20, help="화면 기다리는 초")
     p.add_argument("--sleep", type=float, default=1.0)
+    p.add_argument("--status", action="store_true", help="받지 않고 지금까지 진행 상황만 보기")
+    p.add_argument("--retry", action="store_true", help="'첨부 없음'·3번 실패한 공고도 다시")
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -151,104 +222,133 @@ def main(argv: list[str] | None = None) -> int:
     else:
         from fetch_nego_evals import load_targets
         todo = load_targets(Path(args.scores), args.since, args.until)
-    todo = [r for r in todo if not list(FILES.glob(f"{r['no']}_*"))]
-    print(f"받을 공고 {len(todo)}건")
+    targets = todo
+    if args.status:
+        print(status(targets))
+        return 0
+    logs = read_log()
+    skip = ("받음",) if args.retry else ("받음", "첨부 없음", "실패(그만)")
+    todo = [r for r in targets if classify_state(r["no"], logs) not in skip]
+    print(status(targets))
+    print(f"\n이번에 볼 공고 {len(todo)}건 — 멈추려면 Ctrl+C(다시 실행하면 이어서). 진행 상황은 {STATUS} 또는 --status")
     if not todo:
         return 0
+    t0 = time.time()
+    tally = {"받음": 0, "첨부 없음": 0, "실패": 0}
 
     from playwright.sync_api import sync_playwright
 
     ok = 0
-    with sync_playwright() as pw, LOG.open("a", encoding="utf-8") as log:
-        browser = pw.chromium.launch(headless=args.headless)
-        ctx = browser.new_context(accept_downloads=True)
-        for n, rec in enumerate(todo, 1):
-            no, ord_ = rec["no"], rec.get("ord") or "000"
-            step, note = "공고 열기", {}
-            page = ctx.new_page()
-            try:
-                page.goto(f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}",
-                          wait_until="networkidle", timeout=args.timeout * 1000 * 2)
-                note["공지 창 닫음"] = close_notices(page)
-                got: dict = {}
+    try:
+        with sync_playwright() as pw, LOG.open("a", encoding="utf-8") as log:
+            browser = pw.chromium.launch(headless=args.headless)
+            ctx = browser.new_context(accept_downloads=True)
+            for n, rec in enumerate(todo, 1):
+                no, ord_ = rec["no"], rec.get("ord") or "000"
+                step, note = "공고 열기", {}
+                page = ctx.new_page()
+                try:
+                    page.goto(f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}",
+                              wait_until="networkidle", timeout=args.timeout * 1000 * 2)
+                    note["공지 창 닫음"] = close_notices(page)
+                    got: dict = {}
 
-                def on_resp(res, got=got) -> None:
-                    for key in WATCH:
-                        if key in res.url:
-                            try:
-                                got[key] = res.json()
-                            except Exception:  # noqa: BLE001
-                                got[key] = {"_text": "json 아님"}
+                    def on_resp(res, got=got) -> None:
+                        for key in WATCH:
+                            if key in res.url:
+                                try:
+                                    got[key] = res.json()
+                                except Exception:  # noqa: BLE001
+                                    got[key] = {"_text": "json 아님"}
 
-                page.on("response", on_resp)
-                step = "개찰결과 열기"
-                for label in ("개찰완료", "개찰결과"):
-                    btn = page.get_by_text(label, exact=True)
-                    if btn.count():
-                        btn.first.click()
-                        break
-                else:
-                    raise RuntimeError("'개찰완료' 버튼 없음")
-                data = wait_for(page, got, "selectOnbsRsltSbidGods", args.timeout)
-                if data is None:
-                    raise RuntimeError("개찰결과 응답이 안 옴")
-                if data.get("ErrorCode") not in (0, None):
-                    note["응답 앞부분"] = json.dumps(data, ensure_ascii=False)[:500]
-                    raise RuntimeError("개찰결과 응답 오류")
-                rows = [d for d in _find(data, "etpsUntyGrpNo") if d.get("etpsUntyGrpNo")]
-                note["업체 칸"] = sorted(rows[0].keys())[:60] if rows else []
-                bizs = [b for b in (bizno_in(r) for r in rows) if b]
-                bizs += [_bizno(b.get("prcbdrBizno", "")) for b in rec.get("bidders", []) if b.get("prcbdrBizno")]
-                if not bizs:
-                    texts = page.locator("a, span, td").all_inner_texts()
-                    bizs = [t.strip() for t in texts if re.fullmatch(r"\d{3}-\d{2}-\d{5}", t.strip())]
-                bizs = list(dict.fromkeys(bizs))
-                if not bizs:
-                    raise RuntimeError("업체 사업자등록번호를 못 찾음")
-                files, fname = [], ""
-                for biz in bizs[:3]:                      # 업체마다 같은 공개용 파일 — 앞 업체 셋까지만
-                    step = f"업체 누르기({biz})"
-                    got.pop("selectPrceTechEvlRslt", None)
-                    got.pop("selectUntyAtchFileList", None)
-                    link = page.get_by_text(biz, exact=True)
-                    link.first.wait_for(timeout=args.timeout * 1000)
-                    link.first.click()
-                    info = wait_for(page, got, "selectPrceTechEvlRslt", args.timeout) or {}
-                    if (info.get("bidInfoResultM") or {}).get("untyAtchFileNo"):
-                        lst = wait_for(page, got, "selectUntyAtchFileList", args.timeout) or {}
-                        files = lst.get("dlUntyAtchFileL") or []
-                    files = [f for f in files if f.get("orgnlAtchFileNm")]
-                    if files:
-                        break
-                    note.setdefault("첨부 없는 업체", []).append(biz)
-                    close = page.get_by_text("닫기", exact=True)
-                    if close.count():
-                        close.last.click()
-                if not files:
-                    raise RuntimeError("평가결과 첨부 없음(공개 전이거나 비공개)")
-                pick = next((f for f in files if EVAL_NAME.search(html.unescape(f.get("orgnlAtchFileNm", "")))), files[0])
-                fname = html.unescape(pick.get("orgnlAtchFileNm", ""))
-                note["파일"] = [html.unescape(f.get("orgnlAtchFileNm") or "") for f in files]
-                step = "파일 받기"
-                d = download(ctx, fname, args.timeout * 1000)
-                stem = re.sub(r'[\\/:*?"<>|]', "_", fname)
-                path = FILES / f"{no}_{stem}"
-                d.save_as(path)
-                ok += 1
-                log.write(json.dumps({"no": no, "ok": True, "file": path.name, "at": datetime.now().isoformat(timespec="seconds"),
-                                      **note}, ensure_ascii=False) + "\n")
-                print(f"  {n}/{len(todo)} {no} 받음: {path.name}")
-            except Exception as err:  # noqa: BLE001 — 한 건 실패해도 다음 공고
-                log.write(json.dumps({"no": no, "ok": False, "step": step, "error": str(err)[:300],
-                                      "at": datetime.now().isoformat(timespec="seconds"), **note}, ensure_ascii=False) + "\n")
-                print(f"  {n}/{len(todo)} {no} 실패 — {step}: {str(err)[:120]}")
-            finally:
-                log.flush()
-                for pg in list(ctx.pages):
-                    pg.close()
-            time.sleep(args.sleep)
-        browser.close()
-    print(f"\n받음 {ok}/{len(todo)}건 → {FILES}\n기록 → {LOG}")
+                    page.on("response", on_resp)
+                    step = "개찰결과 열기"
+                    for label in ("개찰완료", "개찰결과"):
+                        btn = page.get_by_text(label, exact=True)
+                        if btn.count():
+                            btn.first.click()
+                            break
+                    else:
+                        raise RuntimeError("'개찰완료' 버튼 없음")
+                    data = wait_for(page, got, "selectOnbsRsltSbidGods", args.timeout)
+                    if data is None:
+                        raise RuntimeError("개찰결과 응답이 안 옴")
+                    if data.get("ErrorCode") not in (0, None):
+                        note["응답 앞부분"] = json.dumps(data, ensure_ascii=False)[:500]
+                        raise RuntimeError("개찰결과 응답 오류")
+                    rows = [d for d in _find(data, "etpsUntyGrpNo") if d.get("etpsUntyGrpNo")]
+                    note["업체 칸"] = sorted(rows[0].keys())[:60] if rows else []
+                    bizs = [b for b in (bizno_in(r) for r in rows) if b]
+                    bizs += [_bizno(b.get("prcbdrBizno", "")) for b in rec.get("bidders", []) if b.get("prcbdrBizno")]
+                    if not bizs:
+                        texts = page.locator("a, span, td").all_inner_texts()
+                        bizs = [t.strip() for t in texts if re.fullmatch(r"\d{3}-\d{2}-\d{5}", t.strip())]
+                    bizs = list(dict.fromkeys(bizs))
+                    if not bizs:
+                        raise RuntimeError("업체 사업자등록번호를 못 찾음")
+                    files, fname = [], ""
+                    for biz in bizs[:3]:                      # 업체마다 같은 공개용 파일 — 앞 업체 셋까지만
+                        step = f"업체 누르기({biz})"
+                        got.pop("selectPrceTechEvlRslt", None)
+                        got.pop("selectUntyAtchFileList", None)
+                        link = page.get_by_text(biz, exact=True)
+                        link.first.wait_for(timeout=args.timeout * 1000)
+                        link.first.click()
+                        info = wait_for(page, got, "selectPrceTechEvlRslt", args.timeout) or {}
+                        if (info.get("bidInfoResultM") or {}).get("untyAtchFileNo"):
+                            lst = wait_for(page, got, "selectUntyAtchFileList", args.timeout) or {}
+                            files = lst.get("dlUntyAtchFileL") or []
+                        files = [f for f in files if f.get("orgnlAtchFileNm")]
+                        if files:
+                            break
+                        note.setdefault("첨부 없는 업체", []).append(biz)
+                        close = page.get_by_text("닫기", exact=True)
+                        if close.count():
+                            close.last.click()
+                    if not files:
+                        raise RuntimeError("평가결과 첨부 없음(공개 전이거나 비공개)")
+                    pick = next((f for f in files if EVAL_NAME.search(html.unescape(f.get("orgnlAtchFileNm", "")))), files[0])
+                    fname = html.unescape(pick.get("orgnlAtchFileNm", ""))
+                    note["파일"] = [html.unescape(f.get("orgnlAtchFileNm") or "") for f in files]
+                    step = "파일 받기"
+                    d = download(ctx, fname, args.timeout * 1000)
+                    stem = re.sub(r'[\\/:*?"<>|]', "_", fname)
+                    path = FILES / f"{no}_{stem}"
+                    part = path.with_name(path.name + ".part")     # 받는 도중 멈추면 .part로 남아 다음에 다시 받음
+                    d.save_as(part)
+                    part.replace(path)
+                    ok += 1
+                    tally["받음"] += 1
+                    note["확인"] = check_file(path)
+                    log.write(json.dumps({"no": no, "ok": True, "file": path.name, "at": datetime.now().isoformat(timespec="seconds"),
+                                          **note}, ensure_ascii=False) + "\n")
+                    result = f"받음 {path.name} ({note['확인']})"
+                except KeyboardInterrupt:
+                    raise
+                except Exception as err:  # noqa: BLE001 — 한 건 실패해도 다음 공고
+                    tally["첨부 없음" if NO_FILE in str(err) else "실패"] += 1
+                    log.write(json.dumps({"no": no, "ok": False, "step": step, "error": str(err)[:300],
+                                          "at": datetime.now().isoformat(timespec="seconds"), **note}, ensure_ascii=False) + "\n")
+                    result = f"실패 — {step}: {str(err)[:100]}"
+                finally:
+                    log.flush()
+                    for pg in list(ctx.pages):
+                        try:
+                            pg.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                spent = time.time() - t0
+                left = spent / n * (len(todo) - n)
+                print(f"[{n}/{len(todo)}] 받음 {tally['받음']} · 첨부 없음 {tally['첨부 없음']} · 실패 {tally['실패']} · "
+                      f"{spent / 60:.0f}분 지남 · 남은 시간 약 {left / 60:.0f}분 | {no} {result}")
+                STATUS.write_text(status(targets) + f"\n\n이번 실행: {n}/{len(todo)}건 봄, 남은 시간 약 {left / 60:.0f}분\n",
+                                  encoding="utf-8")
+                time.sleep(args.sleep)
+            browser.close()
+    except KeyboardInterrupt:
+        print("\nCtrl+C로 멈춤 — 다시 실행하면 이어서 받습니다(받던 파일은 .part로 남아 다시 받음).")
+    print("\n" + status(targets))
+    print(f"이번 실행 받음 {ok}건 → {FILES}\n기록 → {LOG}")
     return 0
 
 

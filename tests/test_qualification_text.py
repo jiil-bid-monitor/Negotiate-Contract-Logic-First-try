@@ -195,16 +195,17 @@ class TestRealFixtures(unittest.TestCase):
         self.assertIsNone(find_qualification_section(text))
 
     def test_sejong_pdf_finds_heading_but_overruns_boundary(self):
-        """알려진 한계 회귀 테스트: PDF는 문단 구분이 없어 다음 절까지 딸려온다.
+        """알려진 한계 회귀 테스트: PDF는 문단 구분이 없어 다음 절까지 딸려올 수 있다.
 
         완벽한 경계 검출을 요구하지 않는다 — 절 시작과 첫 항목 내용이
         맞는지만 확인한다 (모듈 docstring의 '한계' 참고).
+        pypdf 7.3.0부터는 3.1~3.3에서 정확히 끝난다(예전 판은 4. 이하까지 딸려옴).
         """
         text = self._extract("sejong_labor_relations_bid_explanation.pdf")
         section = find_qualification_section(text)
         self.assertIsNotNone(section)
         self.assertIn("세종특별자치시", section.items[0])
-        self.assertGreater(len(section.items), 3)  # 다음 절(4. 이하)까지 딸려옴 — 알려진 한계
+        self.assertGreaterEqual(len(section.items), 3)
 
 
 if __name__ == "__main__":

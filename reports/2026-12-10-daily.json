@@ -2,8 +2,32 @@
  "v": 1,
  "kind": "daily",
  "date": "2026-12-10",
- "reportedAt": "2026-12-10T02:40:50+00:00",
+ "reportedAt": "2026-12-10T02:29:04+00:00",
  "notices": [
+  {
+   "noticeNo": "R26BK01880070",
+   "title": "2026년 국도5호선 논미지구 소구조물 정비공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 도로관리사업소 북부지소",
+    "budgetAmount": 86035455.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 43,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01880070&bidPbancOrd=000"
+   }
+  },
   {
    "noticeNo": "R26BK01891816",
    "title": "2027-28년도 국립부산과학관 전시·과학문화·교육 해설 및 업무지원 사업",
@@ -77,6 +101,222 @@
    }
   },
   {
+   "noticeNo": "R26BK01877733",
+   "title": "상지대관령고 고교학점제 학교공간조성 건축공사 입찰 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 상지대관령고등학교",
+    "budgetAmount": 285828827.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 61,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01877733&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01882018",
+   "title": "2026년 과천시 공공 옥외광고물 개선사업 물품 제작 및 설치(긴급)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경기도 과천시",
+    "budgetAmount": 154727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 53,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01882018&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01880659",
+   "title": "2027년 해양생태과학관 전시생물 및 시설관리용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경기도 시흥시",
+    "budgetAmount": 691440709.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "과학관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 69,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01880659&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01887623",
+   "title": "2027년도 국립울진해양과학관 보안장비 통합유지관리 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "국립해양과학관",
+    "budgetAmount": 33300000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "과학관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 46,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01887623&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01882205",
+   "title": "[긴급] 의왕덕성초 외1교(태을초) 드라이비트 개선공사(계속비)(새로공고)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "경기도교육청 경기도군포의왕교육지원청",
+    "budgetAmount": 1147081819.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 67,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01882205&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01888932",
+   "title": "영주시 가흥정수장 개량사업(계측제어공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "경상북도 영주시",
+    "budgetAmount": 1460727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 42,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888932&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01885966",
+   "title": "철원군 종합장사시설 조성사업(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 철원군",
+    "budgetAmount": 486890909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 42,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01885966&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889913",
+   "title": "초지중 교사동 창호교체공사(계속비) 일반경쟁입찰 안내 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "경기도교육청 경기도안산교육지원청",
+    "budgetAmount": 1051753637.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 61,
+    "deadline": "2026-12-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889913&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01881266",
+   "title": "충북선 광산건널목 등 2개소 지능형 CCTV 개량공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국철도공사 충북본부",
+    "budgetAmount": 225120000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 41,
+    "deadline": "2026-12-14T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01881266&bidPbancOrd=000"
+   }
+  },
+  {
    "noticeNo": "R26BK01886270",
    "title": "2027-2028년 고양어린이박물관 전시운영",
    "meta": {
@@ -101,6 +341,30 @@
    }
   },
   {
+   "noticeNo": "R26BK01888732",
+   "title": "2027년 송도컨벤시아 회의실 및 전시장 운영지원 용역(사전판정)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "인천관광공사",
+    "budgetAmount": 991756364.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 50,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888732&bidPbancOrd=000"
+   }
+  },
+  {
    "noticeNo": "R26BK01892046",
    "title": "녹동초 서편후관동 및 강당동 개축공사 설계용역 설계(간이)공모",
    "meta": {
@@ -122,6 +386,30 @@
     "score": 80,
     "deadline": "2026-12-14T17:00",
     "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01892046&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01885510",
+   "title": "영월 서부시장 주차환경 개선사업(통신공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 영월군",
+    "budgetAmount": 251850910.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 54,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01885510&bidPbancOrd=000"
    }
   },
   {
@@ -197,6 +485,54 @@
    }
   },
   {
+   "noticeNo": "R26BK01862948",
+   "title": "2026년 (주)롯데칠성음료 대전공장 태양광 발전설비 구조물 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "롯데칠성음료(주)",
+    "budgetAmount": 213000000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 37,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01862948&bidPbancOrd=002"
+   }
+  },
+  {
+   "noticeNo": "R26BK01888152",
+   "title": "국립항공박물관 경찰청 퇴역 헬기(Bell-206L) 이전 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "국립항공박물관",
+    "budgetAmount": 77272727.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "박물관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 51,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888152&bidPbancOrd=000"
+   }
+  },
+  {
    "noticeNo": "R26BK01891373",
    "title": "대구보건고등학교 영역단위 공간혁신사업(가사실) 주방기구제작 및 설치 소액수의(조합추천) 견적제출 안내공고(긴급)",
    "meta": {
@@ -218,6 +554,55 @@
     "score": 41,
     "deadline": "2026-12-15T18:00",
     "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891373&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01874667",
+   "title": "소양초 교사동 공간재구조화 리모델링 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 강원특별자치도춘천교육지원청",
+    "budgetAmount": 299506363.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간",
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 55,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01874667&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01885434",
+   "title": "태백장성동우정수련원 리모델링 건축공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "과학기술정보통신부 우정사업본부 강원지방우정청",
+    "budgetAmount": 246189091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 40,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01885434&bidPbancOrd=000"
    }
   },
   {
@@ -269,6 +654,174 @@
    }
   },
   {
+   "noticeNo": "R26BK01876439",
+   "title": "공과대학 공용강의실 스마트 교육환경 개선공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 206394545.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01876439&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01879658",
+   "title": "[대학혁신]아르테크네스페이스(학생회관 1층) 조성공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 52727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 60,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01879658&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01884250",
+   "title": "유원대학교(영동) 도서관 (창조관 2층) 열람실, 지정열람실 인테리어(환경개선) 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "유원대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "인테리어"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01884250&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01883098",
+   "title": "새만금 스마트 수변도시 1공구 정보통신공사(CCTV 설비공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "새만금개발공사",
+    "budgetAmount": 1021140000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 56,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01883098&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889608",
+   "title": "한림대학교 10321호 강의실 리모델링공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 41,
+    "deadline": "2026-12-23T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889608&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889498",
+   "title": "한림대학교 한림의료데이터융합센터 환경개선공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889498&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889024",
+   "title": "(글로컬)SPF동물시설 구축 공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "포항공과대학교",
+    "budgetAmount": 134700000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 64,
+    "deadline": "2026-12-24T10:50",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889024&bidPbancOrd=000"
+   }
+  },
+  {
    "noticeNo": "R26BK01874627",
    "title": "8호관 전체 리모델링(1단계) 공사",
    "meta": {
@@ -290,6 +843,54 @@
     "score": 63,
     "deadline": "2026-12-23T18:00",
     "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01874627&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01888754",
+   "title": "[대학혁신] AI관 6층 GCS THE PLAZA 환경개선공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 106742727.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 53,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888754&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01888043",
+   "title": "[대학혁신] 연기예술학과 강의실 환경개선공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 45636364.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 41,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888043&bidPbancOrd=000"
    }
   },
   {
@@ -339,6 +940,52 @@
     "score": 47,
     "deadline": "2030-10-31T18:00",
     "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01432149&bidPbancOrd=002"
+   }
+  },
+  {
+   "noticeNo": "R26BK01882955",
+   "title": "교내 노후 자동제어설비 개선공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "숙명여자대학교",
+    "budgetAmount": 373900000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 61,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01882955&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889073",
+   "title": "정선의료재단(의약품) [1그룹] 부광미다졸람주사_(5mg/5mL) 외 27건(재공고)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "(재)정선의료재단",
+    "budgetAmount": 4837155.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "정선 사업"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 33,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889073&bidPbancOrd=000"
    }
   }
  ]

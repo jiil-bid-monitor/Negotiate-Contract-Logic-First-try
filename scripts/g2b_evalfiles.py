@@ -171,6 +171,10 @@ def check_file(path: Path) -> str:
     return f"위원 {len(doc.sheets)}명 · 업체 {len(doc.companies)}곳"
 
 
+def _one_line(text: str, n: int) -> str:
+    return re.sub(r"\s+", " ", text or "")[:n]
+
+
 def classify_state(no: str, logs: dict) -> str:
     if have_file(no):
         return "받음"
@@ -187,7 +191,7 @@ def status(targets: list[dict]) -> str:
     logs = read_log()
     from collections import Counter
     states = Counter(classify_state(r["no"], logs) for r in targets)
-    reasons = Counter((x[-1].get("step", ""), (x[-1].get("error") or "")[:40]) for no, x in logs.items()
+    reasons = Counter((x[-1].get("step", ""), _one_line(x[-1].get("error"), 40)) for no, x in logs.items()
                       if x and not x[-1].get("ok") and not have_file(no) and NO_FILE not in (x[-1].get("error") or ""))
     lines = [f"[{datetime.now():%m/%d %H:%M}] 대상 {len(targets)}건 — " + " · ".join(
         f"{k} {states.get(k, 0)}" for k in ("받음", "첨부 없음", "실패(다시 시도)", "실패(그만)", "남음"))]
@@ -197,7 +201,7 @@ def status(targets: list[dict]) -> str:
     if recent:
         lines.append("최근:")
         lines += [f"  {r.get('at', '')[5:16].replace('T', ' ')} {r.get('no')} " + (f"받음 {r.get('file', '')} ({r.get('확인', '')})" if r.get("ok")
-                  else f"실패 — {r.get('step', '')}: {(r.get('error') or '')[:60]}") for r in recent]
+                  else f"실패 — {r.get('step', '')}: {_one_line(r.get('error'), 60)}") for r in recent]
     return "\n".join(lines)
 
 
@@ -329,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
                     tally["첨부 없음" if NO_FILE in str(err) else "실패"] += 1
                     log.write(json.dumps({"no": no, "ok": False, "step": step, "error": str(err)[:300],
                                           "at": datetime.now().isoformat(timespec="seconds"), **note}, ensure_ascii=False) + "\n")
-                    result = f"실패 — {step}: {str(err)[:100]}"
+                    result = f"실패 — {step}: {_one_line(str(err), 100)}"
                 finally:
                     log.flush()
                     for pg in list(ctx.pages):

@@ -25,7 +25,7 @@ _NUM = re.compile(r"^-?\d+(?:\.\d+)?$")
 _EVAL_HEAD = re.compile(r"(?:심사|평가)\s*위\s*원\s*(?:명)?\s*[❶-❿①-⑳\d]*\s*[:：]\s*(.+)$")
 _CO_HEAD = re.compile(r"업\s*체\s*명|업\s*체|제안\s*사|참가\s*자")
 _TOTAL = re.compile(r"^(?:합\s*계|총\s*점|계|소\s*계|총\s*계)$")
-_CO_SLOT = re.compile(r"^(?:제안사|제안업체|업체|참가업체|입찰자)\s*[A-Z0-9가-하]{1,2}$")
+_CO_SLOT = re.compile(r"^(?:(?:제안사|제안업체|업체|참가업체|입찰자)\s*[A-Z0-9가-하]{1,2}|\d{4}-\d{1,2})$")
 _STOP = re.compile(r"^(?:※|\(붙임|붙임\s*\d|\[붙임)")
 
 

@@ -190,6 +190,8 @@ def _parse_blocks(text: str, n_companies: int | None = None) -> EvalDoc:
     return doc
 
 
+
+
 # ── 다른 모양의 표(줄 단위) ──────────────────────────────────
 # 2026-12-10 실제 공개본 11건으로 본 모양:
 #   ① 위원마다 블록 + '합계 n n n' 줄(PDF 한 줄에 점수가 이어짐 — 대전 국민안전체험관, 엘리베이터 등급표)
@@ -226,7 +228,9 @@ def parse_lines(text: str, n_companies: int | None = None) -> EvalDoc:
         doc.problems.append("위원 줄마다 점수 수가 다름(합산·최고최저 제외 칸이 섞인 표) — 직접 확인")
         return doc
     ev_rows = [r for r in ev_any if len(r[2]) == n]
-    totals = [r for r in rows if _TOTAL.match(r[1].replace(" ", "")) and len(r[2]) == n]
+    # 첫 칸이 배점이면(항목 n+1칸) 떼고 봄 — OCR 표 '경영상태 | 5 | 4.75 | …'
+    rows = [(i, lab, v[1:]) if len(v) == n + 1 else (i, lab, v) for i, lab, v in rows]
+    totals = [r for r in rows if _TOTAL.match(r[1].replace(" ", "").strip("|")) and len(r[2]) == n]
     if len(ev_rows) >= 3 and len(ev_rows) >= len(totals):
         for _, label, nums in ev_rows:
             doc.sheets.append(Sheet(label.strip(), letters, [], nums))

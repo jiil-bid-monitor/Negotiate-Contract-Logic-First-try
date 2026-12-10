@@ -37,7 +37,7 @@
 - `scripts/fetch_nego_evals.py`(서버 PC): `--probe 공고번호`(첨부 주소가 API 어느 칸에 오는지 — **실응답 미확인**, 나라장터가 이 환경에서 막힘), 찾으면 자동 받기, 없으면 `--files 폴더`(화면에서 받은 파일, 공고번호·제목으로 맞춤).
 - (이어서 서버 PC 확인) **첨부는 API에 없음**(--probe R25BK01126772: 공고 첨부 1~4뿐, fileSeq 5~10은 422). 화면 요청 기록(`scripts/g2b_record.py`)으로 찾은 순서:
   selectOnbsRsltSbidGods.do(업체 목록·etpsUntyGrpNo) → pbea/SlprEvlM/selectPrceTechEvlRslt.do(점수 + untyAtchFileNo) → selectUntyAtchFileList.do(파일 목록, tblNm BID_PRPS_EVL_RSLT_REG)
-  → fileUpload.do(보내는 값 암호화 — RAON K-Upload). 그래서 `scripts/g2b_evalfiles.py`가 브라우저 안에서 앞 셋을 직접 묻고 내려받기만 화면을 누름(개찰완료 → 사업자등록번호 → 파일 이름) — **화면 누르기는 실행 확인 대기**.
+  → fileUpload.do(보내는 값 암호화 — RAON K-Upload). 직접 요청은 -801 접근 권한 없음 → `scripts/g2b_evalfiles.py`가 화면을 누르며(개찰완료 → 사업자등록번호 → 파일 이름) 화면이 받는 응답을 엿봄 — **화면 누르기는 실행 확인 대기**.
   결과 output/ 심사위원점수·심사위원_살펴볼것·심사위원명단·심사위원_반복·평가결과_못읽음·평가결과_없는공고 .csv(공개 금지 — 위원 이름). 시험 `tests/test_evalscore.py`(가짜 점수).
 
 ## 2026-12-08 — 협상·전시·10억 이상 공고의 업체별 평가점수 모으기 (브랜치 `claude/exciting-hamilton-u45ake`, 사용자 요청)

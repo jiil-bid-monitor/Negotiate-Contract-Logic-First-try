@@ -1,0 +1,267 @@
+"""협상 계약 '제안서 평가결과(공개용)' 첨부 → 심사위원별·업체별 점수표 읽기 + 이상 점수 찾기.
+
+2026-12-10 사용자 요청 — 심사위원과 업체 사이 비리(특정 업체만 비정상적으로 높게, 다른 업체는 터무니없이 낮게)를
+잡아내려고 심사위원 점수 배점표를 모은다. 이 모듈은 판정하지 않고 '살펴볼 것'만 표시한다(근거 숫자와 함께).
+
+읽는 모양(행안부 「지방자치단체 협상에 의한 계약 체결기준」 붙임 1 서식 — 2026-01 충남의병기념관 공개본으로 확인):
+    □ 심사위원 : A          ← 심사위원마다 한 표
+    평가부문* | 입찰참가 업체명 | 비고
+                | A | B | C …   ← 업체 기호(익명) 또는 업체명
+    사업이해도 및 기획 | 6 | 5 | …
+    …
+    합계 | 32 | 29 | …
+    (붙임 2) 평가위원 명단: 연번 | 성명 | 소속   ← 위원 기호와 명단 순서가 같다는 보장은 없음
+
+HWP는 칸마다 한 줄, HWPX는 한 줄에 ' | '로 이어져 나오므로 둘 다 낱말 목록으로 풀어서 읽는다.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics as st
+from dataclasses import dataclass, field
+
+_NUM = re.compile(r"^-?\d+(?:\.\d+)?$")
+_EVAL_HEAD = re.compile(r"(?:심사|평가)\s*위\s*원\s*(?:명)?\s*[:：]\s*(.+)$")
+_CO_HEAD = re.compile(r"업\s*체\s*명|업\s*체|제안\s*사|참가\s*자")
+_TOTAL = re.compile(r"^(?:합\s*계|총\s*점|계|소\s*계|총\s*계)$")
+_STOP = re.compile(r"^(?:※|\(붙임|붙임\s*\d|\[붙임)")
+
+
+@dataclass
+class Sheet:
+    """심사위원 한 명의 점수표."""
+    evaluator: str
+    companies: list[str]
+    items: list[tuple[str, list[float]]] = field(default_factory=list)   # (평가 항목, 업체별 점수)
+    total: list[float] | None = None                                     # 합계 줄(없으면 None)
+
+    def totals(self) -> list[float]:
+        if self.total is not None:
+            return self.total
+        return [round(sum(v[i] for _, v in self.items), 3) for i in range(len(self.companies))]
+
+
+@dataclass
+class EvalDoc:
+    title: str = ""
+    sheets: list[Sheet] = field(default_factory=list)
+    roster: list[dict] = field(default_factory=list)     # [{연번, 성명, 소속}]
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def companies(self) -> list[str]:
+        return self.sheets[0].companies if self.sheets else []
+
+
+def _tokens(lines: list[str]) -> list[str]:
+    out: list[str] = []
+    for line in lines:
+        for part in re.split(r"\s*\|\s*|\t", line):
+            part = part.strip()
+            if part:
+                out.append(part)
+    return out
+
+
+def _read_sheet(evaluator: str, tokens: list[str], n_companies: int | None) -> tuple[Sheet | None, str]:
+    """심사위원 머리 뒤 낱말들 → Sheet. 실패하면 (None, 이유)."""
+    start = next((i for i, t in enumerate(tokens) if _CO_HEAD.search(t)), None)
+    if start is None:
+        return None, f"심사위원 {evaluator}: '업체명' 머리를 못 찾음"
+    j = start + 1
+    if j < len(tokens) and tokens[j] == "비고":
+        j += 1
+    companies: list[str] = []
+    while j < len(tokens) and not _NUM.match(tokens[j]):
+        t = tokens[j]
+        if n_companies and len(companies) >= n_companies:
+            break
+        # 업체 기호(A·가·1) 또는 짧은 업체명 — 평가 항목 이름이 시작되면 멈춤
+        if companies and len(t) > 2 and not n_companies:
+            break
+        companies.append(t)
+        j += 1
+    if n_companies and len(companies) > n_companies:
+        companies = companies[:n_companies]
+    # 업체 기호 뒤에 붙은 항목 이름 조각은 되돌림
+    if not n_companies:
+        while companies and len(companies[-1]) > 2:
+            companies.pop()
+            j -= 1
+    n = len(companies)
+    if n < 2:
+        return None, f"심사위원 {evaluator}: 업체 칸을 못 읽음"
+    sheet = Sheet(evaluator, companies)
+    label: list[str] = []
+    while j < len(tokens):
+        t = tokens[j]
+        if _STOP.match(t):
+            break
+        if _NUM.match(t):
+            vals = tokens[j:j + n]
+            if len(vals) < n or not all(_NUM.match(v) for v in vals):
+                return None, f"심사위원 {evaluator}: '{' '.join(label)}' 줄의 점수 수가 업체 수({n})와 다름"
+            name = " ".join(label).strip()
+            nums = [float(v) for v in vals]
+            if _TOTAL.match(name.replace(" ", "")) or _TOTAL.match(name):
+                sheet.total = nums
+            else:
+                sheet.items.append((name or f"항목{len(sheet.items) + 1}", nums))
+            label = []
+            j += n
+            continue
+        label.append(t)
+        j += 1
+    if not sheet.items:
+        return None, f"심사위원 {evaluator}: 평가 항목 줄이 없음"
+    if sheet.total is not None:
+        calc = [round(sum(v[i] for _, v in sheet.items), 3) for i in range(n)]
+        bad = [sheet.companies[i] for i in range(n) if abs(calc[i] - sheet.total[i]) > 0.051]
+        if bad:
+            return sheet, f"심사위원 {evaluator}: 항목 합과 합계가 다른 업체 {', '.join(bad)}"
+    return sheet, ""
+
+
+def _read_roster(lines: list[str]) -> list[dict]:
+    """(붙임 2) 평가위원 명단 — '연번 성명 소속 비고' 다음 번호·이름·소속."""
+    toks = _tokens(lines)
+    try:
+        k = next(i for i, t in enumerate(toks) if t.replace(" ", "") in ("소속", "소속기관"))
+    except StopIteration:
+        return []
+    j = k + 1
+    if j < len(toks) and toks[j] == "비고":
+        j += 1
+    out: list[dict] = []
+    while j + 2 < len(toks) + 1 and j < len(toks):
+        if not re.fullmatch(r"\d{1,2}", toks[j]):
+            break
+        name = toks[j + 1] if j + 1 < len(toks) else ""
+        org = toks[j + 2] if j + 2 < len(toks) and not re.fullmatch(r"\d{1,2}", toks[j + 2]) else ""
+        out.append({"연번": int(toks[j]), "성명": name, "소속": org})
+        j += 3 if org else 2
+    return out
+
+
+def parse(text: str, n_companies: int | None = None) -> EvalDoc:
+    """평가결과 문서 글 → EvalDoc. n_companies(참가 업체 수)를 알면 업체 칸 읽기가 더 정확함."""
+    doc = EvalDoc()
+    lines = text.splitlines()
+    m = next((re.search(r"(.+?)\s*제안서\s*평가\s*결과", ln) for ln in lines if "평가결과" in ln.replace(" ", "")), None)
+    if m:
+        doc.title = m.group(1).strip()
+    heads = [(i, _EVAL_HEAD.search(ln.strip())) for i, ln in enumerate(lines)]
+    heads = [(i, h.group(1).strip()) for i, h in heads if h]
+    roster_at = next((i for i, ln in enumerate(lines) if re.search(r"붙임\s*2", ln) and i > (heads[-1][0] if heads else -1)), None)
+    for k, (i, name) in enumerate(heads):
+        end = heads[k + 1][0] if k + 1 < len(heads) else (roster_at if roster_at is not None else len(lines))
+        sheet, problem = _read_sheet(name, _tokens(lines[i + 1:end]), n_companies)
+        if sheet:
+            doc.sheets.append(sheet)
+        if problem:
+            doc.problems.append(problem)
+    if roster_at is not None:
+        doc.roster = _read_roster(lines[roster_at:])
+    if not heads:
+        doc.problems.append("'심사위원 :' 머리를 못 찾음 — 다른 모양의 평가결과")
+    if doc.sheets and len({tuple(s.companies) for s in doc.sheets}) > 1:
+        doc.problems.append("심사위원마다 업체 칸이 다름")
+    return doc
+
+
+# ── 집계·이상 점수 ────────────────────────────────────────────
+
+def trimmed_mean(vals: list[float], trim: bool | None = None) -> float:
+    """최고·최저 하나씩 뺀 평균(위원 5명 이상일 때 — 협상 계약 기준의 흔한 방식), 아니면 그냥 평균."""
+    if (len(vals) >= 5 if trim is None else trim) and len(vals) >= 3:
+        s = sorted(vals)[1:-1]
+        return sum(s) / len(s)
+    return sum(vals) / len(vals)
+
+
+def final_scores(doc: EvalDoc, drop: int | None = None) -> list[float]:
+    """업체별 정성 점수(최고·최저 뺀 평균). drop = 빼고 셀 심사위원 순서(빼도 원래 위원 수의 방식 그대로)."""
+    trim = len(doc.sheets) >= 5
+    sheets = [s for k, s in enumerate(doc.sheets) if k != drop]
+    n = len(doc.companies)
+    return [round(trimmed_mean([s.totals()[i] for s in sheets], trim), 3) for i in range(n)]
+
+
+def _rank(vals: list[float]) -> list[int]:
+    return [1 + sum(1 for w in vals if w > v) for v in vals]
+
+
+def map_companies(doc: EvalDoc, bidders: list[dict]) -> tuple[dict[str, dict], str]:
+    """익명 업체 기호 → 참가업체 행. bidders = [{name, tech, ...}].
+
+    기술평가점수 = 정성(최고·최저 뺀 평균) + 정량 점수. 정성 점수 순위와 기술평가점수 순위를 맞추고,
+    '기술평가점수 − 정성 점수'(정량 점수)가 업체마다 같으면 '확실', 다르면 '짐작'.
+    """
+    letters = doc.companies
+    scored = [b for b in bidders if b.get("tech") is not None]
+    if not letters or not scored:
+        return {}, "기술평가점수 없음"
+    if any(len(c) > 2 for c in letters):     # 업체명이 그대로 적힌 표
+        by_name = {re.sub(r"[\s(주)㈜주식회사]", "", b.get("name", "")): b for b in bidders}
+        out = {c: by_name[k] for c in letters if (k := re.sub(r"[\s(주)㈜주식회사]", "", c)) in by_name}
+        return out, "업체명" if len(out) == len(letters) else "업체명 일부"
+    if len(scored) != len(letters):
+        return {}, f"업체 수 다름(표 {len(letters)} · 기술점수 {len(scored)})"
+    q = final_scores(doc)
+    qa = sorted(range(len(letters)), key=lambda i: -q[i])
+    tb = sorted(scored, key=lambda b: -b["tech"])
+    out = {letters[i]: b for i, b in zip(qa, tb)}
+    diffs = [round(b["tech"] - q[i], 2) for i, b in zip(qa, tb)]
+    sure = max(diffs) - min(diffs) <= 0.05 and min(diffs) >= -0.05
+    return out, ("확실" if sure else "짐작") + f"(정량 {min(diffs):g}~{max(diffs):g})"
+
+
+def anomalies(doc: EvalDoc, min_points: float = 5.0, z: float = 2.5) -> list[dict]:
+    """심사위원 × 업체마다 '다른 위원들과 비교한 편차'로 살펴볼 것을 찾는다.
+
+    위원마다 점수를 후하게·짜게 주는 버릇이 다르므로, 위원 점수에서 그 위원의 업체 평균을 뺀 '상대 점수'로 비교한다.
+    편차 = 이 위원의 상대 점수 − 다른 위원들 상대 점수 평균. |편차| ≥ min_points 이고 그 공고 편차들의
+    표준편차 × z 이상이면 표시. 이 위원을 빼면 1등이 바뀌는지도 같이 봄.
+    """
+    sheets = doc.sheets
+    if len(sheets) < 3:
+        return []
+    n = len(doc.companies)
+    rel = []
+    for s in sheets:
+        t = s.totals()
+        mean = sum(t) / n
+        rel.append([v - mean for v in t])
+    devs: dict[tuple[int, int], float] = {}
+    for e in range(len(sheets)):
+        for c in range(n):
+            others = [rel[o][c] for o in range(len(sheets)) if o != e]
+            devs[(e, c)] = rel[e][c] - sum(others) / len(others)
+    spread = st.pstdev(devs.values()) or 1.0
+    base = final_scores(doc)
+    winner = max(range(n), key=lambda i: base[i])
+    out = []
+    for e, s in enumerate(sheets):
+        without = final_scores(doc, drop=e)
+        w2 = max(range(n), key=lambda i: without[i])
+        ranks = _rank(s.totals())
+        for c in range(n):
+            d = devs[(e, c)]
+            flag = abs(d) >= min_points and abs(d) >= z * spread
+            if not flag and not (c == winner and w2 != winner):
+                continue
+            kinds = []
+            if flag:
+                kinds.append("높게 줌" if d > 0 else "낮게 줌")
+            if w2 != winner and c in (winner, w2):
+                kinds.append("빼면 1등 바뀜")
+            out.append({
+                "심사위원": s.evaluator, "업체": doc.companies[c], "구분": " · ".join(kinds),
+                "이 위원 점수": s.totals()[c], "다른 위원 평균": round(
+                    sum(sh.totals()[c] for o, sh in enumerate(sheets) if o != e) / (len(sheets) - 1), 2),
+                "편차(상대)": round(d, 2), "편차/표준편차": round(d / spread, 2),
+                "이 위원 순위": ranks[c], "최종 1등": doc.companies[winner],
+                "이 위원 빼면 1등": doc.companies[w2],
+            })
+    return out

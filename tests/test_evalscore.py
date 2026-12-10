@@ -65,3 +65,39 @@ def test_map_companies_by_tech_score():
     mapping, how = E.map_companies(doc, list(reversed(bidders)))
     assert {c: b["name"] for c, b in mapping.items()} == {"A": "업체A", "B": "업체B", "C": "업체C", "D": "업체D"}
     assert how.startswith("확실")
+
+
+def test_pdf_blocks_with_total_lines():
+    """PDF — 위원마다 '항목 n n n' 줄이 이어지고 '합계' 줄로 끝남(대전 국민안전체험관 모양, 가짜 점수)."""
+    blocks = []
+    for k, tot in enumerate([(50, 41.5, 59), (49.5, 66.5, 51), (45, 44, 44), (48, 47, 52)]):
+        blocks += [f"❑ 평가위원: {'ABCD'[k]}", "평가항목", "사업의 이해 14.5 12 16", "전시ㆍ체험",
+                   "공간계획 20.5 17.5 27", "합계 " + " ".join(f"{v:g}" for v in tot)]
+    doc = E.parse("\n".join(blocks))
+    assert [s.evaluator for s in doc.sheets] == list("ABCD")
+    assert doc.sheets[1].totals() == [49.5, 66.5, 51]
+    assert doc.sheets[0].items[0] == ("사업의 이해", [14.5, 12, 16])
+
+
+def test_one_row_per_evaluator_table():
+    """hwpx — '가 위원 | 68 | 70 …' 한 줄씩(경남도립미술관 모양, 가짜 점수)."""
+    rows = ["평가위원 | 업체별 평점 | 비고", "A | B | C"] + [
+        f"{n} 위원 | {a} | {b} | {c}" for n, (a, b, c) in zip("가나다라", [(60, 62, 58), (61, 63, 57), (59, 64, 60), (40, 66, 39)])]
+    doc = E.parse("\n".join(rows))
+    assert len(doc.sheets) == 4 and doc.sheets[3].totals() == [40, 66, 39]
+
+
+def test_summary_only_and_scan():
+    doc = E.parse("구분\nA업체 B업체 C업체\n정성평가 65.75점 73.33점 65점\n합계점수 75.75점 83.08점 74.75점")
+    assert not doc.sheets and "위원별 점수 없음" in doc.problems[0]
+    assert "스캔본" in E.parse("  \n ").problems[0]
+
+
+def test_numbered_proposer_columns():
+    """'제안사 1 / 제안사 2' 칸, 점수가 한 줄에 하나씩(논산 모양, 가짜 점수)."""
+    out = []
+    for k, (a, b) in enumerate([(56, 67), (54.5, 65), (53, 69)]):
+        out += [f"□ 심사위원{'❶❷❸'[k]} : ○○○", "평가부문", "(70)", "입찰참가 업체명", "비고", "제안사 1", "제안사 2",
+                "사업계획 (5)", "4.00", "5.00", "합계", f"{a:.2f}", f"{b:.2f}"]
+    doc = E.parse("\n".join(out))
+    assert len(doc.sheets) == 3 and doc.companies == ["제안사 1", "제안사 2"]

@@ -22,9 +22,10 @@ import statistics as st
 from dataclasses import dataclass, field
 
 _NUM = re.compile(r"^-?\d+(?:\.\d+)?$")
-_EVAL_HEAD = re.compile(r"(?:심사|평가)\s*위\s*원\s*(?:명)?\s*[:：]\s*(.+)$")
+_EVAL_HEAD = re.compile(r"(?:심사|평가)\s*위\s*원\s*(?:명)?\s*[❶-❿①-⑳\d]*\s*[:：]\s*(.+)$")
 _CO_HEAD = re.compile(r"업\s*체\s*명|업\s*체|제안\s*사|참가\s*자")
 _TOTAL = re.compile(r"^(?:합\s*계|총\s*점|계|소\s*계|총\s*계)$")
+_CO_SLOT = re.compile(r"^(?:제안사|제안업체|업체|참가업체|입찰자)\s*[A-Z0-9가-하]{1,2}$")
 _STOP = re.compile(r"^(?:※|\(붙임|붙임\s*\d|\[붙임)")
 
 
@@ -77,8 +78,8 @@ def _read_sheet(evaluator: str, tokens: list[str], n_companies: int | None) -> t
         t = tokens[j]
         if n_companies and len(companies) >= n_companies:
             break
-        # 업체 기호(A·가·1) 또는 짧은 업체명 — 평가 항목 이름이 시작되면 멈춤
-        if companies and len(t) > 2 and not n_companies:
+        # 업체 기호(A·가·1)·'제안사 1' 또는 짧은 업체명 — 평가 항목 이름이 시작되면 멈춤
+        if companies and len(t) > 2 and not n_companies and not _CO_SLOT.match(t):
             break
         companies.append(t)
         j += 1
@@ -86,7 +87,7 @@ def _read_sheet(evaluator: str, tokens: list[str], n_companies: int | None) -> t
         companies = companies[:n_companies]
     # 업체 기호 뒤에 붙은 항목 이름 조각은 되돌림
     if not n_companies:
-        while companies and len(companies[-1]) > 2:
+        while companies and len(companies[-1]) > 2 and not _CO_SLOT.match(companies[-1]):
             companies.pop()
             j -= 1
     n = len(companies)
@@ -145,6 +146,25 @@ def _read_roster(lines: list[str]) -> list[dict]:
 
 
 def parse(text: str, n_companies: int | None = None) -> EvalDoc:
+    """평가결과 문서 → EvalDoc. 위원 블록 모양(_parse_blocks)을 먼저, 안 되면 줄 단위(parse_lines)."""
+    if len(re.sub(r"\s", "", text or "")) < 40:
+        return EvalDoc(problems=["스캔본(글이 없음 — 손글씨·그림) — 직접 확인"])
+    a = _parse_blocks(text, n_companies)
+    if len(a.sheets) >= 3 and not a.problems:
+        return a
+    b = parse_lines(text, n_companies)
+    if n_companies and len(b.sheets) < 3:
+        b2 = parse_lines(text, None)
+        b = b2 if len(b2.sheets) > len(b.sheets) else b
+    best = b if len(b.sheets) > len(a.sheets) else a
+    best.title = best.title or a.title
+    best.roster = best.roster or a.roster
+    if not best.sheets:
+        best.problems = b.problems + a.problems
+    return best
+
+
+def _parse_blocks(text: str, n_companies: int | None = None) -> EvalDoc:
     """평가결과 문서 글 → EvalDoc. n_companies(참가 업체 수)를 알면 업체 칸 읽기가 더 정확함."""
     doc = EvalDoc()
     lines = text.splitlines()
@@ -152,7 +172,7 @@ def parse(text: str, n_companies: int | None = None) -> EvalDoc:
     if m:
         doc.title = m.group(1).strip()
     heads = [(i, _EVAL_HEAD.search(ln.strip())) for i, ln in enumerate(lines)]
-    heads = [(i, h.group(1).strip()) for i, h in heads if h]
+    heads = [(i, h.group(1).strip()) for i, h in heads if h and not re.match(r"\d+\s*명", h.group(1).strip())]
     roster_at = next((i for i, ln in enumerate(lines) if re.search(r"붙임\s*2", ln) and i > (heads[-1][0] if heads else -1)), None)
     for k, (i, name) in enumerate(heads):
         end = heads[k + 1][0] if k + 1 < len(heads) else (roster_at if roster_at is not None else len(lines))
@@ -167,6 +187,66 @@ def parse(text: str, n_companies: int | None = None) -> EvalDoc:
         doc.problems.append("'심사위원 :' 머리를 못 찾음 — 다른 모양의 평가결과")
     if doc.sheets and len({tuple(s.companies) for s in doc.sheets}) > 1:
         doc.problems.append("심사위원마다 업체 칸이 다름")
+    return doc
+
+
+# ── 다른 모양의 표(줄 단위) ──────────────────────────────────
+# 2026-12-10 실제 공개본 11건으로 본 모양:
+#   ① 위원마다 블록 + '합계 n n n' 줄(PDF 한 줄에 점수가 이어짐 — 대전 국민안전체험관, 엘리베이터 등급표)
+#   ② 위원 한 줄씩 'A 위원 | 68 | 70 …'(경남도립미술관 hwpx)
+#   ③ 업체별 합계만('정성평가 65.75점 73.33점 …' — 위원별 점수 없음, 국립광주과학관)
+_NUMTOK = re.compile(r"^-?\d+(?:\.\d+)?점?$")
+_EVAL_ROW = re.compile(r"^(?:평가)?위원\s*[A-Za-z가-힣0-9①-⑳❶-❿]{1,3}$|^[A-Za-z가-힣①-⑳❶-❿]\s*위원$|^[A-Z]$|^위원\s*\d{1,2}$")
+
+
+def _num_tail(line: str) -> tuple[str, list[float]]:
+    toks = [t for t in re.split(r"\s*\|\s*|\s+", line.strip()) if t]
+    nums: list[float] = []
+    while toks and _NUMTOK.match(toks[-1]):
+        nums.insert(0, float(toks.pop().rstrip("점")))
+    return " ".join(toks), nums
+
+
+def parse_lines(text: str, n_companies: int | None = None) -> EvalDoc:
+    doc = EvalDoc()
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    rows = [(i,) + _num_tail(ln) for i, ln in enumerate(lines)]
+    rows = [r for r in rows if len(r[2]) >= 2]
+    if not rows:
+        doc.problems.append("점수 줄을 못 찾음")
+        return doc
+    if n_companies is None:
+        from collections import Counter
+        n_companies = Counter(len(r[2]) for r in rows).most_common(1)[0][0]
+    n = n_companies
+    letters = [chr(65 + k) for k in range(n)]
+    # ② 위원 한 줄씩
+    ev_any = [r for r in rows if _EVAL_ROW.match(r[1].strip())]
+    if ev_any and len({len(r[2]) for r in ev_any}) > 1:
+        doc.problems.append("위원 줄마다 점수 수가 다름(합산·최고최저 제외 칸이 섞인 표) — 직접 확인")
+        return doc
+    ev_rows = [r for r in ev_any if len(r[2]) == n]
+    totals = [r for r in rows if _TOTAL.match(r[1].replace(" ", "")) and len(r[2]) == n]
+    if len(ev_rows) >= 3 and len(ev_rows) >= len(totals):
+        for _, label, nums in ev_rows:
+            doc.sheets.append(Sheet(label.strip(), letters, [], nums))
+        return doc
+    # ① 블록마다 '합계' 줄
+    if len(totals) >= 3:
+        prev = -1
+        names = [(i, h.group(1).strip()) for i, ln in enumerate(lines) if (h := _EVAL_HEAD.search(ln.strip()))]
+        for k, (i, _, nums) in enumerate(totals):
+            items = [(lab.strip() or f"항목{j}", v) for j, (ii, lab, v) in enumerate(rows)
+                     if prev < ii < i and len(v) == n and not _TOTAL.match(lab.replace(" ", ""))]
+            name = next((nm for ii, nm in reversed(names) if prev < ii < i), f"위원{k + 1}")
+            sh = Sheet(name, letters, items, nums)
+            doc.sheets.append(sh)
+            prev = i
+        return doc
+    if any("정성" in r[1] for r in rows):
+        doc.problems.append("업체별 합계만 공개 — 위원별 점수 없음")
+    else:
+        doc.problems.append("위원별 점수 표를 못 찾음")
     return doc
 
 
@@ -202,7 +282,7 @@ def map_companies(doc: EvalDoc, bidders: list[dict]) -> tuple[dict[str, dict], s
     scored = [b for b in bidders if b.get("tech") is not None]
     if not letters or not scored:
         return {}, "기술평가점수 없음"
-    if any(len(c) > 2 for c in letters):     # 업체명이 그대로 적힌 표
+    if any(len(c) > 2 and not _CO_SLOT.match(c) for c in letters):     # 업체명이 그대로 적힌 표
         by_name = {re.sub(r"[\s(주)㈜주식회사]", "", b.get("name", "")): b for b in bidders}
         out = {c: by_name[k] for c in letters if (k := re.sub(r"[\s(주)㈜주식회사]", "", c)) in by_name}
         return out, "업체명" if len(out) == len(letters) else "업체명 일부"

@@ -38,6 +38,8 @@
 - (이어서 서버 PC 확인) **첨부는 API에 없음**(--probe R25BK01126772: 공고 첨부 1~4뿐, fileSeq 5~10은 422). 화면 요청 기록(`scripts/g2b_record.py`)으로 찾은 순서:
   selectOnbsRsltSbidGods.do(업체 목록·etpsUntyGrpNo) → pbea/SlprEvlM/selectPrceTechEvlRslt.do(점수 + untyAtchFileNo) → selectUntyAtchFileList.do(파일 목록, tblNm BID_PRPS_EVL_RSLT_REG)
   → fileUpload.do(보내는 값 암호화 — RAON K-Upload). 직접 요청은 -801 접근 권한 없음 → `scripts/g2b_evalfiles.py`가 화면을 누르며(개찰완료 → 사업자등록번호 → 파일 이름) 화면이 받는 응답을 엿봄 — **화면 누르기는 실행 확인 대기**.
+- (이어서 첫 받기 96건: 받음 12) 서식이 공고마다 다름 → `evalscore.parse`가 위원 블록 모양 다음 줄 단위(`parse_lines`): PDF '합계 n n n' 줄 블록(대전), 위원 한 줄씩 '가 위원 | 68 | …'(경남 hwpx),
+  '제안사 1·2' 칸·'심사위원❶'(논산), 업체별 합계만 공개(광주과학관 — 위원별 없음), 스캔본·손글씨(데미안 허스트 등 4건 — 직접 확인), 합산·최고최저 칸이 섞인 표(직접 확인). 받은 12건 중 7건 읽힘.
   결과 output/ 심사위원점수·심사위원_살펴볼것·심사위원명단·심사위원_반복·평가결과_못읽음·평가결과_없는공고 .csv(공개 금지 — 위원 이름). 시험 `tests/test_evalscore.py`(가짜 점수).
 
 ## 2026-12-08 — 협상·전시·10억 이상 공고의 업체별 평가점수 모으기 (브랜치 `claude/exciting-hamilton-u45ake`, 사용자 요청)

@@ -167,7 +167,7 @@ def check_file(path: Path) -> str:
     except Exception as err:  # noqa: BLE001
         return f"못 읽음: {str(err)[:80]}"
     if not doc.sheets:
-        return "표 못 읽음(다른 서식)"
+        return "표 못 읽음: " + (doc.problems[0] if doc.problems else "다른 서식")
     return f"위원 {len(doc.sheets)}명 · 업체 {len(doc.companies)}곳"
 
 

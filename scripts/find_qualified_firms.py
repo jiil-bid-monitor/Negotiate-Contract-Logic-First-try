@@ -5,6 +5,7 @@
 
     py scripts/find_qualified_firms.py                 # 기본: 2022-01-01 ~ 어제, 물품
     py scripts/find_qualified_firms.py --from 2023-01-01 --works 물품,공사
+    py scripts/find_qualified_firms.py --mail 받는주소      # 끝나면 CSV를 메일로(서버 PC .env의 SMTP_* 필요)
 
 추암 3단계 자격요건(공고문):
   나라장터 제조 등록 LED경관조명기구 3911160501 · 조명용제어장치 3912110702 / 같은 품목 직접생산확인증명서 /
@@ -86,6 +87,42 @@ def license_codes(client: DataGoKrClient, day: str, cache: dict) -> dict[str, se
     return out
 
 
+def mail_csv(to: str, path: Path, summary: str) -> str | None:
+    """CSV를 첨부해 보냄. 보내면 None, 못 보내면 이유. SMTP_* 는 환경변수 또는 레포 .env."""
+    import smtplib
+    import ssl
+    from email.message import EmailMessage
+    try:
+        from quantdocs.vault import read_env
+    except Exception:  # noqa: BLE001
+        read_env = lambda name: ""  # noqa: E731
+    env = lambda n: (os.environ.get(n) or read_env(n) or "").strip()  # noqa: E731
+    host, user, password = env("SMTP_HOST"), env("SMTP_USER"), env("SMTP_PASS")
+    sender = env("SMTP_FROM") or user
+    if not host or not sender:
+        return "SMTP_HOST·SMTP_USER(보내는 주소)가 환경변수나 .env에 없어 메일을 보내지 않았습니다"
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "추암 자격 후보 업체 목록", sender, to
+    msg.set_content(summary + "\n\n첨부 CSV를 엑셀로 열어 보세요.")
+    msg.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
+    port = int(env("SMTP_PORT") or 587)
+    try:
+        if env("SMTP_SECURE").lower() in ("1", "true", "yes") or port == 465:
+            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=60) as smtp:
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=60) as smtp:
+                smtp.starttls(context=ssl.create_default_context())
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(msg)
+    except (smtplib.SMTPException, OSError) as err:
+        return f"메일 발송 실패: {err}"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="추암 3단계와 같은 자격요건 공고의 참가업체 모으기")
     p.add_argument("--from", dest="begin", default="2022-01-01")
@@ -94,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--out", default=str(ROOT / "output" / "firms_notices.jsonl"))
     p.add_argument("--sleep", type=float, default=0.2)
+    p.add_argument("--mail", default="", help="끝나면 CSV를 이 주소로 메일 발송")
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -187,7 +225,11 @@ def main(argv: list[str] | None = None) -> int:
             w.writerow([f"{bz[:3]}-{bz[3:5]}-{bz[5:]}", fm["name"], fm["ceo"], fm["addr"], fm["same"], fm["prod"], fm["first"],
                         fm["last"], " ".join(fm["list"])])
     n_same = sum(1 for r in recs if r.get("bidders") and len(r["products"]) == 2 and "0037" in r.get("licenses", []))
-    print(f"\n같은 품목 공고 {sum(1 for r in recs if r.get('bidders'))}건(그중 추암과 같은 요건 {n_same}건) · 업체 {len(rows)}곳 → {csv_path}")
+    summary = f"같은 품목 공고 {sum(1 for r in recs if r.get('bidders'))}건(그중 추암과 같은 요건 {n_same}건) · 업체 {len(rows)}곳"
+    print(f"\n{summary} → {csv_path}")
+    if args.mail:
+        why = mail_csv(args.mail, csv_path, summary + (" (호출 한도·오류로 중간에 멈춘 결과)" if stopped else ""))
+        print(why or f"메일 보냄: {args.mail}")
     return 2 if stopped else 0
 
 

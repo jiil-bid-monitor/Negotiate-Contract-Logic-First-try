@@ -1,0 +1,345 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-10",
+ "reportedAt": "2026-12-10T02:40:50+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01891816",
+   "title": "2027-28년도 국립부산과학관 전시·과학문화·교육 해설 및 업무지원 사업",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "국립부산과학관",
+    "budgetAmount": 2266909091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "과학관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 45,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891816&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01889177",
+   "title": "가덕도신공항건설공단 사무공간 개선 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가덕도신공항건설공단",
+    "budgetAmount": 39400000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": null,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889177&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01888142",
+   "title": "상용SW 제3자단가(유지관리)(Argos MDM V3.0_(주)디케이아이테크놀로지)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 12100000000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 48,
+    "deadline": "2026-12-10T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01888142&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01886270",
+   "title": "2027-2028년 고양어린이박물관 전시운영",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "재단법인 고양문화재단",
+    "budgetAmount": 2277629091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "박물관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 43,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01886270&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01892046",
+   "title": "녹동초 서편후관동 및 강당동 개축공사 설계용역 설계(간이)공모",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "전남광주통합특별시교육청 전남광주통합특별시고흥교육지원청",
+    "budgetAmount": 189623636.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 80,
+    "deadline": "2026-12-14T17:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01892046&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01880194",
+   "title": "주천초 강원형 학교시설 개축 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 강원특별자치도영월교육지원청",
+    "budgetAmount": 387929091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 46,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01880194&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01892495",
+   "title": "철도교통관제센터 통신 망관리실 이설 및 기타공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국철도공사",
+    "budgetAmount": 1909079091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 54,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01892495&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01892078",
+   "title": "태백장성동우정수련원 리모델링 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "과학기술정보통신부 우정사업본부 강원지방우정청",
+    "budgetAmount": 8892058.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 39,
+    "deadline": "2026-12-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01892078&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01891373",
+   "title": "대구보건고등학교 영역단위 공간혁신사업(가사실) 주방기구제작 및 설치 소액수의(조합추천) 견적제출 안내공고(긴급)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "대구광역시교육청 대구보건고등학교",
+    "budgetAmount": 36700000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 41,
+    "deadline": "2026-12-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891373&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01892436",
+   "title": "중앙대학교 다빈치캠퍼스 902관 22206호 Complex Zone 조성공사(건축공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "중앙대학교",
+    "budgetAmount": 148685348.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 55,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01892436&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01891367",
+   "title": "횡성여고 고교학점제 학교공간조성사업 입찰 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 횡성여자고등학교",
+    "budgetAmount": 546623636.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 56,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891367&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01874627",
+   "title": "8호관 전체 리모델링(1단계) 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "울산대학교",
+    "budgetAmount": 2634920000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 63,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01874627&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01890933",
+   "title": "(가칭)왕숙특수학교 신축 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "경기도교육청",
+    "budgetAmount": 1006694546.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 44,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01890933&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01432149",
+   "title": "책장외 17종",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "각 수요기관",
+    "budgetAmount": 490909090909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [
+     "책장",
+     "라운지용의자"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 47,
+    "deadline": "2030-10-31T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01432149&bidPbancOrd=002"
+   }
+  }
+ ]
+}

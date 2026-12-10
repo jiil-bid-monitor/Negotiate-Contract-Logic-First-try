@@ -224,6 +224,23 @@ def parse_lines(text: str, n_companies: int | None = None) -> EvalDoc:
     letters = [chr(65 + k) for k in range(n)]
     # ② 위원 한 줄씩
     ev_any = [r for r in rows if _EVAL_ROW.match(r[1].strip())]
+    # '전체 합산 | 최저·최고 제외' 칸이 업체마다 짝인 표(R26BK01456318) — 각 업체의 전체 합산만(12/10 사용자)
+    pairs = len(re.findall(r"전체\s*합산", text))
+    if pairs >= 2 and re.search(r"최저\W*최고\s*제외|최고\W*최저\s*제외", text) and ev_any:
+        k = pairs
+        fixed = []
+        for i, lab, v in ev_any:
+            if len(v) == 2 * k:
+                fixed.append((i, lab, v[0::2]))
+            elif len(v) == k:          # 최고·최저로 빠진 위원 — 전체 합산 칸만 적혀 있음
+                fixed.append((i, lab, v))
+        if len(fixed) == len(ev_any) and len(fixed) >= 3:
+            head = next((ln for ln in lines if "전체" not in ln and len(ln.split()) == k and
+                         any(w in ln for w in ("(주)", "㈜", "주식회사", "(유)"))), "")
+            names = head.split() if head else [chr(65 + j) for j in range(k)]
+            for _, lab, v in fixed:
+                doc.sheets.append(Sheet(lab.strip(), names, [], v))
+            return doc
     if ev_any and len({len(r[2]) for r in ev_any}) > 1:
         doc.problems.append("위원 줄마다 점수 수가 다름(합산·최고최저 제외 칸이 섞인 표) — 직접 확인")
         return doc

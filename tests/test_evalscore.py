@@ -112,3 +112,11 @@ def test_manual_rows():
     items = [{"심사위원": "A", "업체": c, "평가항목": k, "점수": v} for k, vals in (("기술", (9, 10)), ("계획", (18, 20)))
              for c, v in zip("가나", vals)]
     assert E.from_rows(items).sheets[0].totals() == [27, 30]
+
+
+def test_total_and_trimmed_column_pairs():
+    """업체마다 '전체 합산 | 최저·최고 제외' 짝 칸 — 전체 합산만(R26BK01456318 모양, 가짜 점수)."""
+    text = "\n".join(["전체 합산 최저·최고 제외 전체 합산 최저·최고 제외",
+                      "A 79 76", "B 77 77 73 73", "C 78 78 76 76", "D 66 60", "E 75 75 69 69"])
+    doc = E.parse(text)
+    assert [s.totals() for s in doc.sheets] == [[79, 76], [77, 73], [78, 76], [66, 60], [75, 69]]

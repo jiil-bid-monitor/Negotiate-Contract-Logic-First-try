@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -68,21 +69,30 @@ def wait_for(page, got: dict, key: str, seconds: int):
     return None
 
 
-def download(page, fname: str, timeout: int):
-    """평가결과 창에서 파일 이름 누르기(안 되면 체크 후 '다운로드')."""
-    name = page.get_by_text(fname, exact=True)
-    name.last.wait_for(timeout=timeout)
-    try:
-        with page.expect_download(timeout=timeout) as dl:
-            name.last.click()
-        return dl.value
-    except Exception:  # noqa: BLE001
-        box = name.last.locator("xpath=ancestor::tr[1]").locator("input[type=checkbox]")
-        if box.count():
-            box.first.check()
-        with page.expect_download(timeout=timeout) as dl:
-            page.get_by_text("다운로드", exact=False).last.click()
-        return dl.value
+def download(ctx, fname: str, timeout: int):
+    """평가결과 창(같은 창 또는 새 창)에서 파일 이름 누르기 — 안 되면 체크 후 '다운로드'."""
+    stem = Path(fname).stem
+    for _ in range(timeout // 500):
+        for pg in reversed(ctx.pages):
+            name = pg.get_by_text(fname, exact=True)
+            if not name.count():
+                name = pg.get_by_text(stem, exact=False)
+            if not name.count():
+                continue
+            try:
+                with pg.expect_download(timeout=timeout) as dl:
+                    name.last.click()
+                return dl.value
+            except Exception:  # noqa: BLE001
+                box = name.last.locator("xpath=ancestor::tr[1]").locator("input[type=checkbox]")
+                if box.count():
+                    box.first.check()
+                with pg.expect_download(timeout=timeout) as dl:
+                    pg.get_by_text("다운로드", exact=False).last.click()
+                return dl.value
+        if ctx.pages:
+            ctx.pages[0].wait_for_timeout(500)
+    raise RuntimeError(f"화면에서 파일 이름 '{fname}'을 못 찾음(열린 창 {len(ctx.pages)}개)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
                     if (info.get("bidInfoResultM") or {}).get("untyAtchFileNo"):
                         lst = wait_for(page, got, "selectUntyAtchFileList", args.timeout) or {}
                         files = lst.get("dlUntyAtchFileL") or []
+                    files = [f for f in files if f.get("orgnlAtchFileNm")]
                     if files:
                         break
                     note.setdefault("첨부 없는 업체", []).append(biz)
@@ -177,11 +188,11 @@ def main(argv: list[str] | None = None) -> int:
                         close.last.click()
                 if not files:
                     raise RuntimeError("평가결과 첨부 없음(공개 전이거나 비공개)")
-                pick = next((f for f in files if EVAL_NAME.search(f.get("orgnlAtchFileNm", ""))), files[0])
-                fname = pick.get("orgnlAtchFileNm", "")
-                note["파일"] = [f.get("orgnlAtchFileNm") for f in files]
+                pick = next((f for f in files if EVAL_NAME.search(html.unescape(f.get("orgnlAtchFileNm", "")))), files[0])
+                fname = html.unescape(pick.get("orgnlAtchFileNm", ""))
+                note["파일"] = [html.unescape(f.get("orgnlAtchFileNm") or "") for f in files]
                 step = "파일 받기"
-                d = download(page, fname, args.timeout * 1000)
+                d = download(ctx, fname, args.timeout * 1000)
                 stem = re.sub(r'[\\/:*?"<>|]', "_", fname)
                 path = FILES / f"{no}_{stem}"
                 d.save_as(path)

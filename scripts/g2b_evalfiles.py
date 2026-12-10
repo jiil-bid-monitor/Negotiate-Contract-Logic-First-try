@@ -22,6 +22,7 @@ Ctrl+C로 멈춰도 다시 실행하면 이어서 받음(받은 공고·'첨부 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import html
 import json
@@ -258,7 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         sorted_at[0] = ok
         res = subprocess.run([sys.executable, str(Path(__file__).with_name("fetch_nego_evals.py")), "--files", str(FILES),
                               "--scores", args.scores, "--from", args.since, "--to", args.until],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         lines = [x for x in (res.stdout or "").splitlines() if x.strip()]
         print("  정리 → " + (" / ".join(lines[-2:]) if lines else (res.stderr or "").strip()[-200:]))
 
@@ -287,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"새 대상 {len(fresh)}건: {', '.join(r['no'] for r in fresh)}")
                     break
                 now = src.stat().st_mtime if src.exists() else 0
+                print(f"  {datetime.now():%H:%M} 새 대상 기다리는 중", end="\r", flush=True)
                 if now != mtime:
                     mtime, since = now, time.time()
                 elif time.time() - since > args.idle * 60:

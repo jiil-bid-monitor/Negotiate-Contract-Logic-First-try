@@ -301,7 +301,19 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {n}/{len(recs)} · 읽음 {results['done']} · 첨부 못 찾음 {none}")
         if none == len(recs):
             print("\nAPI 응답에서 평가결과 첨부 주소를 하나도 못 찾았습니다 — --probe 공고번호 출력을 Claude에게 보여 주세요.")
-    missing = [{"공고번호": r["no"], "공고명": r.get("title", ""), "개찰일": r.get("opened_at", "")}
+    why = {}
+    log = OUT / "g2b_평가결과_기록.jsonl"      # g2b_evalfiles.py 기록 — 비공개 사유 등
+    if log.exists():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                x = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not x.get("ok"):
+                why[x.get("no")] = (x.get("비공개 사유") or "", re.sub(r"\s+", " ", x.get("error") or "")[:120])
+    missing = [{"공고번호": r["no"], "공고명": r.get("title", ""), "수요기관": r.get("institution", ""),
+                "개찰일": r.get("opened_at", ""), "비공개 사유": why.get(r["no"], ("", ""))[0],
+                "받기 기록": why.get(r["no"], ("", ""))[1]}
                for r in recs if r["no"] not in got]
     write(OUT / "심사위원점수.csv", results["scores"])
     write(OUT / "심사위원_살펴볼것.csv", results["flags"])

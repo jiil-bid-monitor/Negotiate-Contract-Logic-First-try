@@ -299,7 +299,12 @@ def main(argv: list[str] | None = None) -> int:
                         link.first.wait_for(timeout=args.timeout * 1000)
                         link.first.click()
                         info = wait_for(page, got, "selectPrceTechEvlRslt", args.timeout) or {}
-                        if (info.get("bidInfoResultM") or {}).get("untyAtchFileNo"):
+                        m = info.get("bidInfoResultM") or {}
+                        hidden = html.unescape(str(m.get("ngtnPrplEvlRsltNdcsRsnNm") or "")).strip()
+                        if hidden or m.get("evlRsltRlsYn") == "N":   # 공고 전체 비공개 — 다른 업체도 같음
+                            note["비공개 사유"] = hidden or "평가결과 비공개"
+                            break
+                        if m.get("untyAtchFileNo"):
                             lst = wait_for(page, got, "selectUntyAtchFileList", args.timeout) or {}
                             files = lst.get("dlUntyAtchFileL") or []
                         files = [f for f in files if f.get("orgnlAtchFileNm")]
@@ -310,7 +315,8 @@ def main(argv: list[str] | None = None) -> int:
                         if close.count():
                             close.last.click()
                     if not files:
-                        raise RuntimeError("평가결과 첨부 없음(공개 전이거나 비공개)")
+                        why = note.get("비공개 사유")
+                        raise RuntimeError(f"{NO_FILE}(비공개: {why})" if why else f"{NO_FILE}(공개 전이거나 비공개)")
                     pick = next((f for f in files if EVAL_NAME.search(html.unescape(f.get("orgnlAtchFileNm", "")))), files[0])
                     fname = html.unescape(pick.get("orgnlAtchFileNm", ""))
                     note["파일"] = [html.unescape(f.get("orgnlAtchFileNm") or "") for f in files]

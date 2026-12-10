@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scores", default=str(OUT / "nego_scores.jsonl"))
     p.add_argument("--from", dest="since", default="2025-01-01")
     p.add_argument("--to", dest="until", default="2026-12-31")
-    p.add_argument("--headless", action="store_true", help="브라우저 창 안 띄움")
+    p.add_argument("--show", action="store_true", help="브라우저 창을 띄워 누르는 모습 보기(기본은 창 없이)")
     p.add_argument("--timeout", type=int, default=20, help="화면 기다리는 초")
     p.add_argument("--sleep", type=float, default=1.0)
     p.add_argument("--status", action="store_true", help="받지 않고 지금까지 진행 상황만 보기")
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     ok = 0
     try:
         with sync_playwright() as pw, LOG.open("a", encoding="utf-8") as log:
-            browser = pw.chromium.launch(headless=args.headless)
+            browser = pw.chromium.launch(headless=not args.show)
             ctx = browser.new_context(accept_downloads=True)
             for n, rec in enumerate(todo, 1):
                 no, ord_ = rec["no"], rec.get("ord") or "000"

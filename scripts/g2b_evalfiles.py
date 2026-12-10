@@ -314,9 +314,12 @@ def main(argv: list[str] | None = None) -> int:
                             note["비공개 사유"] = "공개됐지만 첨부 없음"
                             break
                         note.setdefault("첨부 없는 업체", []).append(biz)
-                        close = page.get_by_text("닫기", exact=True)
-                        if close.count():
-                            close.last.click()
+                        close = page.get_by_text("닫기", exact=True).locator("visible=true")
+                        try:
+                            close.last.click(timeout=3000)
+                        except Exception:  # noqa: BLE001 — 안 눌리면 Esc로 닫고 넘어감
+                            page.keyboard.press("Escape")
+                        page.wait_for_timeout(500)
                     if not files:
                         why = note.get("비공개 사유")
                         raise RuntimeError(f"{NO_FILE}(비공개: {why})" if why else f"{NO_FILE}(공개 전이거나 비공개)")

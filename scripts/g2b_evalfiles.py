@@ -95,6 +95,21 @@ def download(ctx, fname: str, timeout: int):
     raise RuntimeError(f"화면에서 파일 이름 '{fname}'을 못 찾음(열린 창 {len(ctx.pages)}개)")
 
 
+def close_notices(page) -> None:
+    """공고 화면 위에 뜨는 공지 창 닫기('일주일간 이 창을 열지 않음' 또는 '닫기')."""
+    page.wait_for_timeout(1500)
+    for _ in range(3):
+        hit = False
+        for label in ("일주일간 이 창을 열지 않음", "오늘 하루 이 창을 열지 않음", "오늘 하루 열지 않음"):
+            el = page.get_by_text(label, exact=False)
+            if el.count() and el.first.is_visible():
+                el.first.click()
+                hit = True
+        if not hit:
+            return
+        page.wait_for_timeout(500)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="나라장터 화면에서 제안서 평가결과 첨부 받기")
     p.add_argument("--only", default="", help="공고번호 하나만(쉼표로 여러 개)")
@@ -132,6 +147,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 page.goto(f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={no}&bidPbancOrd={ord_}",
                           wait_until="networkidle", timeout=args.timeout * 1000 * 2)
+                close_notices(page)
                 got: dict = {}
 
                 def on_resp(res, got=got) -> None:

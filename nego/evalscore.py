@@ -354,62 +354,69 @@ def _std(vals: list[float]) -> float:
     return st.pstdev(vals) if len(vals) > 1 else 0.0
 
 
-def anomalies(doc: EvalDoc, strong: float = 3.5, watch: float = 2.5) -> list[dict]:
-    """위원마다 배점 경향(평균·폭)을 먼저 구하고, 그 경향에서 벗어난 배점을 찾는다(12/10 사용자 — 절대 차이보다 상대 차이).
+def within(doc: EvalDoc) -> list[list[float]]:
+    """위원 e의 업체 c 점수가 그 위원이 '다른 업체들'에 준 점수에서 얼마나 떨어졌나 — (점수 − 다른 업체 평균) / 다른 업체 표준편차.
+    표준편차는 0.5점 아래로는 안 내림(모든 업체에 같은 점수를 준 위원이 반 점만 달라도 튀지 않게)."""
+    out = []
+    for s in doc.sheets:
+        t = s.totals()
+        row = []
+        for c in range(len(t)):
+            rest = t[:c] + t[c + 1:]
+            m, sd = sum(rest) / len(rest), max(_std(rest), 0.5)
+            row.append((t[c] - m) / sd)
+        out.append(row)
+    return out
 
-    ① 위원 e의 업체 c 점수를 그 위원 자신의 평균·표준편차로 표준화: z = (점수 − 위원 평균) / 위원 표준편차
-       → 후하게·짜게 주는 버릇과 점수를 넓게·좁게 주는 버릇이 함께 빠짐.
-    ② 같은 업체에 대한 다른 위원들 z의 중앙값(합의 — 튀는 위원 하나에 안 끌림)과 비교: 차이 = z − 다른 위원 z 중앙값.
-    ③ 그 공고의 모든 차이를 중앙값·중앙절대편차로 다시 나눈 '이상 정도' — strong 이상 '주목', watch 이상 '살펴봄'(실제 9건 387칸으로 정함 — 2.5 이상 약 5%, 3.5 이상 약 2%).
-    업체가 둘뿐이면 표준화가 늘 ±1이라, 두 업체 점수 차이를 다른 위원들의 점수 차이와 비교.
-    그 위원을 빼면 1등이 바뀌는 경우도 같이 표시. 판정이 아니라 살펴볼 후보.
+
+def anomalies(doc: EvalDoc, strong: float = 3.0, watch: float = 2.0) -> list[dict]:
+    """한 위원이 여러 업체에 준 배점 경향에서 특정 업체만 튀게 높거나 낮은 배점 찾기(12/10 사용자).
+
+    ① 위원 안: 그 업체 점수를 그 위원이 '다른 업체들'에 준 점수 분포와 비교 — '위원 안 이상 정도'(위 within).
+       strong 이상이면 '주목', watch 이상이면 '살펴봄'.
+    ② 다른 위원들의 같은 업체 이상 정도(중앙값·흩어짐)와 비교 — 이 위원 값이 다른 위원들 흩어짐의 2배 넘게 벗어날 때만
+       (다들 비슷하게 튀게 줬으면 업체 자체가 뛰어나거나 모자란 것이라 뺌).
+    업체가 셋 미만이면 위원 안 분포를 못 잡아 건너뜀. 그 위원을 빼면 1등이 바뀌는 경우도 표시. 판정이 아니라 살펴볼 후보.
     """
     sheets = doc.sheets
     n = len(doc.companies)
-    if len(sheets) < 3 or n < 2:
+    if len(sheets) < 2 or n < 3:
         return []
+    w = within(doc)
     tot = [s.totals() for s in sheets]
-    if n == 2:
-        z = [[(t[0] - t[1]) / 2, (t[1] - t[0]) / 2] for t in tot]
-    else:
-        z = []
-        for t in tot:
-            m, sd = sum(t) / n, _std(t)
-            z.append([(v - m) / sd if sd > 0 else 0.0 for v in t])
-    dev: dict[tuple[int, int], float] = {}
-    for e in range(len(sheets)):
-        for c in range(n):
-            others = [z[o][c] for o in range(len(sheets)) if o != e]
-            dev[(e, c)] = z[e][c] - st.median(others)
-    vals = list(dev.values())
-    med = st.median(vals)
-    mad = st.median([abs(v - med) for v in vals]) * 1.4826
-    scale = max(mad, 0.25 if n > 2 else 1.0)
     base = final_scores(doc)
     winner = max(range(n), key=lambda i: base[i])
     out = []
     for e, s in enumerate(sheets):
         t = tot[e]
-        without = final_scores(doc, drop=e)
+        without = final_scores(doc, drop=e) if len(sheets) >= 3 else base
         w2 = max(range(n), key=lambda i: without[i])
         ranks = _rank(t)
         for c in range(n):
-            score = (dev[(e, c)] - med) / scale
+            score = w[e][c]
+            others = [w[o][c] for o in range(len(sheets)) if o != e]
+            oth = st.median(others)
             kinds = []
-            if abs(score) >= watch:
-                kinds.append(("주목 · " if abs(score) >= strong else "살펴봄 · ") + ("경향보다 높게" if score > 0 else "경향보다 낮게"))
-            if w2 != winner and c in (winner, w2) and ((c == winner) == (z[e][c] > 0)):
+            # 다른 위원들도 그 업체를 비슷하게 튀게 줬으면(업체 자체가 뛰어나거나 모자람) 빼고 봄 —
+            # 이 위원 값이 다른 위원들 값의 흩어짐(중앙절대편차, 1 아래로는 안 내림)보다 2배 넘게 벗어날 때만
+            spread = max(st.median(abs(v - oth) for v in others) * 1.4826, 1.0)
+            apart = (score - oth) / spread
+            if abs(score) >= watch and abs(apart) >= 2 and (apart > 0) == (score > 0):
+                kinds.append(("주목 · " if abs(score) >= strong else "살펴봄 · ")
+                             + ("특정 업체만 높게" if score > 0 else "특정 업체만 낮게"))
+            if w2 != winner and c in (winner, w2) and ((c == winner) == (score > 0)):
                 kinds.append("빼면 1등 바뀜")
             if not kinds:
                 continue
-            other_ranks = [_rank(tot[o])[c] for o in range(len(sheets)) if o != e]
+            rest = t[:c] + t[c + 1:]
             out.append({
                 "심사위원": s.evaluator, "업체": doc.companies[c], "구분": " · ".join(kinds),
-                "이 위원 점수": t[c], "이 위원 평균": round(sum(t) / n, 2), "이 위원 폭(표준편차)": round(_std(t), 2),
-                "이 위원 기준 위치": round(z[e][c], 2),
-                "다른 위원 기준 위치": round(st.median(z[o][c] for o in range(len(sheets)) if o != e), 2),
-                "이상 정도": round(score, 2),
-                "이 위원 순위": ranks[c], "다른 위원 순위(중간)": st.median(other_ranks),
+                "위원 안 이상 정도": round(score, 2), "이 위원 점수": t[c],
+                "이 위원의 다른 업체 평균": round(sum(rest) / len(rest), 2),
+                "이 위원의 다른 업체 폭": round(_std(rest), 2),
+                "다른 위원의 같은 업체 이상 정도(중간)": round(oth, 2),
+                "다른 위원과 차이": round(apart, 2),
+                "이 위원 순위": ranks[c], "다른 위원 순위(중간)": st.median(_rank(tot[o])[c] for o in range(len(sheets)) if o != e),
                 "최종 1등": doc.companies[winner], "이 위원 빼면 1등": doc.companies[w2],
             })
-    return sorted(out, key=lambda r: -abs(r["이상 정도"]))
+    return sorted(out, key=lambda r: -abs(r["위원 안 이상 정도"]))

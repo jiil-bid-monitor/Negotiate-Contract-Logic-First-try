@@ -50,7 +50,7 @@ def test_one_evaluator_pushes_one_company():
     doc = E.parse(_doc(odd=odd))
     flags = E.anomalies(doc)
     hit = [f for f in flags if f["심사위원"] == "C" and f["업체"] == "A"]
-    assert hit and "주목 · 경향보다 높게" in hit[0]["구분"]
+    assert hit and "주목 · 특정 업체만 높게" in hit[0]["구분"]
     assert not [f for f in flags if f["심사위원"] != "C"]
 
 

@@ -1196,6 +1196,12 @@ def main(argv: list[str] | None = None) -> int:
     # 보기 전용(NAS)은 기본 끔 — 낙찰 후 서류 확인이 이 밤 작업에 있어 NAS는 BID_NIGHTLY=1로 켠다
     if os.environ.get("BID_NIGHTLY", "0" if app.viewer else "1").strip() != "0":
         start_nightly(app)
+    # 매일 오전 자동 수집(2026-12-11) — 서버 PC만, 회사마다 최근 N일 (webapp/autocollect.py)
+    if not app.viewer and os.environ.get("AUTO_COLLECT", "1").strip() != "0":
+        from .autocollect import AutoCollect, settings
+        hour, days = settings()
+        AutoCollect(lambda: list(app.companies.values()), lambda: busy_now(app),
+                    Path(args.db).parent / "auto_collect.json", hour=hour, days=days).start()
     # 텔레그램 명령어(/notice·/deadline) — TELEGRAM_COMMANDS=1인 곳(NAS)에서만 (webapp/telegrambot.py)
     bot = TelegramBot.from_env(app.latest_run, lambda: app.reports)
     if bot is not None:

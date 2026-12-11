@@ -11,7 +11,7 @@ import logging
 import re
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from nego import qualify, scope
@@ -74,6 +74,18 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
     return {"docs_from": None, "docs": []}
 
 
+# 사전규격은 의견등록이 마감돼도 게시 뒤 3주 동안 웹앱에 남김(2026-12-11 사용자 — 본공고까지 7~21일)
+PRESPEC_KEEP_DAYS = 21
+
+
+def _prespec_recent(c: dict[str, Any], now: datetime) -> bool:
+    if c.get("kind") != "사전규격":
+        return False
+    from nego.screen import parse_datetime
+    posted = parse_datetime(c.get("posted_at"))
+    return posted is not None and now - posted <= timedelta(days=PRESPEC_KEEP_DAYS)
+
+
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
                now: datetime) -> list[dict[str, Any]]:
     """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
@@ -89,7 +101,7 @@ def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: s
             continue
         cut = c.get("deadline")
         try:
-            if not cut or datetime.fromisoformat(cut) < now:
+            if (not cut or datetime.fromisoformat(cut) < now) and not _prespec_recent(c, now):
                 continue
         except ValueError:
             continue
@@ -375,7 +387,7 @@ class Collector:
             if att["unnamed_codes"]:
                 log.info("이름 미확인 코드 (config/code_names.json에 추가): %s", ", ".join(att["unnamed_codes"]))
         # 지역 제한 미달은 제외(2026-10-14) — 첨부 공고문 판정이 API보다 우선이라 첨부를 읽은 뒤에
-        candidates = drop_expired(candidates, datetime.now(), stats)
+        candidates = drop_expired(candidates, datetime.now(), stats, keep_prespec_days=PRESPEC_KEEP_DAYS)
         candidates = drop_region_unmet(candidates, stats)
         candidates = drop_arch_unfit(candidates, stats, config.screen.task_scope_words)
         return candidates, stats

@@ -33,6 +33,12 @@ class CarryOverTest(unittest.TestCase):
         prev = self.prev(card("R1", "2026-12-05T18:00:00"), card("R2", "2026-12-05T18:00:00"), card("R3"))
         self.assertEqual(carry_over(prev, [card("R2")], {"R1"}, NOW), [])
 
+    def test_closed_prespec_kept_three_weeks_after_posting(self):  # 2026-12-11 사용자
+        recent = {**card("P1", "2026-11-25T18:00:00"), "kind": "사전규격", "posted_at": "2026-11-12 10:00:00"}
+        old = {**card("P2", "2026-11-12T18:00:00"), "kind": "사전규격", "posted_at": "2026-11-08 10:00:00"}
+        bid = {**card("R1", "2026-11-25T18:00:00"), "kind": "본공고", "posted_at": "2026-11-20 10:00:00"}
+        self.assertEqual(carry_over(self.prev(recent, old, bid), [], set(), NOW), [recent])
+
     def test_old_format_not_carried(self):
         prev = self.prev(card("R1", "2026-12-05T18:00:00"), fmt=RESULT_FORMAT - 1)
         self.assertEqual(carry_over(prev, [], set(), NOW), [])

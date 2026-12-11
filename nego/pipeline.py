@@ -368,13 +368,17 @@ def build_candidates(
     return candidates
 
 
-def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) -> list[Candidate]:
+def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats,
+                 keep_prespec_days: int = 0) -> list[Candidate]:
     """기준 마감(자격등록·입찰·의견등록 중 가장 이른 것, `Schedule.earliest`)이 지난 후보를 제외 목록으로 옮긴다
     (2026-10-19 통합 결정 4번 — 마감 지난 공고는 화면·보고 어디에도 안 보임). 첨부 공고문의 제출기한으로 마감을
-    채우는 공고가 있어 첨부를 읽은 **뒤에** 부른다. 마감 정보가 없으면 남긴다."""
+    채우는 공고가 있어 첨부를 읽은 **뒤에** 부른다. 마감 정보가 없으면 남긴다.
+
+    `keep_prespec_days`(웹앱 21 — 2026-12-11 사용자): 사전규격은 의견등록이 마감돼도 게시 뒤 그 날수 동안 남김
+    (본공고까지 7~21일)."""
     kept = []
     for c in candidates:
-        if not c.schedule.is_expired(now):
+        if not c.schedule.is_expired(now) or prespec_kept(c, now, keep_prespec_days):
             kept.append(c)
             continue
         label, dt = c.schedule.earliest
@@ -386,6 +390,12 @@ def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) ->
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept
+
+
+def prespec_kept(c: Candidate, now: datetime, days: int) -> bool:
+    """마감된 사전규격이라도 게시 뒤 `days`일 안이면 True."""
+    posted = c.schedule.posted_at
+    return bool(days) and c.notice.kind == "사전규격" and posted is not None and now - posted <= timedelta(days=days)
 
 
 def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Candidate]:

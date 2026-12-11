@@ -1,47 +1,50 @@
-"""웹앱 최신 수집 결과의 낙찰방법(나라장터 sucsfbidMthdNm)별 공고 수, 그리고 낱말이 든 공고 목록(2026-12-04: 2단계경쟁입찰 공고 추리기).
+"""공고번호마다 낙찰방법·계약방법을 나라장터 공고 조회로 출력한다(서버 PC에서 — 인증키 필요).
 
-서버 PC 저장소 폴더에서:  py scripts/award_methods.py [낱말 …]   (기본 낱말: 2단계·규격적합)
-  --db data/webapp.sqlite3(지일, 그리다는 data/grida/webapp.sqlite3)
-나라장터를 부르지 않고 저장된 결과만 읽음. 후보(수집 공고)와 제외된 공고를 나눠 셈.
+    py scripts/award_methods.py 20240730250 R25BK01183008 ...
 """
+
 from __future__ import annotations
 
-import argparse
-import json
-import sqlite3
 import sys
-from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fetch_bid_results import service_key  # noqa: E402
+from fetch_nego_scores import notice_row  # noqa: E402
+
+from nego.http_client import ApiConfig, ApiError, DataGoKrClient  # noqa: E402
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("words", nargs="*", default=["2단계", "규격적합"])
-    ap.add_argument("--db", default="data/webapp.sqlite3")
-    a = ap.parse_args(argv)
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except (AttributeError, ValueError):
-        pass
-    db = sqlite3.connect(a.db)
-    row = db.execute("SELECT id, finished_at, payload FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
-    if not row:
-        print(f"{a.db}에 수집 결과가 없습니다")
+def main(argv: list[str]) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    key = service_key()
+    if not key:
+        print("나라장터 인증키가 없습니다 — NARA_SERVICE_KEY 환경변수나 레포 루트 .env를 확인하세요.", file=sys.stderr)
         return 1
-    payload = json.loads(row[2])
-    print(f"수집 결과 {row[0]}번 ({row[1]})")
-    for part, name in (("candidates", "수집 공고"), ("rejected", "제외된 공고")):
-        items = payload.get(part) or []
-        count = Counter((c.get("award_method") or "(없음)") for c in items)
-        print(f"\n■ {name} {len(items)}건 — 낙찰방법별")
-        for method, n in count.most_common():
-            print(f"  {n:5d}  {method}")
-        hits = [c for c in items if any(w in (c.get("award_method") or "") for w in a.words)]
-        print(f"\n■ {name} 중 낙찰방법에 {'·'.join(a.words)} {len(hits)}건")
-        for c in hits:
-            print(f"  {c.get('notice_no')}  [{c.get('award_method')}]  {c.get('title')}  · {c.get('demand_institution') or ''}"
-                  f"{'  · 제외: ' + str(c.get('excluded_reason')) if part == 'rejected' and c.get('excluded_reason') else ''}")
+    client = DataGoKrClient(ApiConfig(service_key=key, timeout_sec=30.0, max_retries=3))
+    for no in argv:
+        no = no.split("-")[0].strip()
+        try:
+            row = notice_row(client, no, "물품")
+        except ApiError as e:
+            print(f"{no}\t조회 실패: {e}")
+            continue
+        if not row:
+            print(f"{no}\t공고를 찾지 못함")
+            continue
+        print("\t".join([
+            no,
+            row.get("sucsfbidMthdNm") or "-",
+            row.get("cntrctCnclsMthdNm") or "-",
+            row.get("bidNtceNm") or "",
+            row.get("dminsttNm") or row.get("ntceInsttNm") or "",
+        ]))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

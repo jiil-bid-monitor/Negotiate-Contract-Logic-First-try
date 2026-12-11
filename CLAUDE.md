@@ -31,8 +31,8 @@
 ## 2026-12-11 — 매일 오전 자동 수집 · 마감된 사전규격 3주 남김 (브랜치 `claude/nifty-wozniak-yrfk93`, 사용자 요청)
 
 - **매일 오전 자동 수집**(`webapp/autocollect.py`): 서버 PC 웹앱이 매일 `AUTO_COLLECT_HOUR`(기본 7)시가 지나면 그날 아직 안 했을 때 회사마다(지일 → 그리다, 한 번에 하나)
-  최근 `AUTO_COLLECT_DAYS`(기본 7)일을 화면 '나라장터에서 불러오기'와 같은 조건(첨부 자격판정·사전규격 포함)으로 수집 — 결과는 예전처럼 NAS로 보냄. 그 시각에 PC가 꺼져 있었으면 켜진 뒤 바로,
-  누가 수집 중이면 끝난 뒤. 기록 `data/auto_collect.json`(회사별 날짜). NAS(viewer)는 안 돎, `.env` `AUTO_COLLECT=0`이면 끔.
+  최근 `AUTO_COLLECT_DAYS`(기본 14 — 같은 날 사용자 결정, 화면 기간 1·3·7·14·30 중)일을 화면 '나라장터에서 불러오기'와 같은 조건(첨부 자격판정·사전규격 포함)으로 수집 — 결과는 예전처럼 NAS로 보냄. 그 시각에 PC가 꺼져 있었으면 켜진 뒤 바로,
+  누가 수집 중이면 끝난 뒤. 기록 `data/auto_collect.json`(회사별 날짜). **(같은 날 사용자 결정) NAS에서 수집** — `.env` `AUTO_COLLECT`가 있으면 그 값(0 = 끔), 없으면 서버 PC만 켬: NAS `.env` `AUTO_COLLECT=1` + 서버 PC `.env` `AUTO_COLLECT=0`(둘 다 수집하면 결과가 서로 덮어씀). NAS 웹앱 메모리 2GB 한도로 14일치가 되는지·싱크로율(jiil-past-contracts)이 나오는지는 첫 실행 확인 대기.
 - **사전규격은 의견등록이 마감돼도 게시 뒤 21일 동안 웹앱에 남김**(본공고까지 7~21일 — 사용자): `pipeline.drop_expired(keep_prespec_days=)`(웹앱만 21, CLI·텔레그램은 예전대로 뺌),
   수집 기간 밖이 된 사전규격은 `collect.carry_over`가 이어 붙임(`PRESPEC_KEEP_DAYS`). 카드는 '마감됨'으로 구역 맨 뒤. 이어 붙인 사전규격은 다시 조회하지 않아
   그 사이 본공고가 나와도 21일까지는 남을 수 있음(수집 기간 안이면 예전처럼 '본공고 게시됨'으로 빠짐). 시험 `tests/test_autocollect.py`·`test_carry_over.py`. 서버 코드 바뀜 — 웹앱 다시 켜기.

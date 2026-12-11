@@ -58,3 +58,19 @@ def test_drop_expired_keeps_recent_closed_prespec():
     kept = drop_expired([pre_new, pre_old, bid], now, stats, keep_prespec_days=21)
     assert kept == [pre_new]
     assert drop_expired([pre_new], now, RunStats()) == []  # CLI·텔레그램은 예전대로
+
+
+def test_enabled_and_settings(monkeypatch):
+    from webapp import autocollect
+    monkeypatch.delenv("AUTO_COLLECT", raising=False)
+    assert autocollect.enabled(viewer=False) and not autocollect.enabled(viewer=True)
+    monkeypatch.setenv("AUTO_COLLECT", "1")
+    assert autocollect.enabled(viewer=True)  # NAS에서 수집
+    monkeypatch.setenv("AUTO_COLLECT", "0")
+    assert not autocollect.enabled(viewer=False)
+    monkeypatch.delenv("AUTO_COLLECT_DAYS", raising=False)
+    assert autocollect.settings() == (7, 14)
+    monkeypatch.setenv("AUTO_COLLECT_DAYS", "10")  # 화면 기간(1·3·7·14·30)이 아니면 기본값
+    assert autocollect.settings()[1] == 14
+    monkeypatch.setenv("AUTO_COLLECT_DAYS", "7")
+    assert autocollect.settings()[1] == 7

@@ -1196,8 +1196,9 @@ def main(argv: list[str] | None = None) -> int:
     # 보기 전용(NAS)은 기본 끔 — 낙찰 후 서류 확인이 이 밤 작업에 있어 NAS는 BID_NIGHTLY=1로 켠다
     if os.environ.get("BID_NIGHTLY", "0" if app.viewer else "1").strip() != "0":
         start_nightly(app)
-    # 매일 오전 자동 수집(2026-12-11) — 서버 PC만, 회사마다 최근 N일 (webapp/autocollect.py)
-    if not app.viewer and os.environ.get("AUTO_COLLECT", "1").strip() != "0":
+    # 매일 오전 자동 수집(2026-12-11) — 회사마다 최근 N일. 서버 PC는 기본 켬, NAS는 AUTO_COLLECT=1일 때 (webapp/autocollect.py)
+    from .autocollect import enabled as auto_enabled
+    if auto_enabled(app.viewer):
         from .autocollect import AutoCollect, settings
         hour, days = settings()
         AutoCollect(lambda: list(app.companies.values()), lambda: busy_now(app),

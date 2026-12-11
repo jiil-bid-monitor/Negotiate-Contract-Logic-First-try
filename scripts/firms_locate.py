@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import html
+import io
 import json
 import re
 import sys
@@ -99,8 +100,12 @@ def main(argv=None) -> int:
     ap.add_argument("--delay", type=float, default=1.0)
     args = ap.parse_args(argv)
 
-    with args.csv.open(encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
+    raw = args.csv.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp949", errors="replace")  # 엑셀에서 다시 저장한 파일
+    rows = list(csv.DictReader(io.StringIO(text)))
     if not rows:
         print("업체가 없습니다")
         return 1

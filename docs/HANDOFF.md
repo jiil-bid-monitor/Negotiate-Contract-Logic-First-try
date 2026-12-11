@@ -1,4 +1,4 @@
-# 작업 인수인계 (2026-12-09 기준 — 맨 위 절 먼저, 아래는 이전 기록)
+# 작업 인수인계 (2026-12-10 기준 — 맨 위 절 먼저, 아래는 이전 기록)
 
 > **10/19 — 팀원 수집기(iamhiki/narajangter-bid-monitor, TypeScript)와 통합 중.** 브랜치 `claude/collector-integration`
 > (main 미병합). 16개 항목 결정과 단계별 진행은 아래 "7. 수집기 통합"과 `CLAUDE.md` "2026-10-19" 절.
@@ -10,6 +10,14 @@
 > `docs/HANDOFF.md`와 `CLAUDE.md`를 읽고 이어서 작업해 줘.
 
 ---
+
+## 12/10 — 심사위원 점수표·평가 배점 이상 정황 보고·추암 자격 후보 업체 (브랜치 `claude/friendly-maxwell-xvv9de`, main 미병합)
+
+- 먼저 읽을 것: `CLAUDE.md` 12/10 절, `docs/worklog/2026-12-10.md`.
+- 서버 PC: 이 브랜치로 `py scripts/find_qualified_firms.py --mail …` 실행 중(끝나면 CSV 메일). 웹앱은 수집 뒤 다시 켜야 함(`bash webapp/start.sh`).
+- 다음: ① 자격 후보 업체 CSV 받으면 소재지 찾아 강원 우선 최종 목록 ② 정보공개 청구 결과 평가서가 오면 보고서에 추가
+  ③ 보고서 Ⅵ 향후 조치 첫 줄(평가위원 명단 청구)을 평가서 청구로 맞출지 사용자 결정 대기 ④ 병합 여부 사용자 결정 대기.
+- 결과 파일(보고서·청구서·CSV)은 output/ — 저장소에 올리지 않음.
 
 ## 12/08~12/09 — 평가점수 수집·디자인 평가서·동해 달빛길 제안서 덱 (브랜치 `claude/exciting-hamilton-u45ake`)
 

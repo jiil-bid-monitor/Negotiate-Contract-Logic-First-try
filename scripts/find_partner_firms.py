@@ -133,6 +133,7 @@ def main(argv=None) -> int:
     begin = datetime.strptime(args.begin, "%Y-%m-%d").date()
     end = datetime.strptime(args.end, "%Y-%m-%d").date() if args.end else date.today() - timedelta(days=1)
     stopped = False
+    seen = {fm["bz"] for r in recs for n in r["notices"] for fm in n["firms"] if fm["bz"]}
     try:
         with days_path.open("a", encoding="utf-8") as f:
             d = begin
@@ -157,7 +158,8 @@ def main(argv=None) -> int:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 f.flush()
                 recs.append(rec)
-                print(f"{day}: 해당 공고 {len(found)}건")
+                seen.update(fm["bz"] for n in rec["notices"] for fm in n["firms"] if fm["bz"])
+                print(f"{day}: 조경·전력설계 요구 공고 {len(found)}건 · 모은 업체 누적 {len(seen)}곳")
     except ApiResultError as err:
         if err.result_code != QUOTA_CODE:
             raise

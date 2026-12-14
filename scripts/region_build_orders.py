@@ -4,7 +4,7 @@
 사용자 결정: 2026-01-01 게시 공고부터 · 공고명 낱말로 건축 공사 판단 · 강원·충북·충남(대전·세종 제외) · 지역은 참가 지역제한으로 판단.
 **서버 PC에서 실행**(.env의 NARA_SERVICE_KEY). 결과는 output/ — 저장소에 올리지 않음.
 
-    py scripts/region_build_orders.py              # 공고 모으기 → 담당자 전화·공사기간 칸까지
+    py scripts/region_build_orders.py              # 공고 모으기 → 담당자·전화·이메일까지
     py scripts/region_build_orders.py --contract   # 계약정보도 조회(12/14 첫 실행에서 공사 공고 계약을 못 찾음 — 시험용)
 
 ① 공사 공고 목록(게시일 2026-01-01 ~ 오늘, 7일씩)에서 공고명에 건축 낱말(BUILD_WORDS)이 들고 보수·소규모 낱말(MINOR_WORDS)이 없는 공고,
@@ -43,8 +43,10 @@ POSTED_FROM = date(2026, 1, 1)   # 사용자: 2026-01-01 게시 공고부터
 BUILD_WORDS = ("신축", "증축", "증개축", "건립", "재건축", "리모델링")
 MINOR_WORDS = re.compile("방수|도장|지붕|외벽|창호|화장실|승강기|엘리베이터|석면|내진|철거|옹벽|배수|포장|주차|펜스|울타리|비가림|데크|"
                          "창고|축사|저장고|하우스|담장|정비|보수|교체|단열|그린리모델링|외부|옥상|냉난방|LED|태양광|캐노피|쉼터|정자|경로당")
-OTHER_TRADES = re.compile(r"\((?:전기|통신|정보통신|소방|소방시설|기계|기계설비|설비|조경|토목|철거|석면)\)|"
-                          r"(?:전기|통신|소방|기계설비|조경|토목)공사$")
+# 다른 공종 공고 — 괄호·대괄호·밑줄 표시('[전기]'·'(소방공사)'·'_전기') 또는 '통신 공사'·'기계설비공사' 낱말(띄어쓰기 무시).
+# 같은 이름에 '건축'이 있으면('(건축,기계)') 건축 공사로 남김(12/14 첫 결과 818건 중 106건이 다른 공종이었음)
+OTHER_TRADES = re.compile(r"[\[(_](?:부대)?(?:전기|통신|정보통신|소방|소방시설|기계|기계설비|설비|조경|토목|철거|석면)(?:공사)?[\])]?|"
+                          r"(?:전기|통신|정보통신|소방|소방시설|기계설비|조경|토목)공사")
 REGIONS = {"강원": ("강원",), "충북": ("충청북도", "충북"), "충남": ("충청남도", "충남")}
 
 INTG_BASE = "https://apis.data.go.kr/1230000/ao/CntrctProcssIntgOpenService"
@@ -59,7 +61,7 @@ def norm(s: str) -> str:
 
 def is_build(title: str) -> bool:
     t = norm(title)
-    return any(w in t for w in BUILD_WORDS) and not OTHER_TRADES.search(t) and not MINOR_WORDS.search(t)
+    return any(w in t for w in BUILD_WORDS) and not (OTHER_TRADES.search(t) and "건축" not in t) and not MINOR_WORDS.search(t)
 
 
 def region_of(names: list[str]) -> str:
@@ -84,15 +86,13 @@ def notices(client: DataGoKrClient) -> dict[str, dict]:
             if no in out and out[no]["차수"] >= ord_:
                 continue
             dept = {k: str(v) for k, v in r.items() if re.search(r"dept|Dept", k) and v}  # 공고 응답에 부서 칸이 있으면 그대로
-            term = {k: str(v) for k, v in r.items() if re.search(r"[Pp]rd|[Tt]erm|cmplt|Cmplt", k) and v}  # 공사기간·준공 칸 후보
             out[no] = {"공고번호": no, "차수": ord_, "공고명": title, "개찰일": str(r.get("opengDt") or "")[:16],
                        "공고기관": str(r.get("ntceInsttNm") or ""), "수요기관": str(r.get("dminsttNm") or ""),
                        "추정가격": str(r.get("presmptPrce") or ""),
                        "담당자": str(r.get("ntceInsttOfclNm") or ""),
                        "담당자 전화": str(r.get("ntceInsttOfclTelNo") or ""),
                        "담당자 이메일": str(r.get("ntceInsttOfclEmailAdrs") or ""),
-                       "수요기관 담당 칸": json.dumps({k: str(v) for k, v in r.items() if k.startswith("dminstt") and v and k not in ("dminsttNm", "dminsttCd")}, ensure_ascii=False),
-                       "공사기간 칸": json.dumps(term, ensure_ascii=False) if term else "", "공고 부서 칸": json.dumps(dept, ensure_ascii=False) if dept else ""}
+                       "공고 부서 칸": json.dumps(dept, ensure_ascii=False) if dept else ""}
         print(f"  공고 {b[:8]}~{e[:8]}: 누적 {len(out)}건", flush=True)
     return out
 
@@ -135,6 +135,12 @@ def contract(client: DataGoKrClient, no: str) -> dict[str, str]:
             "계약업체 원문": corp[:300]}
 
 
+def is_proxy(r: dict) -> bool:
+    """공고를 다른 기관(조달청 등)이 대신 낸 공고인지 — 그때 담당자는 수요기관 사람이 아님."""
+    a, b = norm(r.get("공고기관", "")), norm(r.get("수요기관", ""))
+    return bool(a and b and a != b and ("조달청" in a or not (a in b or b in a)))
+
+
 def write_xlsx(rows: list[dict]) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -150,14 +156,18 @@ def write_xlsx(rows: list[dict]) -> None:
     for (reg, inst), items in sorted(groups.items(), key=lambda x: (x[0][0], -len(x[1]), x[0][1])):
         items.sort(key=lambda x: x["개찰일"], reverse=True)
         last = items[0]
-        tels = list(dict.fromkeys(x.get("담당자 전화", "") for x in items if x.get("담당자 전화")))
-        names = list(dict.fromkeys(x.get("담당자", "") for x in items if x.get("담당자")))
-        mails = list(dict.fromkeys(x.get("담당자 이메일", "") for x in items if x.get("담당자 이메일")))
+        # 조달청·다른 기관이 대행한 공고의 담당자는 그 대행 기관 사람 — 수요기관이 직접 낸 공고의 담당자를 먼저
+        direct = [x for x in items if not is_proxy(x)] or items
+        tels = list(dict.fromkeys(x.get("담당자 전화", "") for x in direct if x.get("담당자 전화")))
+        names = list(dict.fromkeys(x.get("담당자", "") for x in direct if x.get("담당자")))
+        mails = list(dict.fromkeys(x.get("담당자 이메일", "") for x in direct if x.get("담당자 이메일")))
+        if direct is items and any(is_proxy(x) for x in items):
+            names = [f"{n}(대행: {items[0]['공고기관']})" for n in names[:1]] + names[1:]
         ws0.append([reg, inst, last["공고기관"], ", ".join(names[:3]), ", ".join(tels[:3]), ", ".join(mails[:2]), len(items),
                     last["공고명"], last["개찰일"], last["공고번호"]])
     ws = wb.create_sheet("공고별")
-    cols = ["지역", "수요기관", "공고기관", "담당자", "담당자 전화", "담당자 이메일", "공고번호", "공고명", "개찰일", "공사기간 칸", "계약기관", "계약 담당부서", "계약업체",
-            "계약금액", "계약일", "추정가격", "참가가능지역", "공고 부서 칸", "수요기관 담당 칸", "계약업체 원문"]
+    cols = ["지역", "수요기관", "공고기관", "담당자", "담당자 전화", "담당자 이메일", "공고번호", "공고명", "개찰일", "계약기관", "계약 담당부서", "계약업체",
+            "계약금액", "계약일", "추정가격", "참가가능지역", "공고 부서 칸", "계약업체 원문"]
     ws.append(cols)
     for r in sorted(rows, key=lambda x: (x["지역"], x["수요기관"], x["개찰일"])):
         ws.append([r.get(c, "") for c in cols])

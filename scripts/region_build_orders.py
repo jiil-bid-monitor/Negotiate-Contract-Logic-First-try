@@ -4,10 +4,10 @@
 사용자 결정: 2026-01-01 게시 공고부터 · 공고명 낱말로 건축 공사 판단 · 강원·충북·충남(대전·세종 제외) · 지역은 참가 지역제한으로 판단.
 **서버 PC에서 실행**(.env의 NARA_SERVICE_KEY). 결과는 output/ — 저장소에 올리지 않음.
 
-    py scripts/region_build_orders.py              # 공고 모으기 → 계약정보(담당부서·계약업체) 붙이기, 이어 받기
-    py scripts/region_build_orders.py --no-contract   # 공고·지역제한만(계약정보 조회 안 함 — 빠름)
+    py scripts/region_build_orders.py              # 공고 모으기 → 담당자 전화·공사기간 칸까지
+    py scripts/region_build_orders.py --contract   # 계약정보도 조회(12/14 첫 실행에서 공사 공고 계약을 못 찾음 — 시험용)
 
-① 공사 공고 목록(게시일 2026-01-01 ~ 오늘, 7일씩)에서 공고명에 건축 낱말(BUILD_WORDS)이 든 공고,
+① 공사 공고 목록(게시일 2026-01-01 ~ 오늘, 7일씩)에서 공고명에 건축 낱말(BUILD_WORDS)이 들고 보수·소규모 낱말(MINOR_WORDS)이 없는 공고,
    전기·통신·소방·기계 등 다른 공종으로 나눈 공고(OTHER_TRADES)는 뺌, 같은 공고는 마지막 차수만
 ② 참가가능지역(지역제한)이 강원·충북·충남인 공고만
 ③ 공고마다 계약과정 통합공개 → 계약정보: 계약기관·계약 담당부서·계약업체·계약금액·계약일(계약 전이면 빈칸)
@@ -39,7 +39,10 @@ XLSX = OUT / "강원충청_건축공사_발주부서.xlsx"
 LOG = OUT / "region_build_orders.jsonl"
 
 POSTED_FROM = date(2026, 1, 1)   # 사용자: 2026-01-01 게시 공고부터
-BUILD_WORDS = ("신축", "증축", "개축", "재축", "증개축", "건립", "리모델링", "개보수", "대수선", "건축공사", "건축")
+# 가구 영업 대상(사용자 12/14): 새 건물이 생기거나 실내를 통째로 바꾸는 공사 — 규모 제한 없음
+BUILD_WORDS = ("신축", "증축", "증개축", "건립", "재건축", "리모델링")
+MINOR_WORDS = re.compile("방수|도장|지붕|외벽|창호|화장실|승강기|엘리베이터|석면|내진|철거|옹벽|배수|포장|주차|펜스|울타리|비가림|데크|"
+                         "창고|축사|저장고|하우스|담장|정비|보수|교체|단열|그린리모델링|외부|옥상|냉난방|LED|태양광|캐노피|쉼터|정자|경로당")
 OTHER_TRADES = re.compile(r"\((?:전기|통신|정보통신|소방|소방시설|기계|기계설비|설비|조경|토목|철거|석면)\)|"
                           r"(?:전기|통신|소방|기계설비|조경|토목)공사$")
 REGIONS = {"강원": ("강원",), "충북": ("충청북도", "충북"), "충남": ("충청남도", "충남")}
@@ -56,7 +59,7 @@ def norm(s: str) -> str:
 
 def is_build(title: str) -> bool:
     t = norm(title)
-    return any(w in t for w in BUILD_WORDS) and not OTHER_TRADES.search(t)
+    return any(w in t for w in BUILD_WORDS) and not OTHER_TRADES.search(t) and not MINOR_WORDS.search(t)
 
 
 def region_of(names: list[str]) -> str:
@@ -81,9 +84,12 @@ def notices(client: DataGoKrClient) -> dict[str, dict]:
             if no in out and out[no]["차수"] >= ord_:
                 continue
             dept = {k: str(v) for k, v in r.items() if re.search(r"dept|Dept", k) and v}  # 공고 응답에 부서 칸이 있으면 그대로
+            term = {k: str(v) for k, v in r.items() if re.search(r"[Pp]rd|[Tt]erm|cmplt|Cmplt", k) and v}  # 공사기간·준공 칸 후보
             out[no] = {"공고번호": no, "차수": ord_, "공고명": title, "개찰일": str(r.get("opengDt") or "")[:16],
                        "공고기관": str(r.get("ntceInsttNm") or ""), "수요기관": str(r.get("dminsttNm") or ""),
-                       "추정가격": str(r.get("presmptPrce") or ""), "공고 부서 칸": json.dumps(dept, ensure_ascii=False) if dept else ""}
+                       "추정가격": str(r.get("presmptPrce") or ""),
+                       "담당자 전화": str(r.get("ntceInsttOfclTelNo") or ""),
+                       "공사기간 칸": json.dumps(term, ensure_ascii=False) if term else "", "공고 부서 칸": json.dumps(dept, ensure_ascii=False) if dept else ""}
         print(f"  공고 {b[:8]}~{e[:8]}: 누적 {len(out)}건", flush=True)
     return out
 
@@ -133,7 +139,7 @@ def write_xlsx(rows: list[dict]) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "공고별"
-    cols = ["지역", "공고번호", "공고명", "개찰일", "공고기관", "수요기관", "계약기관", "계약 담당부서", "계약업체",
+    cols = ["지역", "공고번호", "공고명", "개찰일", "공고기관", "수요기관", "담당자 전화", "공사기간 칸", "계약기관", "계약 담당부서", "계약업체",
             "계약금액", "계약일", "추정가격", "참가가능지역", "공고 부서 칸", "계약업체 원문"]
     ws.append(cols)
     for r in sorted(rows, key=lambda x: (x["지역"], x["수요기관"], x["개찰일"])):
@@ -154,8 +160,9 @@ def write_xlsx(rows: list[dict]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--no-contract", action="store_true", help="계약정보 조회 안 함")
+    ap.add_argument("--contract", action="store_true", help="계약정보도 조회(공사 공고에서 계약을 못 찾았음 — 시험용)")
     a = ap.parse_args(argv)
+    a.no_contract = not a.contract
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError):

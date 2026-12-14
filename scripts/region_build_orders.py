@@ -11,7 +11,7 @@
    전기·통신·소방·기계 등 다른 공종으로 나눈 공고(OTHER_TRADES)는 뺌, 같은 공고는 마지막 차수만
 ② 참가가능지역(지역제한)이 강원·충북·충남인 공고만
 ③ 공고마다 계약과정 통합공개 → 계약정보: 계약기관·계약 담당부서·계약업체·계약금액·계약일(계약 전이면 빈칸)
-결과 output/강원충청_건축공사_발주부서.xlsx(시트 '공고별'·'부서별'), 진행 기록 output/region_build_orders.jsonl.
+결과 output/강원충청_건축공사_발주부서.xlsx(시트 '발주처별'(영업용 — 수요기관마다 담당자·전화·이메일, 첫 시트)·'공고별'·'부서별'), 진행 기록 output/region_build_orders.jsonl.
 """
 
 from __future__ import annotations
@@ -88,7 +88,10 @@ def notices(client: DataGoKrClient) -> dict[str, dict]:
             out[no] = {"공고번호": no, "차수": ord_, "공고명": title, "개찰일": str(r.get("opengDt") or "")[:16],
                        "공고기관": str(r.get("ntceInsttNm") or ""), "수요기관": str(r.get("dminsttNm") or ""),
                        "추정가격": str(r.get("presmptPrce") or ""),
+                       "담당자": str(r.get("ntceInsttOfclNm") or ""),
                        "담당자 전화": str(r.get("ntceInsttOfclTelNo") or ""),
+                       "담당자 이메일": str(r.get("ntceInsttOfclEmailAdrs") or ""),
+                       "수요기관 담당 칸": json.dumps({k: str(v) for k, v in r.items() if k.startswith("dminstt") and v and k not in ("dminsttNm", "dminsttCd")}, ensure_ascii=False),
                        "공사기간 칸": json.dumps(term, ensure_ascii=False) if term else "", "공고 부서 칸": json.dumps(dept, ensure_ascii=False) if dept else ""}
         print(f"  공고 {b[:8]}~{e[:8]}: 누적 {len(out)}건", flush=True)
     return out
@@ -137,10 +140,24 @@ def write_xlsx(rows: list[dict]) -> None:
     from openpyxl.styles import Font, PatternFill
 
     wb = Workbook()
-    ws = wb.active
-    ws.title = "공고별"
-    cols = ["지역", "공고번호", "공고명", "개찰일", "공고기관", "수요기관", "담당자 전화", "공사기간 칸", "계약기관", "계약 담당부서", "계약업체",
-            "계약금액", "계약일", "추정가격", "참가가능지역", "공고 부서 칸", "계약업체 원문"]
+    ws0 = wb.active
+    ws0.title = "발주처별"
+    head0 = ["지역", "수요기관", "공고기관", "담당자", "담당자 전화", "담당자 이메일", "공고 수", "최근 공고명", "최근 개찰일", "최근 공고번호"]
+    ws0.append(head0)
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for r in rows:
+        groups[(r["지역"], r["수요기관"] or r["공고기관"])].append(r)
+    for (reg, inst), items in sorted(groups.items(), key=lambda x: (x[0][0], -len(x[1]), x[0][1])):
+        items.sort(key=lambda x: x["개찰일"], reverse=True)
+        last = items[0]
+        tels = list(dict.fromkeys(x.get("담당자 전화", "") for x in items if x.get("담당자 전화")))
+        names = list(dict.fromkeys(x.get("담당자", "") for x in items if x.get("담당자")))
+        mails = list(dict.fromkeys(x.get("담당자 이메일", "") for x in items if x.get("담당자 이메일")))
+        ws0.append([reg, inst, last["공고기관"], ", ".join(names[:3]), ", ".join(tels[:3]), ", ".join(mails[:2]), len(items),
+                    last["공고명"], last["개찰일"], last["공고번호"]])
+    ws = wb.create_sheet("공고별")
+    cols = ["지역", "수요기관", "공고기관", "담당자", "담당자 전화", "담당자 이메일", "공고번호", "공고명", "개찰일", "공사기간 칸", "계약기관", "계약 담당부서", "계약업체",
+            "계약금액", "계약일", "추정가격", "참가가능지역", "공고 부서 칸", "수요기관 담당 칸", "계약업체 원문"]
     ws.append(cols)
     for r in sorted(rows, key=lambda x: (x["지역"], x["수요기관"], x["개찰일"])):
         ws.append([r.get(c, "") for c in cols])
@@ -149,7 +166,7 @@ def write_xlsx(rows: list[dict]) -> None:
     ws2.append(["지역", "수요기관", "계약 담당부서", "공고 수"])
     for (reg, inst, dept), n in sorted(by.items(), key=lambda x: (x[0][0], -x[1], x[0][1])):
         ws2.append([reg, inst, dept, n])
-    for sh in (ws, ws2):
+    for sh in (ws0, ws, ws2):
         for c in sh[1]:
             c.font = Font(bold=True)
             c.fill = PatternFill("solid", fgColor="EFEFEF")

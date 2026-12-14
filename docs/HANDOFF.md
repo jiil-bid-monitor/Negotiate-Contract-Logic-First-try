@@ -1,4 +1,4 @@
-# 작업 인수인계 (2026-12-10 기준 — 맨 위 절 먼저, 아래는 이전 기록)
+# 작업 인수인계 (2026-12-14 기준 — 맨 위 절 먼저, 아래는 이전 기록)
 
 > **10/19 — 팀원 수집기(iamhiki/narajangter-bid-monitor, TypeScript)와 통합 중.** 브랜치 `claude/collector-integration`
 > (main 미병합). 16개 항목 결정과 단계별 진행은 아래 "7. 수집기 통합"과 `CLAUDE.md` "2026-10-19" 절.
@@ -10,6 +10,14 @@
 > `docs/HANDOFF.md`와 `CLAUDE.md`를 읽고 이어서 작업해 줘.
 
 ---
+
+## 12/11~12/14 — 자동 수집·평가 배점 보고 재작성·관련 보도 (브랜치 `claude/nifty-wozniak-yrfk93`, main 미병합)
+
+- 먼저 읽을 것: `CLAUDE.md` 12/11 절, `docs/worklog/2026-12-11.md`.
+- 서버 PC: 반영 안 함(병합 대기). 병합하면 NAS `.env` `AUTO_COLLECT=1` + 서버 PC `.env` `AUTO_COLLECT=0` 뒤 웹앱 다시 켜기.
+- 다음: ① 보고서 Ⅴ LH 감리용역 정정(대법원 무죄 확정) + 경주 관상어펫 플라자 추가 ② '보정 격차' 기준·판정선 사용자 결정 대기
+  ③ 경주 사업 우선협상 업체 확인(서버 PC `output/협상평가점수.csv`에서 '관상어') ④ 병합 여부 사용자 결정 대기.
+- 결과 파일(보고서·청구서·지시서)은 output/ — 저장소에 올리지 않음.
 
 ## 12/10 — 심사위원 점수표·평가 배점 이상 정황 보고·추암 자격 후보 업체 (브랜치 `claude/friendly-maxwell-xvv9de`, main 미병합)
 

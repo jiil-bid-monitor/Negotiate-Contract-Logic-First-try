@@ -43,6 +43,19 @@ def kind(text: str) -> str:
     return ""
 
 
+def fetch(client: DataGoKrClient, bz: str) -> list[dict]:
+    """조회구분(inqryDiv)이 필수 — 1부터 차례로(12/14 서버 PC: bizno만 주면 '필수값 입력 에러' 08)."""
+    last = None
+    for div in ("1", "2", "3"):
+        try:
+            return client.fetch_all_pages(BASE, OP, {"inqryDiv": div, "bizno": bz}, f"업종 {bz}")
+        except ApiError as err:
+            if "08" not in str(err):
+                raise
+            last = err
+    raise last
+
+
 def main(argv=None) -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -61,7 +74,7 @@ def main(argv=None) -> int:
         w.writerow(["사업자등록번호", "업체명", "업종명", "업종코드", "상태", "유효기간 만료", "구분"])
         for bz, name in firms.items():
             try:
-                rows = client.fetch_all_pages(BASE, OP, {"bizno": re.sub(r"\D", "", bz)}, f"업종 {bz}")
+                rows = fetch(client, re.sub(r"\D", "", bz))
             except ApiError as err:
                 print(f"{name or bz}: 조회 실패 ({str(err)[:160]})")
                 if "SERVICE_KEY" in str(err) or "등록되지" in str(err):

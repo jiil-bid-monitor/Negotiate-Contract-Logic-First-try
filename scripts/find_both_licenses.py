@@ -41,6 +41,8 @@ def digits(s) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default=str(OUT / "화성_컨소시엄_후보.csv"))
+    ap.add_argument("--min-power", type=int, default=1,
+                    help="전력설계 요구 공고 참가 최소 횟수(12/14 사용자 — 7117은 설계·감리 통합 업종이라 설계업 공고 참가 기록이 있는 업체만)")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -91,7 +93,7 @@ def main(argv=None) -> int:
             k = kind(f"{r['nm']} {r['cd']}")
             if k and not r["st"]:  # 상태 칸이 비면 유효
                 hits[k].append(f"{r['nm']}({r['cd']})")
-        if hits["조경"] and hits["전력설계"]:
+        if hits["조경"] and hits["전력설계"] and int(c.get("전력설계 공고 참가") or 0) >= a.min_power:
             both.append((c, hits))
     print(f"\n조회 {sum(1 for c in cands if digits(c.get('사업자등록번호')) in cache)}곳 · 두 업종 모두 유효 {len(both)}곳")
 

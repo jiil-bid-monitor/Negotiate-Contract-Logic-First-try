@@ -1,13 +1,13 @@
-"""강원·충북·충남 지역제한 건축 공사 공고의 발주 부서 정리(2026 개찰) — 낙찰 업체 조사의 첫 단계.
+"""강원·충북·충남 지역제한 건축 공사 공고의 발주 부서 정리(2026-01-01 게시분부터) — 낙찰 업체 조사의 첫 단계.
 
 2026-12-14 사용자 요청 — 강원·충청 지역 건축 공사 입찰에서 낙찰된 업체를 조사하기 전에, 공고마다 발주 부서를 먼저 정리.
-사용자 결정: 개찰일 2026년만 · 공고명 낱말로 건축 공사 판단 · 강원·충북·충남(대전·세종 제외) · 지역은 참가 지역제한으로 판단.
+사용자 결정: 2026-01-01 게시 공고부터 · 공고명 낱말로 건축 공사 판단 · 강원·충북·충남(대전·세종 제외) · 지역은 참가 지역제한으로 판단.
 **서버 PC에서 실행**(.env의 NARA_SERVICE_KEY). 결과는 output/ — 저장소에 올리지 않음.
 
     py scripts/region_build_orders.py              # 공고 모으기 → 계약정보(담당부서·계약업체) 붙이기, 이어 받기
     py scripts/region_build_orders.py --no-contract   # 공고·지역제한만(계약정보 조회 안 함 — 빠름)
 
-① 공사 공고 목록(게시일 2025-10-01 ~ 오늘, 7일씩)에서 개찰일이 2026년이고 공고명에 건축 낱말(BUILD_WORDS)이 든 공고,
+① 공사 공고 목록(게시일 2026-01-01 ~ 오늘, 7일씩)에서 공고명에 건축 낱말(BUILD_WORDS)이 든 공고,
    전기·통신·소방·기계 등 다른 공종으로 나눈 공고(OTHER_TRADES)는 뺌, 같은 공고는 마지막 차수만
 ② 참가가능지역(지역제한)이 강원·충북·충남인 공고만
 ③ 공고마다 계약과정 통합공개 → 계약정보: 계약기관·계약 담당부서·계약업체·계약금액·계약일(계약 전이면 빈칸)
@@ -38,8 +38,7 @@ OUT = ROOT / "output"
 XLSX = OUT / "강원충청_건축공사_발주부서.xlsx"
 LOG = OUT / "region_build_orders.jsonl"
 
-POSTED_FROM = date(2025, 10, 1)   # 2026 개찰 공고의 게시일은 이보다 앞일 수 있음
-OPEN_YEAR = "2026"
+POSTED_FROM = date(2026, 1, 1)   # 사용자: 2026-01-01 게시 공고부터
 BUILD_WORDS = ("신축", "증축", "개축", "재축", "증개축", "건립", "리모델링", "개보수", "대수선", "건축공사", "건축")
 OTHER_TRADES = re.compile(r"\((?:전기|통신|정보통신|소방|소방시설|기계|기계설비|설비|조경|토목|철거|석면)\)|"
                           r"(?:전기|통신|소방|기계설비|조경|토목)공사$")
@@ -76,7 +75,7 @@ def notices(client: DataGoKrClient) -> dict[str, dict]:
                                       {"inqryDiv": "1", "inqryBgnDt": b, "inqryEndDt": e}, "공사 공고")
         for r in rows:
             no, title = str(r.get("bidNtceNo") or "").strip(), str(r.get("bidNtceNm") or "").strip()
-            if not no or not str(r.get("opengDt") or "").startswith(OPEN_YEAR) or not is_build(title):
+            if not no or not is_build(title):
                 continue
             ord_ = str(r.get("bidNtceOrd") or "").strip()
             if no in out and out[no]["차수"] >= ord_:

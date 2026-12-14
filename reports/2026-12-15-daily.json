@@ -1,0 +1,272 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-15",
+ "reportedAt": "2026-12-14T18:39:59+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01903687",
+   "title": "서울동호초 외 1교(방송고, 옥정중) 햇빛이음학교 조성 및 승강기설치 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "서울특별시교육청 서울특별시성동광진교육지원청",
+    "budgetAmount": 24900000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 37,
+    "deadline": "2026-12-15T09:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01903687&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01899883",
+   "title": "영주 원도심 자율상권 활성화사업 후생시장 권역 디자인 환경조성 및 상권 거점공간 리모델링 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "영주원도심자율상권조합",
+    "budgetAmount": 272727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 62,
+    "deadline": "2026-12-16T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01899883&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01900678",
+   "title": "KOICA 전자조달시스템 차세대 나라장터 이용전환 구축 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국국제협력단",
+    "budgetAmount": 465390709.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "정보시스템개발서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 55,
+    "deadline": "2026-12-17T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01900678&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01901594",
+   "title": "2026년 벼 자동화 육묘장 조성사업 신축공사 재공고(건축/부대토목)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "합천새남부농업협동조합",
+    "budgetAmount": 1538250000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 44,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01901594&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01903893",
+   "title": "[긴급]서울여고 교사동 바닥개선 및 내부도장공사 전자입찰 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "서울특별시교육청 서울특별시서부교육지원청",
+    "budgetAmount": 1010109091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 66,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01903893&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01902079",
+   "title": "고성군 여성회관 그린리모델링 공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 고성군",
+    "budgetAmount": 176500000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 35,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01902079&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01899446",
+   "title": "남산초 강원형 학교시설 증개축 통신공사 입찰 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 강원특별자치도홍천교육지원청",
+    "budgetAmount": 553030000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 44,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01899446&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01901396",
+   "title": "홍천여자고등학교 도서관 감성디자인 프로젝트사업 및 보건실 현대화 사업 리모델링 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 홍천여자고등학교",
+    "budgetAmount": 126909091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 70,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01901396&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01903409",
+   "title": "경남권 공공어린이재활병원 건립사업 내부사인물 제작 및 시공",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "창원경상국립대학교병원",
+    "budgetAmount": 48300000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [
+     "안내판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 49,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01903409&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01902712",
+   "title": "(긴급)(가칭)에코3고등학교 교사신축 정보통신공사(계속비)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "부산광역시교육청",
+    "budgetAmount": 1164190000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 36,
+    "deadline": "2026-12-29T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01902712&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01900926",
+   "title": "한동대학교 다목적 실내체육관 신축 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한동대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2026-12-30T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01900926&bidPbancOrd=000"
+   }
+  }
+ ]
+}

@@ -198,7 +198,9 @@ def main(argv: list[str] | None = None) -> int:
                     info = contract(client, t["공고번호"])
                 except ApiError as err:
                     if QUOTA_CODE in str(err):
-                        print("하루 한도 — 지금까지 저장, 내일 다시 실행하면 이어서")
+                        print("하루 한도 — 계약정보는 여기까지, 남은 공고는 계약정보 없이 결과에 넣음(내일 다시 실행하면 이어서)")
+                        rows.extend({**x, **{k: v for k, v in done.get(x["공고번호"], {}).items() if k not in x}}
+                                    for x in targets[i - 1:])
                         break
                     info = {"계약 담당부서": f"(조회 실패: {str(err)[:40]})"}
             row = {**t, **info, "계약 확인": bool(info.get("계약일")) and not a.no_contract}

@@ -1,0 +1,498 @@
+{
+ "v": 1,
+ "kind": "weekly",
+ "date": "2026-12-15",
+ "reportedAt": "2026-12-14T19:01:30+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BD00314351",
+   "title": "2027년 공공간행물( PDF)에 대한 접근성 지원사업",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "문화체육관광부 국립장애인도서관",
+    "budgetAmount": 603138600.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 63,
+    "deadline": "2026-12-15T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00314351"
+   }
+  },
+  {
+   "noticeNo": "R26BD00315065",
+   "title": "수요자 맞춤형 스마트 복합학습공간 구축공사",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "공사",
+    "institution": "대구광역시교육청 대구농업마이스터고등학교",
+    "budgetAmount": 249300000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": null,
+    "deadline": "2026-12-16T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00315065"
+   }
+  },
+  {
+   "noticeNo": "R26BD00315792",
+   "title": "임실 치즈아이랜드 실내 어린이 놀이시설 설계 및 제작·설치(긴급)",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "전북특별자치도 임실군",
+    "budgetAmount": 1200000000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "놀이시설"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 63,
+    "deadline": "2026-12-17T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00315792"
+   }
+  },
+  {
+   "noticeNo": "R26BD00315049",
+   "title": "사계문화체험관, 반다비체육센터 건립 건설사업관리 용역",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "충청남도 계룡시",
+    "budgetAmount": 3616690000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "체험관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 52,
+    "deadline": "2026-12-18T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00315049"
+   }
+  },
+  {
+   "noticeNo": "R26BD00316035",
+   "title": "덕산온천관광지 산책로 야간경관개선사업(협상에 의한 계약)",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "충청남도 예산군",
+    "budgetAmount": 730000000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [],
+    "products": [
+     "LED경관조명기구"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 72,
+    "deadline": "2026-12-19T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00316035"
+   }
+  },
+  {
+   "noticeNo": "R26BD00315851",
+   "title": "화진포 관광커뮤니티센터 관광안내 및 전시환경 조성 제작 설치",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "물품",
+    "institution": "강원특별자치도 고성군",
+    "budgetAmount": 391610000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [],
+    "products": [
+     "실물모형및전시물"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 71,
+    "deadline": "2026-12-19T23:59",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00315851"
+   }
+  },
+  {
+   "noticeNo": "R26BD00315664",
+   "title": "횡성댐 상류 선박접안시설 및 진입도로 설치공사 기본 및 실시설계 용역",
+   "meta": {
+    "sourceType": "사전규격",
+    "businessType": "용역",
+    "institution": "한국수자원공사",
+    "budgetAmount": 51876000.0,
+    "confidence": "참고용",
+    "bidMethod": null,
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": null,
+    "score": 61,
+    "deadline": "2026-12-19T11:20",
+    "detailUrl": "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo=R26BD00315664"
+   }
+  },
+  {
+   "noticeNo": "R26BK01896730",
+   "title": "2026년도 공기업 경영실적보고서 편집·디자인 및 인쇄물 제작 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국공항공사",
+    "budgetAmount": 49897250.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "디자인 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 53,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01896730&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01894086",
+   "title": "(266223-E) 지상훈련장 모형항공기 제조설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "국방부 국군재정관리단",
+    "budgetAmount": 836135636.0,
+    "confidence": "강력추천",
+    "bidMethod": "규격가격동시",
+    "keywords": [
+     "전시물"
+    ],
+    "products": [
+     "실물모형및전시물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 56,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01894086&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01899072",
+   "title": "안성문화장 특화거리 거점공간 2단계 설계 및 설치 용역(긴급)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경기도 안성시",
+    "budgetAmount": 553937773.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 58,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01899072&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01897602",
+   "title": "엑스코 동관 3층 회의실 증축 정보통신공사 LED전광판 제작설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "대구광역시 도시건설본부",
+    "budgetAmount": 598981818.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 58,
+    "deadline": "2026-12-21T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01897602&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01891629",
+   "title": "ACC 접근성 강화 주제전 [닿는 점] 전시 콘텐츠 구현 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "문화체육관광부 국립아시아문화전당",
+    "budgetAmount": 86818182.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시콘텐츠"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 62,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891629&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01891962",
+   "title": "아시아문화박물관 공간개선 디자인 및 연출 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "문화체육관광부 국립아시아문화전당",
+    "budgetAmount": 404545455.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 78,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01891962&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01900211",
+   "title": "영산포자율상권 로컬관광거점공간 조성 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "영산포자율상권조합",
+    "budgetAmount": 181818182.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 55,
+    "deadline": "2026-12-24T16:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01900211&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01900339",
+   "title": "전북가정위탁지원센터 사무실 인테리어 및 용도변경인허가 통합용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "사회복지법인 세이브더칠드런코리아",
+    "budgetAmount": 229000000.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "인테리어"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 54,
+    "deadline": "2026-12-24T14:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01900339&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01897393",
+   "title": "[2027 한일 농경 생활문화 특별전] 전시연출 설계 및 제작 설치 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "문화체육관광부 국립민속박물관",
+    "budgetAmount": 300000000.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 82,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01897393&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01902850",
+   "title": "당인리 문화공간 야외 전시물 이동설계 및 제작·설치 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "재단법인 국립문화공간재단",
+    "budgetAmount": 399818182.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시물",
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 66,
+    "deadline": "2026-12-28T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01902850&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01887851",
+   "title": "진례 도예 관광활성화 돔하우스 미디어월 제작 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경상남도 김해시",
+    "budgetAmount": 2615454545.0,
+    "confidence": "참고용",
+    "bidMethod": "협상",
+    "keywords": [],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 61,
+    "deadline": "2027-01-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01887851&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01882939",
+   "title": "옛전남도청 상징조형물 제작 및 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "문화체육관광부",
+    "budgetAmount": 995454545.0,
+    "confidence": "강력추천",
+    "bidMethod": "협상",
+    "keywords": [
+     "조형물"
+    ],
+    "products": [
+     "조형물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 76,
+    "deadline": "2027-01-19T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01882939&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01899724",
+   "title": "장성 목재문화체험장 전시물 설계 및 제작·설치(협상에의한계약)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "전남광주통합특별시 장성군",
+    "budgetAmount": 995454545.0,
+    "confidence": "강력추천",
+    "bidMethod": "협상",
+    "keywords": [
+     "전시물"
+    ],
+    "products": [
+     "실물모형및전시물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 86,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01899724&bidPbancOrd=000"
+   }
+  }
+ ]
+}

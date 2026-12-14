@@ -1,14 +1,15 @@
-"""화성시 산업안전 문화공간 공모(화성시 공고 제2026-4100호) — 회사 서버에서 참고 자료·정량평가 실적 후보 찾기.
+"""화성시 산업안전 문화공간 공모(화성시 공고 제2026-4100호) — 과거 사업 자료에서 참고 사업·정량평가 실적 후보 찾기.
 
 2026-12-14 사용자 요청(사내 '공모 자료 검색 요청서'). **서버 PC에서 실행**, 결과는 output/(회사 자료 — 저장소에 올리지 않음).
 
-    py scripts/search_ref_docs.py                                   # 기본: 지일서버(\\\\jiilserver) 공유 폴더 전부
+    py scripts/search_ref_docs.py                                   # 기본: 과거 사업 폴더 jiil-past-contracts(JIIL_REPO) 본문 전부
+    py scripts/search_ref_docs.py --root "\\\\jiilserver"                # 지일서버 공유 폴더 전부(서버 이름만 주면)
     py scripts/search_ref_docs.py --root "D:\\자료" --root "\\\\jiilserver\\001 ..."   # 폴더 여럿
     py scripts/search_ref_docs.py --all-body                        # 제안서가 아닌 문서도 본문까지 읽기(오래 걸림)
 
 찾는 법(요청서 그대로): 파일명·폴더명 + 제안서 본문(목차 포함). 괄호 안 낱말은 하나만 맞으면 되고(OR), 괄호끼리는 모두(AND).
 띄어쓰기는 무시(실시설계 = 실시 설계), 영문은 대소문자 무시. PDF·PPT는 쪽(슬라이드)마다 봐서 '같은 쪽에 모두 나온 쪽'을 적음.
-본문은 기본적으로 경로에 제안·발표·PT가 든 문서만 읽음(나머지는 이름만). 읽은 결과는 output/ref_search_cache.jsonl —
+과거 사업 폴더는 본문을 모두 읽고, --root로 준 폴더는 경로에 제안·발표·PT가 든 문서만 본문(나머지는 이름만). 읽은 결과는 output/ref_search_cache.jsonl —
 다시 실행하면 바뀌지 않은 파일은 다시 읽지 않음.
 
 결과 output/화성_참고자료_검색.xlsx
@@ -206,7 +207,12 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
-    roots = [r for r in expand_roots(a.root or [r"\\jiilserver"]) if r.exists() or print(f"폴더 없음·권한 없음(건너뜀): {r}")]
+    if not a.root:  # 기본: 과거 사업 자료 jiil-past-contracts(웹앱 싱크로율과 같은 폴더) — 회사 서버 공유 폴더는 안 건드림
+        past = Path(os.environ.get("JIIL_REPO") or ROOT.parent / "jiil-past-contracts")
+        a.root = [str(past / "docs" / "raw") if (past / "docs" / "raw").exists() else str(past)]
+        a.all_body = True  # 발주처 공고문·제안요청서·과업지시서라 본문을 모두 읽음
+        print(f"과거 사업 폴더에서 찾음: {a.root[0]}")
+    roots = [r for r in expand_roots(a.root) if r.exists() or print(f"폴더 없음·권한 없음(건너뜀): {r}")]
     if not roots:
         return 2
     OUT.mkdir(exist_ok=True)

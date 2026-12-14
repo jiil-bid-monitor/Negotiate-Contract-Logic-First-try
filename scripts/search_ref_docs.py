@@ -2,7 +2,7 @@
 
 2026-12-14 사용자 요청(사내 '공모 자료 검색 요청서'). **서버 PC에서 실행**, 결과는 output/(회사 자료 — 저장소에 올리지 않음).
 
-    py scripts/search_ref_docs.py                                   # 기본 폴더 \\\\jiilserver\\002 진행프로젝트
+    py scripts/search_ref_docs.py                                   # 기본: 지일서버(\\\\jiilserver) 공유 폴더 전부
     py scripts/search_ref_docs.py --root "D:\\자료" --root "\\\\jiilserver\\001 ..."   # 폴더 여럿
     py scripts/search_ref_docs.py --all-body                        # 제안서가 아닌 문서도 본문까지 읽기(오래 걸림)
 
@@ -137,6 +137,30 @@ def page_ranges(nums: list[int]) -> str:
     return ", ".join(out[:8]) + (" …" if len(out) > 8 else "")
 
 
+def expand_roots(given: list[str]) -> list[Path]:
+    """'\\\\jiilserver'처럼 서버 이름만 주면 그 서버의 공유 폴더를 모두(net view로 목록, $ 공유·프린터 제외)."""
+    out = []
+    for g in given:
+        g = g.rstrip("\\/")
+        m = re.fullmatch(r"\\\\([^\\/]+)", g)
+        if not m:
+            out.append(Path(g))
+            continue
+        import subprocess
+        try:
+            res = subprocess.run(["net", "view", g, "/all"], capture_output=True, timeout=60)
+            text = res.stdout.decode("cp949", "replace")
+        except (OSError, subprocess.SubprocessError) as err:
+            print(f"공유 폴더 목록을 못 읽음 ({err}) — --root 로 공유 폴더를 직접 적어 주세요")
+            continue
+        for line in text.splitlines():
+            mm = re.match(r"(.+?)\s{2,}(Disk|디스크)\b", line)
+            if mm and not mm.group(1).strip().endswith("$"):
+                out.append(Path(f"{g}\\{mm.group(1).strip()}"))
+        print(f"{g} 공유 폴더 {len(out)}개: " + ", ".join(str(p).split("\\")[-1] for p in out))
+    return out
+
+
 def walk(roots: list[Path]):
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
@@ -182,11 +206,9 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
-    roots = [Path(r) for r in (a.root or [r"\\jiilserver\002 진행프로젝트"])]
-    for r in roots:
-        if not r.exists():
-            print(f"폴더 없음: {r}")
-            return 2
+    roots = [r for r in expand_roots(a.root or [r"\\jiilserver"]) if r.exists() or print(f"폴더 없음·권한 없음(건너뜀): {r}")]
+    if not roots:
+        return 2
     OUT.mkdir(exist_ok=True)
     cache_path = OUT / "ref_search_cache.jsonl"
     cache = {}

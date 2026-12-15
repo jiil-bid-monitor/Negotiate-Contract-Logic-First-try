@@ -43,6 +43,10 @@ def main(argv=None) -> int:
     ap.add_argument("--csv", default=str(OUT / "화성_컨소시엄_후보.csv"))
     ap.add_argument("--min-power", type=int, default=1,
                     help="전력설계 요구 공고 참가 최소 횟수(12/14 사용자 — 7117은 설계·감리 통합 업종이라 설계업 공고 참가 기록이 있는 업체만)")
+    ap.add_argument("--max-staff", type=int, default=300,
+                    help="직원 수 상한(12/15 사용자 '중견이면 안 됨' — 엔지니어링업 중소기업 기준은 3년 평균매출 600억 이하라 "
+                         "직원 수로 어림, bizno.net 국민연금 가입자 기준. 0이면 거르지 않음)")
+    ap.add_argument("--seoul-gyeonggi", action="store_true", help="서울·경기 본사만 남김")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -99,14 +103,20 @@ def main(argv=None) -> int:
 
     bcache_path = OUT / "bizno_cache.json"
     bcache = json.loads(bcache_path.read_text(encoding="utf-8")) if bcache_path.exists() else {}
-    rows_out = []
+    rows_out, too_big = [], []
     for c, hits in both:
         bz = digits(c["사업자등록번호"])
         info = bizno_info(bz, bcache)
         rows_out.append([c["사업자등록번호"], c["업체명"], c.get("대표자", ""), info.get("소재지") or c.get("소재지", ""),
                          info.get("전화번호") or c.get("전화번호", ""), info.get("기업규모") or c.get("기업규모", ""),
                          info.get("사업자 상태") or c.get("사업자 상태", ""), ", ".join(hits["조경"]), ", ".join(hits["전력설계"]),
-                         c.get("조경 공고 참가", ""), c.get("전력설계 공고 참가", ""), c.get("1순위", ""), c.get("마지막 참가일", "")])
+                         c.get("조경 공고 참가", ""), c.get("전력설계 공고 참가", ""), c.get("1순위", ""), c.get("마지막 참가일", ""),
+                         info.get("직원수", "")])
+        staff = int(digits(info.get("직원수")) or 0)
+        if a.max_staff and staff > a.max_staff:
+            too_big.append(rows_out.pop())
+        elif a.seoul_gyeonggi and not re.match(r"(서울|경기)", rows_out[-1][3] or ""):
+            rows_out.pop()
     bcache_path.write_text(json.dumps(bcache, ensure_ascii=False), encoding="utf-8")
     near = lambda r: 0 if re.match(r"(서울|경기)", r[3] or "") else 1  # noqa: E731
     closed = lambda r: 1 if re.search(r"폐업|휴업", r[6] or "") else 0  # noqa: E731
@@ -115,10 +125,12 @@ def main(argv=None) -> int:
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["사업자등록번호", "업체명", "대표자", "소재지", "전화번호", "기업규모", "사업자 상태", "조경 업종", "전력 업종",
-                    "조경 공고 참가", "전력설계 공고 참가", "1순위", "마지막 참가일"])
+                    "조경 공고 참가", "전력설계 공고 참가", "1순위", "마지막 참가일", "직원수"])
         w.writerows(rows_out)
     for r in rows_out[:15]:
-        print(f"  {r[1]} | {r[3][:20]} | {r[4]} | {r[5]} | {r[6]}")
+        print(f"  {r[1]} | {r[3][:20]} | {r[4]} | {r[5]} | 직원 {r[13] or '모름'} | {r[6]}")
+    if too_big:
+        print(f"\n직원 {a.max_staff}명 넘어 뺀 업체 {len(too_big)}곳(중견 가능성): " + ", ".join(f"{r[1]}({r[13]})" for r in too_big))
     print(f"\n→ {path}" + (" (한도로 중간에 멈춘 결과)" if stopped else ""))
     return 2 if stopped else 0
 

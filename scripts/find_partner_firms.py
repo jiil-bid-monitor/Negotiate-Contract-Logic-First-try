@@ -90,10 +90,10 @@ def bidders(client: DataGoKrClient, no: str, ord_: str) -> list[dict]:
 
 
 def bizno_info(bz: str, cache: dict) -> dict:
-    if bz in cache:
+    if bz in cache and "직원수" in cache[bz]:  # 12/15 직원수 칸을 더함 — 예전 기록은 다시 조회
         return cache[bz]
-    info = {"소재지": "", "사업자 상태": "", "기업규모": "", "전화번호": ""}
-    keys = {"회사주소": "소재지", "사업자 현재 상태": "사업자 상태", "기업규모": "기업규모", "전화번호": "전화번호"}
+    info = {"소재지": "", "사업자 상태": "", "기업규모": "", "전화번호": "", "직원수": ""}
+    keys = {"회사주소": "소재지", "사업자 현재 상태": "사업자 상태", "기업규모": "기업규모", "전화번호": "전화번호", "종업원수": "직원수"}
     try:
         req = urllib.request.Request(f"https://bizno.net/article/{bz}", headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=30) as r:

@@ -55,13 +55,16 @@ GROUPS = {
     "5. 설계·유지관리": [["공공공간", "공공디자인", "조경", "조형물"],
                      ["주민참여", "의견수렴", "실시설계", "시방서", "공사비", "유지관리", "구조안전성"]],
 }
-DIRECT = ["아리셀", "화일약품", "화성", "화산동", "근로자종합복지관"]
+DIRECT = ["아리셀", "화일약품", "화성시", "화성특례시", "화산동", "근로자종합복지관"]  # '화성'만 두면 띄어쓰기를 지운 '조화성'·'문화 성장'에 걸림(12/15)
 DOC_EXT = {".pdf", ".hwp", ".hwpx", ".pptx", ".docx"}
 BODY_PATH = re.compile(r"제안|발표|PT|ppt", re.I)
 PROPOSAL = re.compile(r"(?<!요청)제안서(?!\s*작성)|기술제안|발표|PT|프레젠테이션|제안\s*\d|_제안|제안_", re.I)
 NOT_PROPOSAL = re.compile(r"제안요청|평가표|평가서|서식|양식|제출서류|접수증|가격제안|정량|과업지시|공고문")
-WIN = re.compile(r"당선|선정|낙찰|우선협상|수주|최종")
+WIN = re.compile(r"당선|우선협상|최종\s*선정|선정(?!\s*(방식|기준|절차|계획|요령))|낙찰")  # '최종(본)'·'선정방식'은 아님(12/15)
 LOSE = re.compile(r"미선정|탈락|불합격|낙선|미당선")
+# 발주처 서식·서약·법령 문장(산업안전 서약서·근로자 권리보호 서약서 등) — 제안요청서마다 들어 있어 검색어에 늘 걸림(12/15) → 이런 줄은 검색에서 뺌
+BOILER = re.compile(r"서약|서식|각서|확약|법률|[법령]\s*[｣」]|시행령|시행규칙|준수|보안|평가위원|배점|입찰|계약상대자|제출서류|별지|별표")
+RFP_BODY = re.compile(r"제안\s*요청서|과업\s*지시서|과업\s*내용서|입찰\s*공고|공\s*고\s*문")
 TOC = re.compile(r"목\s*차|CONTENTS|INDEX", re.I)
 SKIP_DIR = re.compile(r"^(\$RECYCLE|#recycle|@eaDir|System Volume|\.)", re.I)
 PROOF = re.compile(r"계약서|실적증명|준공|완료계|완수계|사용승인|검사(조서|원)|납품")
@@ -70,7 +73,7 @@ SIMILAR = re.compile(r"설계|디자인|기본계획|CPTED|셉테드|안심|범�
 MAX_BYTES = 300 * 1024 * 1024
 MAX_PAGES = 400
 COPY_MAX = 150 * 1024 * 1024
-CACHE_NAME = "ref_search_cache_v2.jsonl"
+CACHE_NAME = "ref_search_cache_v3.jsonl"
 
 
 def norm(s: str) -> str:
@@ -166,7 +169,7 @@ def read_doc(path: Path) -> dict:
         return {"error": str(err)[:120]}
     res = {"pages": len(pages), "paged": paged, "p": [], "toc": [], "toc_pages": [], "cover": [], "chars": sum(len(p) for p in pages)}
     for i, text in enumerate(pages):
-        s = slot_words(norm(text))
+        s = slot_words(norm("\n".join(ln for ln in text.splitlines() if not BOILER.search(ln))))
         if s:
             res["p"].append({"i": i + 1, "s": s, "t": page_title(text)})
         if (i < 10 or not paged) and TOC.search(text or ""):
@@ -174,6 +177,8 @@ def read_doc(path: Path) -> dict:
             if lines or paged:
                 res["toc_pages"].append(i + 1)
             res["toc"] += [x for x in lines if x not in res["toc"]]
+    head = norm("\n".join(pages[:2]))[:600]
+    res["rfp"] = bool(RFP_BODY.search(head))  # 앞쪽에 제안요청서·과업지시서·공고문이라 적힌 문서 = 발주처 문서(제안서 아님)
     if pages:
         res["cover"] = [re.sub(r"\s+", " ", x).strip() for x in pages[0].splitlines() if x.strip()][:40]
     whole = norm("\n".join(pages))
@@ -234,9 +239,9 @@ def project_of(path: Path, root: Path) -> str:
     except ValueError:
         parts = path.parts[:-1]
     for p in parts[:4]:
-        if re.search(r"[가-힣]{2,}", p) and not re.fullmatch(r"\d{4}.{0,6}(프로젝트|사업|년)?", p):
+        if re.search(r"[가-힣]{2,}", p) and not re.fullmatch(r"\d{4}\s*(년도?)?\s*(프로젝트|사업)?", p):
             return p
-    return parts[0] if parts else path.stem
+    return path.stem
 
 
 def year_of(text: str) -> str:
@@ -373,7 +378,8 @@ def main(argv=None) -> int:
                          "error": (body or {}).get("error", ""), "n_pages": (body or {}).get("pages", ""),
                          "toc": (body or {}).get("toc", []) if ok else [], "toc_pages": (body or {}).get("toc_pages", []) if ok else [],
                          "cover": (body or {}).get("cover", []) if ok else [], "chars": (body or {}).get("chars", 0) if ok else 0,
-                         "proposal": bool(PROPOSAL.search(path.name) or PROPOSAL.search(rel)) and not NOT_PROPOSAL.search(path.name)})
+                         "proposal": bool(PROPOSAL.search(path.name) or PROPOSAL.search(rel))
+                         and not NOT_PROPOSAL.search(re.sub(r"[\s_\-.·]", "", path.name)) and not (ok and body.get("rfp"))})
     print(f"파일 {len(all_files)}개 · 맞은 문서 {len(docs)}개 · 새로 읽은 본문 {n_read}개")
 
     tracks, tracks_src = load_tracks(a.orders)
@@ -390,11 +396,12 @@ def main(argv=None) -> int:
     prow = []
     for name, p in projects.items():
         texts = name + " " + " ".join(d["rel"] for d in p["docs"])
+        win_text = name + " " + " ".join(d["path"].name for d in p["docs"] if d["proposal"])
         props = [d for d in p["docs"] if d["proposal"]]
         pool = props or p["docs"]
         best = max(pool, key=lambda d: (sum(len(v) for v in d["page_hits"].values()), len(d["groups"]), d["body"]))
         track = match_track(name, tracks)
-        st = "미선정(이름)" if LOSE.search(texts) else "선정(이름)" if WIN.search(texts) else ""
+        st = "미선정(이름)" if LOSE.search(win_text) else "선정(이름)" if WIN.search(win_text) else ""
         if track and not st.startswith("미선정"):
             st = "수주(회사 실적 목록)"
         org = str(track.get("발주기관") or "") if track else ""

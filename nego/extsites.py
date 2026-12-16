@@ -16,6 +16,7 @@ import os
 import re
 from dataclasses import replace
 from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
 import requests
 
@@ -174,26 +175,35 @@ def fetch_d2b(api: ApiConfig, begin: datetime, end: datetime) -> list[Notice]:
     return out
 
 
-def fetch_kepco(begin: datetime, end: datetime, session: requests.Session | None = None) -> list[Notice]:
-    s = session or requests.Session()
-    html = s.get(KEPCO_LIST_URL, headers=_UA, timeout=30).text
-    m = re.search(r'name="_csrf" content="([^"]+)"', html)
+_KEPCO_COMMON = "smartsuit.ui.etnajs.cmmn.CommonController"
+_KEPCO_MENU = {"action": _KEPCO_COMMON, "method": "saveCurrentMenuCode", "data": ["JPA30500"], "type": "rpc", "tid": 1}
+
+
+def _kepco_headers(s: requests.Session, timeout: float = 30) -> dict[str, str]:
+    """통합공고 화면을 열어 세션 쿠키와 보안 토큰(_csrf)을 받는다."""
+    m = re.search(r'name="_csrf" content="([^"]+)"', s.get(KEPCO_LIST_URL, headers=_UA, timeout=timeout).text)
     if not m:
         raise RuntimeError("통합공고 화면에서 보안 토큰(_csrf)을 못 찾음 — 사이트가 바뀌었을 수 있음")
-    headers = {**_UA, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest",
-               "X-CSRF-TOKEN": m.group(1), "Referer": KEPCO_LIST_URL}
+    return {**_UA, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "X-CSRF-TOKEN": m.group(1), "Referer": KEPCO_LIST_URL}
+
+
+def _kepco_call(s: requests.Session, headers: dict, action: str, method: str, arg, timeout: float = 60):
+    """화면처럼 메뉴를 먼저 연 뒤 부른다 — 메뉴 없이 부르면 401."""
+    res = s.post(f"{KEPCO_SITE}/router", json=[_KEPCO_MENU, {"action": action, "method": method, "data": [arg], "type": "rpc", "tid": 2}],
+                 headers=headers, timeout=timeout)
+    res.raise_for_status()
+    return next((r.get("result") for r in res.json() if r.get("tid") == 2), None)
+
+
+def fetch_kepco(begin: datetime, end: datetime, session: requests.Session | None = None) -> list[Notice]:
+    s = session or requests.Session()
+    headers = _kepco_headers(s)
     out: list[Notice] = []
     for page in range(1, 60):
-        calls = [  # 화면처럼 메뉴를 먼저 연 뒤 목록 — 메뉴 없이 부르면 401
-            {"action": "smartsuit.ui.etnajs.cmmn.CommonController", "method": "saveCurrentMenuCode", "data": ["JPA30500"], "type": "rpc", "tid": 1},
-            {"action": "smartsuit.ui.etnajs.spt.joinpublicannouncement.sp.JoinPublicAnnounceController", "method": "getPageList",
-             "data": [{"searchDateType": "NoticeDateTime", "searchType": "", "fromSearchDate": begin.strftime("%Y-%m-%dT00:00:00"),
-                       "toSearchDate": end.strftime("%Y-%m-%dT00:00:00"), "totalCount": None, "page": page,
-                       "start": (page - 1) * KEPCO_PAGE, "limit": KEPCO_PAGE}], "type": "rpc", "tid": 2},
-        ]
-        res = s.post(f"{KEPCO_SITE}/router", json=calls, headers=headers, timeout=60)
-        res.raise_for_status()
-        result = next((r.get("result") for r in res.json() if r.get("tid") == 2), None)
+        result = _kepco_call(s, headers, "smartsuit.ui.etnajs.spt.joinpublicannouncement.sp.JoinPublicAnnounceController", "getPageList", {
+            "searchDateType": "NoticeDateTime", "searchType": "", "fromSearchDate": begin.strftime("%Y-%m-%dT00:00:00"),
+            "toSearchDate": end.strftime("%Y-%m-%dT00:00:00"), "totalCount": None, "page": page,
+            "start": (page - 1) * KEPCO_PAGE, "limit": KEPCO_PAGE})
         if not isinstance(result, dict) or "records" not in result:
             raise RuntimeError(f"통합공고 목록 응답 모양이 다름 — 사이트가 바뀌었을 수 있음 ({str(result)[:120]})")
         out += [kepco_notice(r) for r in result["records"]]
@@ -311,4 +321,25 @@ def d2b_attachments(session: requests.Session, notice: Notice, timeout: float = 
         {"seq": f"d2b{i}", "file_name": name, "url": f"{D2B_SITE}{path}",
          "ext": name.rsplit(".", 1)[-1].lower() if "." in name else "", "referer": view_url}
         for i, (name, path) in enumerate(parse_d2b_links(view.text), 1)
+    ]
+
+
+# ── 한국전력공사 첨부 (로그인 없음 — 공고 기본정보의 첨부 묶음 번호 → 첨부 목록 → downloadAttachment.do, 같은 세션으로 받음) ──
+
+def kepco_attachments(session: requests.Session, notice: Notice, timeout: float = 15.0) -> list[dict[str, str]]:
+    rid = (notice.raw or {}).get("id")
+    if not rid:
+        return []
+    try:
+        headers = _kepco_headers(session, timeout)
+        info = _kepco_call(session, headers, "smartsuit.ui.etnajs.pro.rfx.sp.BidDetailController", "findBidBasicInfo", rid, timeout) or {}
+        group = info.get("attachFileGroupId") if isinstance(info, dict) else None
+        files = _kepco_call(session, headers, _KEPCO_COMMON, "getAttachments", {"groupId": group}, timeout) if group else []
+    except (requests.RequestException, RuntimeError, ValueError) as err:
+        log.debug("한국전력공사 첨부 조회 실패 %s: %s", notice.notice_no, err)
+        return []
+    return [
+        {"seq": f"kepco{i}", "file_name": f.get("name") or "", "url": f"{KEPCO_SITE}/downloadAttachment.do?{urlencode({'id': f['id']})}",
+         "ext": (f.get("extension") or "").lower(), "referer": KEPCO_LIST_URL}
+        for i, f in enumerate(files if isinstance(files, list) else [], 1) if f.get("id")
     ]

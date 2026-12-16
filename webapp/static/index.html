@@ -3102,7 +3102,10 @@ const mdOf = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
  * 세부품명 보기에서도 협상·수의계약 등 탭이 걸리게. 예전엔 이 칸이 탭 값 하나(cat=product)라 다른 탭을 누르면 빠져나왔음)
  */
 let prodView = false;
-const catPass = (n) => filters.cat === "all" || categoryOf(n) === filters.cat;
+// '나라장터 외' 탭 = 국방전자조달·한국전력공사·한국수자원공사에서 가져온 공고(낙찰방법이 아니라 사이트로 거름) —
+// 그 공고는 협상·입찰 탭에도 그대로 있음(2026-12-16 사용자 요청)
+const EXT_CAT = "나라장터 외";
+const catPass = (n) => filters.cat === "all" || (filters.cat === EXT_CAT ? !!n.source : categoryOf(n) === filters.cat);
 
 /**
  * 공고 대분류 탭 — 낙찰방법 하나로만 나눈다(2026-11-18 사용자 결정 — 예전 '용역' 탭은 업무 구분이라 기준이 섞였음).
@@ -3435,14 +3438,14 @@ function applyFilters() {
   // 세부품명 보기에선 탭 건수도 그 공고들(목록 안·밖) 기준
   const tabBase = prodView ? [...productIn, ...outsideShown()] : items;
   const catTab = ([v, note, sub]) => {
-    const n = v === ARCH_CAT ? lastArch.length : v === "all" ? tabBase.length : tabBase.filter((x) => categoryOf(x) === v).length;
+    const n = v === ARCH_CAT ? lastArch.length : v === "all" ? tabBase.length : tabBase.filter((x) => (v === EXT_CAT ? !!x.source : categoryOf(x) === v)).length;
     const label = v === "all" ? "전체" : v;
     const off = v === "사전규격" && !includePre();
     return `<button type="button" role="tab" class="cat-tab ${filters.cat === v ? "on" : ""}" aria-selected="${filters.cat === v}" data-cat="${v}" ${off ? "disabled" : ""}>` +
       `<span class="cat-name">${esc(label)}<span class="n">${num(n)}</span></span></button>`;
   };
   const prodN = productIn.length + outsideShown().length;
-  $("catTabs").innerHTML = `<div class="cat-main">${[["all", null, null], ...CATEGORIES, [ARCH_CAT, null, null]].map(catTab).join("")}</div>` +
+  $("catTabs").innerHTML = `<div class="cat-main">${[["all", null, null], ...CATEGORIES, [EXT_CAT, null, null], [ARCH_CAT, null, null]].map(catTab).join("")}</div>` +
     `<button type="button" role="tab" class="cat-prod ${prodView ? "on" : ""}" aria-pressed="${prodView}" data-cat="product">` +
     `세부품명 공고<span class="n">${num(prodN)}</span> <span aria-hidden="true">${prodView ? "✕" : "→"}</span></button>`;
   $("filters").innerHTML = [

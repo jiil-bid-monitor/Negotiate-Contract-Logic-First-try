@@ -99,7 +99,8 @@ YEAR_DIR = re.compile(r"(?:19|20)\d{2}")
 
 def project_of(root: Path, f: Path) -> tuple[str, str]:
     """(연도, 사업 폴더 이름) — 맨 위 폴더가 연도면 그 아래 폴더가 사업, 아니면 맨 위 폴더가 사업."""
-    parts = f.relative_to(root).parts[:-1]
+    import unicodedata
+    parts = [unicodedata.normalize("NFC", x) for x in f.relative_to(root).parts[:-1]]
     if not parts:
         return "", f.stem
     m = YEAR_DIR.search(parts[0])
@@ -117,9 +118,21 @@ def rank_folder_rfps(index, text: str, title: str, root: Path, top: int) -> int:
     if not mine_tags:
         print("이 공고의 과업 프로필을 만들지 못했습니다.")
         return 1
-    files = [f for f in root.rglob("*") if f.is_file() and f.suffix.lower() in DOC_EXT
-             and not f.name.startswith("~$") and RFP_NAME.search(f.name)]
-    print(f"RFP 이름 파일 {len(files)}개 읽는 중 …")
+    import os
+    import unicodedata
+    files, total, by_ext = [], 0, {}
+    # 구글 드라이브 공유 폴더(바로가기)도 들어가게 followlinks, 맥에서 올린 파일 이름(자모 분리)은 NFC로 맞춰 비교
+    for dirpath, _dirs, names in os.walk(root, followlinks=True):
+        for name in names:
+            total += 1
+            f = Path(dirpath) / name
+            ext = f.suffix.lower()
+            by_ext[ext] = by_ext.get(ext, 0) + 1
+            nfc = unicodedata.normalize("NFC", name)
+            if ext in DOC_EXT and not nfc.startswith("~$") and RFP_NAME.search(nfc):
+                files.append(f)
+    top_ext = ", ".join(f"{e or '(없음)'} {n}" for e, n in sorted(by_ext.items(), key=lambda x: -x[1])[:8])
+    print(f"폴더 안 파일 {total}개({top_ext}) · RFP 이름 파일 {len(files)}개 읽는 중 …")
     best: dict[tuple[str, str], dict] = {}
     failed = 0
     for n, f in enumerate(files, 1):
@@ -149,7 +162,7 @@ def rank_folder_rfps(index, text: str, title: str, root: Path, top: int) -> int:
                 break
         best[key] = {"연도": key[0], "사업 폴더": key[1], "유사도": round(s, 3),
                      "겹친 과업": ", ".join(k.split("/", 1)[1] for k in shared[:12]),
-                     "근거 원문": "\n".join(lines), "파일": f.name, "경로": str(f)}
+                     "근거 원문": "\n".join(lines), "파일": unicodedata.normalize("NFC", f.name), "경로": str(f)}
     rows = sorted(best.values(), key=lambda r: -r["유사도"])
     for i, r in enumerate(rows, 1):
         r["순위"] = i

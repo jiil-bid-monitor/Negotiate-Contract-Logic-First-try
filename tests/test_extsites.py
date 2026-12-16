@@ -81,6 +81,18 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(extsites.kwater_notice({**KWATER_ROW, "cntrctDivNm": "내자"}).work_type, "물품")
 
 
+
+class TestD2bKey(unittest.TestCase):
+    def test_encoded_and_decoded_keys_both_work(self):
+        from nego.http_client import ApiConfig
+        seen = []
+        with mock.patch.object(extsites, "DataGoKrClient") as client:
+            client.side_effect = lambda cfg: seen.append(cfg.service_key) or mock.Mock(fetch_all_pages=lambda *a: [])
+            for key in ("ab%2Bc%3D", "ab+c="):
+                with mock.patch.dict("os.environ", {"D2B_SERVICE_KEY": key}):
+                    extsites.fetch_d2b(ApiConfig(service_key="nara"), datetime(2026, 12, 15), datetime(2026, 12, 16))
+        self.assertEqual(seen, ["ab+c=", "ab+c="])
+
 class TestCollect(unittest.TestCase):
     def test_one_site_failing_keeps_others_and_zero_rows_warns(self):
         good = [extsites.kwater_notice(KWATER_ROW)]

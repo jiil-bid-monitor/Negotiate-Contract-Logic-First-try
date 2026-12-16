@@ -16,7 +16,7 @@ import os
 import re
 from dataclasses import replace
 from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import requests
 
@@ -159,7 +159,8 @@ def kwater_notice(row: dict) -> Notice:
 
 
 def fetch_d2b(api: ApiConfig, begin: datetime, end: datetime) -> list[Notice]:
-    key = os.environ.get("D2B_SERVICE_KEY", "").strip() or api.service_key
+    # 포털 키는 인코딩·디코딩 두 모양 — 어느 쪽을 넣어도 되게 푼다(디코딩 키엔 %가 없어 그대로)
+    key = unquote(os.environ.get("D2B_SERVICE_KEY", "").strip() or api.service_key)
     client = DataGoKrClient(replace(api, service_key=key, max_retries=1, retry_delays=(), num_of_rows=100))
     out: list[Notice] = []
     for operation, title_key, amount_key in D2B_LISTS:

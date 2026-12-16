@@ -175,5 +175,17 @@ class TestAttachmentsAndStore(unittest.TestCase):
         self.assertEqual((back[0].title, back[0].source, back[0].bid_deadline), (n.title, "한국전력공사", n.bid_deadline))
 
 
+
+class TestD2bTab(unittest.TestCase):
+    def test_source_reaches_card_and_tab(self):
+        """실제 공고 탭의 '국방전자조달' 탭(2026-12-16 사용자 요청) — 카드 자료에 사이트가 실리고, 탭은 그 사이트로 거른다."""
+        from webapp import mview
+        self.assertEqual(mview.item({"source": "국방전자조달", "notice_no": "X"}, {})["source"], "국방전자조달")
+        html = (Path(__file__).resolve().parent.parent / "webapp" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('const D2B_CAT = "국방전자조달";', html)
+        self.assertIn("[D2B_CAT, null, null]", html)
+        self.assertIn('"source": getattr(n, "source", None)',
+                      (Path(__file__).resolve().parent.parent / "webapp" / "collect.py").read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()

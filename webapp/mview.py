@@ -157,6 +157,7 @@ def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any]
         "qual": c.get("qualification") or {},
         "textFlags": c.get("text_flags") or [],
         "linkedSystem": c.get("linked_system"),
+        "source": c.get("source"),
         "linkedBidNotices": c.get("linked_bid_notices") or [],
         "attachmentCount": c.get("attachment_count"),
         "hasAttachmentText": bool(c.get("has_attachment_text")),

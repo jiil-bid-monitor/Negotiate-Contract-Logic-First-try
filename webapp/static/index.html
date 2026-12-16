@@ -2139,6 +2139,7 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 @media (min-width: 641px) { #liveTools .tab-search { min-width: 240px; } }
 .topbar .brand-text h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* 실제 글꼴이 넓어도 위 띠는 한 줄 */
 .meta-old { color: var(--warn); font-weight: 600; }
+.meta-auto { color: var(--brand); font-weight: 600; }
 
 /* ── 2026-11-25 사용자: 바로가기 아이콘은 위 띠 맨 오른쪽, 참가·보류 버튼 작게, 싱크로율은 막대와 함께 ── */
 .topbar .top-links { margin-left: 0; order: 99; }
@@ -3027,6 +3028,7 @@ async function loadNotices(refresh) {
     // 투찰 계산기·정량평가서는 서버 PC에서만 — 투찰 기록이 두 곳에 쌓이지 않게, 정량평가서는 NAS에 OCR이 없어서 (11/11 사용자 결정)
     document.querySelectorAll('.tabs [data-tab="calc"], .tabs [data-tab="quant"]').forEach((b) => { b.hidden = viewer; });
     if (data.empty) {
+      LIVE_RUN = 0;  // 결과가 아직 없음 — 첫 결과가 생기면 10초 확인(checkServerBoot)이 목록을 받게
       $("loadState").textContent = "";
       $("liveMeta").innerHTML = viewer ? "아직 받은 수집 결과가 없습니다. 서버 PC 화면에서 수집하면 끝난 뒤 여기에 나타납니다."
         : "아직 수집한 결과가 없습니다. 기간을 고르고 <b>나라장터에서 불러오기</b>를 누르세요.";
@@ -3038,9 +3040,11 @@ async function loadNotices(refresh) {
     // 한 줄만 — 마지막 수집 시각과 조회 기간 (2026-11-18 사용자 결정, 받은 공고 수·싱크로율 건수는 뺌)
     // 화면엔 짧게만 — '최근 갱신'·'이전 공고'(2026-11-25 사용자: 정확한 시간은 필요 없음, 커서를 대도 설명 상자 없음)
     const stale = data.format !== data.resultFormat;
-    $("liveMeta").innerHTML =
-      (stale ? `<span class="meta-old">이전 공고</span>` : "") +
-      (data.prespecError ? `${stale ? " · " : ""}<span style="color:var(--warn)">사전규격 조회 실패</span>` : "") +
+    // 지금 목록이 자동 수집 결과면 '17시 자동 수집됨'(12/16 사용자 요청) — 버튼으로 다시 불러오면 사라짐
+    const auto = /^\d\d:/.test(data.autoAt || "") ? `<span class="meta-auto">${+data.autoAt.slice(0, 2)}시 자동 수집됨</span>` : "";
+    $("liveMeta").innerHTML = auto +
+      (stale ? `${auto ? " · " : ""}<span class="meta-old">이전 공고</span>` : "") +
+      (data.prespecError ? `${stale || auto ? " · " : ""}<span style="color:var(--warn)">사전규격 조회 실패</span>` : "") +
       Object.keys(data.externalErrors || {}).map((s) => ` <span style="color:var(--warn)">${esc(s)} 조회 확인 필요</span>`).join("") +
       // 서버 PC 화면 — NAS로 보낸 결과 (실패하면 서버가 1분마다 다시 시도한다)
       (data.push?.error ? `<br><span style="color:var(--urgent)">NAS로 보내지 못함: ${esc(data.push.error)} (1분마다 다시 시도)</span>` : "");

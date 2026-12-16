@@ -26,6 +26,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--to", type=Path, default=DEFAULT)
     a = ap.parse_args(argv)
+    try:
+        import sys
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
     for name in FOLDERS:
         d = a.to / name
         made = not d.exists()

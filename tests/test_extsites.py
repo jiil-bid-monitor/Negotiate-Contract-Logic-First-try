@@ -81,6 +81,18 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(extsites.kwater_notice({**KWATER_ROW, "cntrctDivNm": "내자"}).work_type, "물품")
 
 
+
+class TestD2bKey(unittest.TestCase):
+    def test_encoded_and_decoded_keys_both_work(self):
+        from nego.http_client import ApiConfig
+        seen = []
+        with mock.patch.object(extsites, "DataGoKrClient") as client:
+            client.side_effect = lambda cfg: seen.append(cfg.service_key) or mock.Mock(fetch_all_pages=lambda *a: [])
+            for key in ("ab%2Bc%3D", "ab+c="):
+                with mock.patch.dict("os.environ", {"D2B_SERVICE_KEY": key}):
+                    extsites.fetch_d2b(ApiConfig(service_key="nara"), datetime(2026, 12, 15), datetime(2026, 12, 16))
+        self.assertEqual(seen, ["ab+c=", "ab+c="])
+
 class TestCollect(unittest.TestCase):
     def test_one_site_failing_keeps_others_and_zero_rows_warns(self):
         good = [extsites.kwater_notice(KWATER_ROW)]
@@ -128,12 +140,31 @@ class TestLinkPrespecs(unittest.TestCase):
 
 
 class TestAttachmentsAndStore(unittest.TestCase):
-    def test_only_d2b_fetches_site_attachments(self):
-        with mock.patch.object(extsites, "d2b_attachments", return_value=[{"seq": "d2b1", "file_name": "과업지시서.hwp", "url": "u"}]) as d2b:
+    def test_site_attachments_by_source(self):
+        with mock.patch.object(extsites, "d2b_attachments", return_value=[{"seq": "d2b1", "file_name": "과업지시서.hwp", "url": "u"}]) as d2b, \
+                mock.patch.object(extsites, "kepco_attachments", return_value=[{"seq": "kepco1", "file_name": "시방서.hwp", "url": "k"}]) as kp:
             self.assertEqual(attachments_for(extsites.kwater_notice(KWATER_ROW), None), [])
             got = attachments_for(extsites.d2b_notice(D2B_FACILITY, "cntrwkNm", "baseAmnt"), None)
+            got_kp = attachments_for(extsites.kepco_notice(KEPCO_REC), None)
         self.assertEqual([a["file_name"] for a in got], ["과업지시서.hwp"])
-        self.assertEqual(d2b.call_count, 1)
+        self.assertEqual([a["file_name"] for a in got_kp], ["시방서.hwp"])
+        self.assertEqual((d2b.call_count, kp.call_count), (1, 1))
+
+    def test_kepco_attachments_follow_group_id(self):
+        """기본정보의 첨부 묶음 번호로 목록을 받고, 받기 주소는 번호(이미 %로 바뀐 글자)를 한 번 더 바꿔 넣는다(12/16 실측에서 받아짐)."""
+        calls = []
+
+        def fake_call(s, headers, action, method, arg, timeout=60):
+            calls.append((method, arg))
+            if method == "findBidBasicInfo":
+                return {"attachFileGroupId": "G1"}
+            return [{"id": "AB%2BC", "name": "1. 입찰공고문.hwp", "extension": "hwp"}, {"name": "번호 없음"}]
+
+        with mock.patch.object(extsites, "_kepco_headers", return_value={}), mock.patch.object(extsites, "_kepco_call", fake_call):
+            got = extsites.kepco_attachments(None, extsites.kepco_notice({**KEPCO_REC, "id": "R1"}))
+        self.assertEqual(calls, [("findBidBasicInfo", "R1"), ("getAttachments", {"groupId": "G1"})])
+        self.assertEqual(got[0]["url"], "https://srm.kepco.net/downloadAttachment.do?id=AB%252BC")
+        self.assertEqual((len(got), got[0]["ext"], got[0]["file_name"]), (1, "hwp", "1. 입찰공고문.hwp"))
 
     def test_store_round_trip_keeps_site_notice(self):
         n = extsites.kepco_notice(KEPCO_REC)

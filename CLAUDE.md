@@ -127,7 +127,7 @@
 - 실패해도 멈추지 않음: 사이트마다 `stats.external_errors`(조회 실패, 하루 넘는 기간에 평일이 끼었는데 0건) → 텔레그램 보고 머리 경고·개발자 방 알림(CLI)·웹앱 수집 줄 '○○ 조회 확인 필요'.
 - 중복: 한전은 나라장터와 겹침 0(10/6~11/2 대조), 수자원공사는 **사전규격만 나라장터·본공고는 자체 사이트**(36건) → 같은 공고명 + 기관이면 사전규격을 '본공고 게시됨'으로,
   국방은 사전규격 참조번호 PS연도·부호·판단번호 = 본공고 요구년도·발주기관 부호·판단번호(`extsites.link_prespecs`). 국방 본공고는 나라장터에 연계로 안 들어옴(확인).
-- 첨부: 국방전자조달만 받음(목록 JSON → 상세 화면 → downloadSes, 로그인 없음 — 공고문·과업지시서 zip/hwp), 수자원공사는 첨부 목록까지만(내려받기 방식 못 뚫음), 한전은 안 봄.
+- 첨부: 국방전자조달(목록 JSON → 상세 화면 → downloadSes, 로그인 없음 — 공고문·과업지시서 zip/hwp)·**한전(같은 날 이어서, 브랜치 `claude/kepco-attachments`** — 공고 기본정보 `BidDetailController.findBidBasicInfo`의 `attachFileGroupId` → `CommonController.getAttachments({groupId})` → `downloadAttachment.do?id=`, 로그인 없음 — 공고문·시방서)은 받음. 수자원공사는 첨부 목록(`selectBidPblancDtl.do` atchflList)까지만 — 내려받기(`/sc/file/downloadAtchFileOne.do`)는 전용 프로그램(라온K)을 거쳐 `data` 칸으로 보내면 서버가 응답 없이 멈춤, 다른 칸은 '데이터 없음'.
   국방 시설 상세 API엔 면허제한·지역제한·하한율도 있음(안 씀 — 공고마다 1번씩 더 불러 하루 100번 한도에 걸림, 운영계정 신청 뒤).
 - 시험 `tests/test_extsites.py`. 서버 코드 바뀜 — 웹앱 다시 켜기. **서버 PC `.env`·GitHub Secrets에 `D2B_SERVICE_KEY`(활용신청한 키) 필요** — 없으면 '국방전자조달 조회 실패' 경고.
 

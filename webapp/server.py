@@ -619,7 +619,8 @@ def make_handler(app: App):
                 # 서버 PC에서 열린 화면이 있다는 표시 — 아이콘(start.sh)이 이 표시로 새 탭을 열지 정함(12/07)
                 self._local_mark(".webapp_local_ping")
                 # run = 최신 수집 결과 번호 — 열린 화면이 새 결과(자동 수집·NAS로 받은 결과)를 알고 목록을 다시 받는다(12/16)
-                return self._json({"boot": app.boot, "run": co.store.run_id_if_exists()})
+                # job = 수집 중 — 열린 화면도 자동 수집 진행('수집 중 N%')을 보임(12/16 사용자 요청)
+                return self._json({"boot": app.boot, "run": co.store.run_id_if_exists(), "job": co.collector.job.running})
             if url.path == "/api/participation":
                 if app.team_remote:
                     return self._remote_participation("GET", co=co)

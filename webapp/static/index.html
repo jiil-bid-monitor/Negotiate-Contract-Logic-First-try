@@ -7860,10 +7860,12 @@ async function checkServerBoot() {
   try {
     const r = await fetch("/api/ping", { cache: "no-store" });
     if (!r.ok) return;
-    const { boot, run } = await r.json();
+    const { boot, run, job } = await r.json();
     if (!boot) return;
     if (SERVER_BOOT === null) SERVER_BOOT = boot;
     else if (boot !== SERVER_BOOT) BOOT_CHANGED = true;
+    // 자동 수집 등 다른 데서 시작한 수집 — 버튼으로 불러올 때처럼 '수집 중 N%', 끝나면 목록을 받음(12/16)
+    if (job && !jobTimer && !BOOT_CHANGED) watchJob(null, false);
     // 새 수집 결과(자동 수집·NAS로 받은 결과)가 생기면 목록만 다시 받음 — 필터·판단은 그대로(12/16), 같은 결과는 한 번만
     if (run && LIVE_RUN != null && run !== LIVE_RUN && run !== PING_RUN && !jobTimer && !busyTyping() && !BOOT_CHANGED) {
       PING_RUN = run;

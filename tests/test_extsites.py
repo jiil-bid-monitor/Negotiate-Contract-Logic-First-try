@@ -178,12 +178,13 @@ class TestAttachmentsAndStore(unittest.TestCase):
 
 class TestD2bTab(unittest.TestCase):
     def test_source_reaches_card_and_tab(self):
-        """실제 공고 탭의 '국방전자조달' 탭(2026-12-16 사용자 요청) — 카드 자료에 사이트가 실리고, 탭은 그 사이트로 거른다."""
+        """수집 공고 탭의 '나라장터 외' 탭(2026-12-16 사용자 요청 — 세 사이트를 한 탭으로) — 카드 자료에 사이트가 실리고, 탭은 사이트가 있는 공고만."""
         from webapp import mview
         self.assertEqual(mview.item({"source": "국방전자조달", "notice_no": "X"}, {})["source"], "국방전자조달")
         html = (Path(__file__).resolve().parent.parent / "webapp" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('const D2B_CAT = "국방전자조달";', html)
-        self.assertIn("[D2B_CAT, null, null]", html)
+        self.assertIn('const EXT_CAT = "나라장터 외";', html)
+        self.assertIn("filters.cat === EXT_CAT ? !!n.source", html)
+        self.assertIn("[EXT_CAT, null, null]", html)
         self.assertIn('"source": getattr(n, "source", None)',
                       (Path(__file__).resolve().parent.parent / "webapp" / "collect.py").read_text(encoding="utf-8"))
 

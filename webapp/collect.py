@@ -201,7 +201,7 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         "attachment_count": len(n.attachments),
         # 규격서가 다른 조달시스템(국방전자조달)에 있는 공고 — 카드에 "국방전자조달에서 확인" 칩
         "linked_system": n.linked_system,
-        "source": getattr(n, "source", None),  # 나라장터 밖 사이트(국방전자조달 등) — 실제 공고 탭의 사이트 탭(2026-12-16)
+        "source": getattr(n, "source", None),  # 나라장터 밖 사이트(국방전자조달 등) — 수집 공고 탭의 '나라장터 외' 탭(2026-12-16)
         # 첨부의 "사업 범위" 목록 — 검토 필요 카드의 과업 유사 팝업에 보여준다(없으면 빈 목록)
         "scope_items": extract_scope_items(candidate.attachment_text)[:10] if has_text else [],
         "sync": sync,

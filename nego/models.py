@@ -63,6 +63,8 @@ class Notice:
     opinion_deadline: str | None = None
     # 사전규격이 이미 본공고로 나갔으면 그 입찰공고번호들
     linked_bid_notices: list[str] = field(default_factory=list)
+    # 나라장터 밖 사이트 공고(`nego.extsites` — 국방전자조달·한국전력공사·한국수자원공사). None = 나라장터
+    source: str | None = None
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -77,6 +79,8 @@ class Notice:
         10/12 실응답 진단: 응답에 d2b 주소 칸은 없고, 국방 기관 사전규격은 참조번호(refNo)가 "PS2026…"로 왔다. 그래서
         ① 응답 어느 칸에든 d2b.go.kr 주소가 있으면 그 주소 ② 첨부가 0건이고 참조번호가 PS…이거나 국방 기관이면 d2b 사전규격 목록.
         """
+        if self.source:  # 다른 사이트에서 가져온 공고 — 카드에 '○○에서 확인' 칩과 그 사이트 주소
+            return {"name": self.source, "url": self.detail_url or ""}
         for value in self.raw.values():
             if isinstance(value, str):
                 m = _D2B_URL.search(value)

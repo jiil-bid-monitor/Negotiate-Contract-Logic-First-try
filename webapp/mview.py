@@ -256,6 +256,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
         "collected": {"bid": max(0, (stats.get("fetched") or 0) - (stats.get("prespec_fetched") or 0)),
                       "pre": stats.get("prespec_fetched") or 0},
         "prespecError": stats.get("prespec_error"),
+        "externalErrors": stats.get("external_errors") or {},
         "keywords": payload.get("keywords") or [],
         "error": None,
     }

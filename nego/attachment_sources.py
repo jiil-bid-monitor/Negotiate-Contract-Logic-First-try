@@ -223,6 +223,10 @@ def attachments_for(
     notice: "Notice", session: requests.Session, client: "DataGoKrClient | None" = None
 ) -> list[dict[str, str]]:
     """읽을 첨부 전부를 과업 문서 순서로 — 공고 첨부 + 연결 사전규격 첨부 + (첨부 없는 군 기관 사전규격이면) d2b 첨부."""
+    if getattr(notice, "source", None):  # 나라장터 밖 사이트 공고 — 지금은 국방전자조달만 첨부를 받음(한전·수자원공사는 아직)
+        from .extsites import D2B, d2b_attachments as d2b_bid_attachments
+
+        return order_attachments(d2b_bid_attachments(session, notice) if notice.source == D2B else [])
     items = list(notice.attachments) + linked_prespec_attachments(client, notice)
     if not notice.attachments and notice.kind == "사전규격":
         items += d2b_attachments(session, notice)

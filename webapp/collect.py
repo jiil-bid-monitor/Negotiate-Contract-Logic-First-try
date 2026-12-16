@@ -328,7 +328,7 @@ def start_auto(collector: "Collector", days: int = 7) -> None:
             if not key:
                 continue
             try:
-                collector.start(days=days, attachments=True, ai=False, categories=None, prespec=True)
+                collector.start(days=days, attachments=True, ai=False, categories=None, prespec=True, auto=key[-5:])
                 log.info("자동 수집 시작 (%s)", key)
             except OtherCompanyBusy:
                 continue
@@ -361,8 +361,8 @@ class Collector:
         self.company_name = ""
 
     def start(self, days: int | None, attachments: bool, ai: bool, categories: list[str] | None,
-              prespec: bool = True, begin: str | None = None, end: str | None = None) -> Job:
-        """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, 아니면 최근 `days`일."""
+              prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None) -> Job:
+        """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, 아니면 최근 `days`일. `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨')."""
         period = None
         if begin or end:
             period = custom_period(begin or "", end or "", datetime.now())
@@ -379,7 +379,7 @@ class Collector:
             self.job = Job(running=True, started_at=datetime.now().isoformat(timespec="seconds"),
                            params={"days": days, "begin": begin if period else None, "end": end if period else None,
                                    "attachments": attachments, "ai": ai, "prespec": prespec,
-                                   "categories": sorted(cats) if cats else None})
+                                   "categories": sorted(cats) if cats else None, "auto": auto})
         threading.Thread(target=self._work, args=(self.job, days, attachments, ai, cats, prespec, period),
                          daemon=True).start()
         return self.job

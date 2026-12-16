@@ -249,6 +249,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
         "periodBegin": stats.get("period_begin"),
         "periodEnd": stats.get("period_end"),
         "periodLabel": label,
+        "autoAt": params.get("auto"),  # 자동 수집 회차 "17:00" — 화면 '17시 자동 수집됨'(12/16)
         "items": items,
         "archItems": arch,
         "titleExcludedItems": review,

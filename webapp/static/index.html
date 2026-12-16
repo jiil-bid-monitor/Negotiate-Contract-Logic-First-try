@@ -452,6 +452,7 @@ body.picking { overflow: hidden; }
 .notice.live .badge.qual.ok, .notice.live .badge.qual.okb { background: var(--brand-tint); }
 .notice.live .due-tag { border-radius: 4px; }
 .badge.renotice { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); font-weight: 600; }
+.badge.new-notice { background: var(--urgent); color: var(--on-urgent); border-color: var(--urgent); font-weight: 700; }
 .notice.live .part { margin-top: 14px; }
 .part-owner .pbtn { margin-left: 6px; }
 /* 대화창이 열려 있으면 "대화 N건" 버튼을 눌린 모양으로 */
@@ -2959,6 +2960,30 @@ function spanLabel(data) {
   return "";
 }
 
+// '새 공고' 칩(2026-12-16 사용자 요청: 한 번 볼 때만) — 이 브라우저가 아직 화면에서 못 본 공고에만. 칩이 화면에 다 보이면 본 것으로 적어 두고
+// 다음에 목록을 새로 받을 때(새 수집·F5) 지움. 이 브라우저에 기록이 처음이면 지금 목록은 다 본 것으로(전부 '새 공고'가 되지 않게)
+const SEEN_KEY = "seen-notices:" + CO;
+let LIVE_RUN = null, NEW_NOW = new Set();
+function readSeen() { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY)); return Array.isArray(v) ? v : null; } catch { return null; } }
+function saveSeen(nos) { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...nos])); } catch { /* 저장 못 하면 표시만 */ } }
+function markNewNotices(runId, lists) {
+  if (runId === LIVE_RUN) return;  // 같은 결과를 다시 그릴 땐 칩 그대로
+  LIVE_RUN = runId;
+  const nos = new Set(lists.flat().map((n) => n.noticeNo).filter(Boolean));
+  const had = new Set(readSeen() || nos);
+  NEW_NOW = new Set([...nos].filter((no) => !had.has(no)));
+  saveSeen([...nos].filter((no) => had.has(no)));  // 목록에서 빠진 공고는 기록에서도 빼 쌓이지 않게
+}
+const newBadge = (n) => NEW_NOW.has(n.noticeNo) ? `<span class="badge new-notice" data-new-no="${esc(n.noticeNo)}">새 공고</span>` : "";
+const seenIo = new IntersectionObserver((es) => {
+  const nos = es.filter((e) => e.isIntersecting).map((e) => { seenIo.unobserve(e.target); return e.target.dataset.newNo; });
+  if (nos.length) saveSeen(new Set([...(readSeen() || []), ...nos]));
+}, { threshold: 1 });
+new MutationObserver(() => document.querySelectorAll("[data-new-no]:not([data-seen-io])").forEach((el) => {
+  el.dataset.seenIo = "1";
+  seenIo.observe(el);
+})).observe(document.body, { childList: true, subtree: true });
+
 async function loadNotices(refresh) {
   if (refresh) {
     setBusy(true);
@@ -3020,6 +3045,7 @@ async function loadNotices(refresh) {
       (data.push?.error ? `<br><span style="color:var(--urgent)">NAS로 보내지 못함: ${esc(data.push.error)} (1분마다 다시 시도)</span>` : "");
     if (!jobTimer) $("loadState").textContent = "";  // 평소엔 비움 — 경고만 보임 (2026-11-26 사용자)
     lastArch = (data.archItems || []).filter(stillOpen);
+    markNewNotices(data.runId, [data.items, data.titleExcludedItems || [], data.heldItems || [], lastArch]);
     renderNotices(data.items, (data.titleExcludedItems || []).filter(stillOpen), (data.heldItems || []).filter(stillOpen), data.heldProducts || []);
     // 공고문 세부품명 확인이 뒤에서 돌고 있으면 진행을 보여 주고, 찾을 때마다 세부품명 공고 탭을 다시 받는다
     lastDocFound = data.docScan?.found ?? 0;
@@ -3297,7 +3323,7 @@ function bigCardHead(n, markWord) {
     ["사업금액", esc(money(n))],
   ].filter(Boolean);
   const method = bidMethodOf(n);
-  return `<div class="badges">${exDueBadge(n)}${method ? bidMethodBadge({ ...n, bidMethodCategory: method }) : n.sourceType === "사전규격" ? methodPendingBadge() : ""}${businessTypeBadge(n)}${n.sourceType === "사전규격" ? sourceTypeBadge(n) : ""}${n.reNotice ? reNoticeBadge() : ""}</div>
+  return `<div class="badges">${newBadge(n)}${exDueBadge(n)}${method ? bidMethodBadge({ ...n, bidMethodCategory: method }) : n.sourceType === "사전규격" ? methodPendingBadge() : ""}${businessTypeBadge(n)}${n.sourceType === "사전규격" ? sourceTypeBadge(n) : ""}${n.reNotice ? reNoticeBadge() : ""}</div>
         <h3>${title}${noticeNoTag(n.noticeNo)}</h3>
         <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
@@ -3713,6 +3739,7 @@ function renderNotice(n) {
   return `<div class="notice live compact ${band} ${due ? "due" : ""}">
     <div class="card-head2">
       <div class="badges">
+        ${newBadge(n)}
         ${promotedBadge(n)}
         ${briefingBadge(n)}
         <span class="kind-line">${n.bidMethodCategory ? bidMethodBadge(n) : ""}${businessTypeBadge(n)}</span>
@@ -6152,7 +6179,7 @@ const HELP_SETS = {
     [0, "무엇부터 보면 되나요?", "① 위 띠의 체크 상자 아이콘 '미판단 공고'\n② 목록 맨 위: 현장설명회가 남은 공고\n③ 카드의 마감 · 사업금액 · 자격 칩", "처음 열면 먼저 보면 뭐부터 오늘"],
     [0, "이 탭에서는 무엇을 하나요?", "나라장터 공고 중 지일이 검토할 만한 공고를\n관심 키워드·세부품명·보유 면허로 모아 보여 드립니다.\n정선 기관의 입찰 공고는 키워드 없이도 모읍니다.\n\n마감이 지난 공고, 다른 지역 업체만 참가할 수 있는 공고,\n요구 면허를 하나도 갖지 않은 공고, 제외 키워드·해외 개최 공고는 빠집니다.\n빠진 공고는 '제외된 공고' 탭에 있습니다.\n\n면허가 일부만 없는 공고는\n'자격 미달' 칩을 달고 남아 있습니다.", "이 탭 뭐 무엇 목적 이탭에서는"],
     [0, "어떤 순서로 하나요?", "① 카드에서 마감·사업금액·자격을 봅니다.\n② 공고명을 눌러 공고문을 확인합니다.\n③ 참가·보류·불참을 누르고 사유를 고릅니다.\n④ 참가로 정하면 사유 줄 오른쪽에\n    버튼이 생깁니다. 눌러 주세요.\n    • 입찰·수의계약: 투찰 계산 ›\n    • 협상: 정량평가서 만들기 ›\n    • 규격가격동시: 두 버튼 모두\n\n사전규격에는 버튼이 없습니다.", "사용법 순서 쓰는 할 일 순서대로", "① 카드에서 마감·사업금액·자격을 봅니다.\n② 공고명을 눌러 공고문을 확인합니다.\n③ 참가·보류·불참을 누르고 사유를 고릅니다.\n\n참가로 정한 다음에는 서버 PC 웹앱에서\n같은 공고 카드의 버튼을 눌러 주세요.\n• 입찰·수의계약: 투찰 계산 ›\n• 협상: 정량평가서 만들기 ›\n• 규격가격동시: 두 버튼 모두\n\n사전규격에는 버튼이 없습니다."],
-    [0, "새 공고는 언제 들어오나요?", "이 서버 PC 웹앱에서 수집할 때 들어옵니다.\n기간을 고르고\n'나라장터에서 불러오기'를 눌러 주세요.\n끝나면 NAS 웹앱에도 저절로 보내집니다.\n지일 화면과 그리다 화면은 따로 불러오고\n한쪽이 불러오는 중이면 기다려야 합니다.", "언제 새로 수집 업데이트 갱신 올라온 반영 몇시에올라 새공고", "서버 PC 웹앱에서 수집해야 들어옵니다.\n수집이 끝나면 이곳으로 저절로 옵니다.\n열어 둔 화면이면 F5를 눌러 주세요."],
+    [0, "새 공고는 언제 들어오나요?", "이 서버 PC 웹앱에서 수집할 때 들어옵니다.\n지일 화면은 평일 7시·9시·11시·14시·17시에\n저절로 수집합니다.\n그 밖에는 기간을 고르고\n'나라장터에서 불러오기'를 눌러 주세요.\n끝나면 열어 둔 화면과 NAS 웹앱에도\n저절로 보입니다.\n새로 들어온 공고에는 '새 공고' 표시가\n한 번만 붙습니다.\n지일 화면과 그리다 화면은 따로 불러오고\n한쪽이 불러오는 중이면 기다려야 합니다.", "언제 새로 수집 업데이트 갱신 올라온 반영 몇시에올라 새공고 자동수집 새공고표시", "서버 PC 웹앱에서 수집해야 들어옵니다.\n지일 화면은 평일 7시·9시·11시·14시·17시에\n저절로 수집합니다.\n수집이 끝나면 열어 둔 이 화면도\n저절로 바뀝니다.\n새로 들어온 공고에는 '새 공고' 표시가\n한 번만 붙습니다."],
 
     [1, "협상·입찰·수의계약은 어떻게 다른가요?", "목록 위 탭으로 나뉩니다.\n• 협상: 제안서를 평가해 정함\n    (규격가격동시 포함)\n• 입찰: 적격심사·최저가\n• 수의계약: 적격심사 없이 견적 등으로 계약\n• 사전규격: 본공고 전 단계, 낙찰방법 미정", "협상 입찰 수의 사전규격 차이 탭"],
     [1, "'미판단 공고' 숫자는 무슨 뜻인가요?", "위 띠 체크 상자 아이콘의 빨간 숫자입니다.\n최근 7일 보고에 나간 공고 중\n지금 목록에 있고\n아직 판단하지 않은 공고 수입니다.\n사전규격은 세지 않습니다.", "체크 상자 체크 숫자 판단할 텔레그램 빨간 판단할공고 미판단 미판단공고 체크박스"],
@@ -7823,7 +7850,7 @@ loadParticipation();
 setInterval(loadParticipation, 10000);
 // 서버가 다시 켜지면(start.sh·아이콘) 열려 있는 이 창을 저절로 새로고침(2026-12-04 사용자 요청 — 새 창을 열지 않고).
 // 글을 적는 중이거나 창(사유·도우미 등)이 열려 있으면 기다렸다가 다음 확인 때
-let SERVER_BOOT = null, BOOT_CHANGED = false;
+let SERVER_BOOT = null, BOOT_CHANGED = false, PING_RUN = null;
 const busyTyping = () => {
   const a = document.activeElement;
   return (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value) || !!document.querySelector("dialog[open]");
@@ -7832,10 +7859,15 @@ async function checkServerBoot() {
   try {
     const r = await fetch("/api/ping", { cache: "no-store" });
     if (!r.ok) return;
-    const { boot } = await r.json();
+    const { boot, run } = await r.json();
     if (!boot) return;
     if (SERVER_BOOT === null) SERVER_BOOT = boot;
     else if (boot !== SERVER_BOOT) BOOT_CHANGED = true;
+    // 새 수집 결과(자동 수집·NAS로 받은 결과)가 생기면 목록만 다시 받음 — 필터·판단은 그대로(12/16), 같은 결과는 한 번만
+    if (run && LIVE_RUN != null && run !== LIVE_RUN && run !== PING_RUN && !jobTimer && !busyTyping() && !BOOT_CHANGED) {
+      PING_RUN = run;
+      loadNotices(false);
+    }
   } catch { return; }  // 다시 켜지는 동안은 응답이 없음
   if (BOOT_CHANGED && !busyTyping()) location.reload();
 }

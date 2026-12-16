@@ -36,7 +36,7 @@ from . import docexpiry, mview
 from .autorestart import RestartAfterCollect
 from .bidlog import BidLog
 from .postaward import PostAward
-from .collect import MAX_CUSTOM_DAYS, PERIODS, RESULT_FORMAT, Collector, OtherCompanyBusy
+from .collect import MAX_CUSTOM_DAYS, PERIODS, RESULT_FORMAT, Collector, OtherCompanyBusy, start_auto
 from .company import Company, link_collectors
 from .company import config_loader as company_config_loader
 from .docscan import DocScan
@@ -618,7 +618,8 @@ def make_handler(app: App):
             if url.path == "/api/ping":
                 # 서버 PC에서 열린 화면이 있다는 표시 — 아이콘(start.sh)이 이 표시로 새 탭을 열지 정함(12/07)
                 self._local_mark(".webapp_local_ping")
-                return self._json({"boot": app.boot})
+                # run = 최신 수집 결과 번호 — 열린 화면이 새 결과(자동 수집·NAS로 받은 결과)를 알고 목록을 다시 받는다(12/16)
+                return self._json({"boot": app.boot, "run": co.store.run_id_if_exists()})
             if url.path == "/api/participation":
                 if app.team_remote:
                     return self._remote_participation("GET", co=co)
@@ -1196,6 +1197,9 @@ def main(argv: list[str] | None = None) -> int:
     # 보기 전용(NAS)은 기본 끔 — 낙찰 후 서류 확인이 이 밤 작업에 있어 NAS는 BID_NIGHTLY=1로 켠다
     if os.environ.get("BID_NIGHTLY", "0" if app.viewer else "1").strip() != "0":
         start_nightly(app)
+    # 평일 11·14·17시 자동 수집(지일 화면) — 수집은 서버 PC에서만, NAS는 받은 결과를 보임 (2026-12-16 사용자 결정)
+    if not app.viewer:
+        start_auto(app.companies["jiil"].collector)
     # 텔레그램 명령어(/notice·/deadline) — TELEGRAM_COMMANDS=1인 곳(NAS)에서만 (webapp/telegrambot.py)
     bot = TelegramBot.from_env(app.latest_run, lambda: app.reports)
     if bot is not None:

@@ -1,0 +1,148 @@
+"""나라장터 밖 입찰 사이트 공고 (2026-12-16) — nego/extsites.py. 사이트는 부르지 않는다(응답 모양은 12/16 실응답 그대로).
+
+    python -m unittest tests.test_extsites -v
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from nego import extsites, scope  # noqa: E402
+from nego.attachment_sources import attachments_for  # noqa: E402
+from nego.config import load_config  # noqa: E402
+from nego.models import Notice  # noqa: E402
+from nego.pipeline import RunStats, build_candidates  # noqa: E402
+from nego.repository import JsonlRepository  # noqa: E402
+
+D2B_FACILITY = {
+    "baseAmnt": "298333000", "bidPartcptRegistClosDt": "202612151300", "bidStle": "전자입찰", "biddocPresentnClosDt": "202612161300",
+    "busiDivs": "공사", "cntrctMth": "제한경쟁", "cntrwkNm": "00부대 안보교육관 신축(통신공사)", "cntrwkNo": "2026-20114",
+    "g2bPblancNo": "2026LHQ02112026-20114", "g2bPblancOdr": "01", "opengDt": "202612161330", "ornt": "제2작전사령부",
+    "orntCode": "LHQ", "pblancDate": "20261201", "pblancNo": "LHQ0211", "pblancOdr": "1", "pblancSe": "정상공고", "pblancYear": "2026",
+}
+D2B_DOMESTIC = {
+    "bidNm": "체험관 전시물 제작 설치", "bsicExpt": "108363720", "busiDivs": "용역", "cntrctMth": "협상에의한계약(전자)",
+    "dcsNo": "39791", "demandYear": "2026", "g2bPblancNo": "2026UMM006839791", "g2bPblancOdr": "02", "ornt": "국군재정관리단",
+    "orntCode": "UMM", "pblancDate": "20261215", "pblancNo": "UMM0068", "pblancOdr": "2", "pblancSe": "재공고",
+    "bidPartcptRegistClosDt": "202612221000", "biddocPresentnClosDt": "202612231000", "opengDt": "202612231030",
+}
+KEPCO_REC = {
+    "announceNo": "E082600476", "announceName": "[당진발전본부] 2027년도 홍보관 전시물 제작", "departmentFullPath": "한국동서발전(주) 당진발전본부 계약부",
+    "rfxType": "ServiceBid", "bidType": "Nego", "endRequestDate": "2026-12-23T10:00:00.000+09:00",
+    "startProposalDate": "2026-12-23T10:00:00.000+09:00", "endProposalDate": "2026-12-28T10:00:00.000+09:00",
+    "announceDate": "2026-12-16T00:00:00.000+09:00", "presumedprice": "152994000",
+}
+KWATER_ROW = {
+    "tndrPblancDe": "20261216", "tndrPbanno": "B5202604426", "tndrPblancNm": "본관 화장실 위생배관 및 환기설비 개선 설계용역",
+    "ctrmthdCdNm": "소액전자", "tndrStat": "참가신청", "cntrctDivNm": "용역", "tndrPblancEnddt": "20261223",
+    "cntrctDeptNm": "재무관리처", "rqestAmt": 137470000,
+}
+
+
+class TestMapping(unittest.TestCase):
+    def test_d2b_facility(self):
+        n = extsites.d2b_notice(D2B_FACILITY, "cntrwkNm", "baseAmnt")
+        self.assertEqual((n.work_type, n.notice_no, n.notice_ord), ("공사", "2026LHQ02112026-20114", "001"))
+        self.assertEqual((n.posted_at, n.bid_deadline, n.opening_at), ("2026-12-01 00:00:00", "2026-12-16 13:00:00", "2026-12-16 13:30:00"))
+        self.assertEqual(n.assigned_budget, 298333000)
+        self.assertEqual(scope.bid_category(n), scope.CATEGORY_BID)
+        self.assertEqual(n.linked_system["name"], "국방전자조달")
+        self.assertTrue(n.linked_system["url"].startswith("https://www.d2b.go.kr/peb/"))
+
+    def test_d2b_negotiation_and_re_notice(self):
+        n = extsites.d2b_notice(D2B_DOMESTIC, "bidNm", "bsicExpt")
+        self.assertEqual(scope.bid_category(n), scope.CATEGORY_NEGOTIATED)
+        self.assertTrue(scope.is_re_notice(n))
+
+    def test_d2b_cancelled_and_designated_follow_scope(self):
+        cancelled = extsites.d2b_notice({**D2B_FACILITY, "pblancSe": "취소공고"}, "cntrwkNm", "baseAmnt")
+        self.assertTrue(scope.is_cancelled(cancelled))
+        designated = extsites.d2b_notice({**D2B_FACILITY, "cntrctMth": "지명경쟁"}, "cntrwkNm", "baseAmnt")
+        self.assertIsNone(scope.bid_category(designated))
+
+    def test_kepco(self):
+        n = extsites.kepco_notice(KEPCO_REC)
+        self.assertEqual((n.source, n.notice_institution, n.work_type), ("한국전력공사", "한국동서발전(주)", "공사"))
+        self.assertEqual(scope.bid_category(n), scope.CATEGORY_NEGOTIATED)
+        self.assertEqual((n.estimated_price, n.bid_deadline), (152994000, "2026-12-28 10:00:00"))
+        self.assertEqual(extsites.kepco_notice({**KEPCO_REC, "rfxType": "ProductBid"}).work_type, "물품")
+
+    def test_kwater_small_amount_is_private_and_deadline_end_of_day(self):
+        n = extsites.kwater_notice(KWATER_ROW)
+        self.assertEqual(scope.bid_category(n), scope.CATEGORY_PRIVATE)
+        self.assertEqual(n.bid_deadline, "2026-12-23 23:59:00")
+        self.assertEqual(extsites.kwater_notice({**KWATER_ROW, "cntrctDivNm": "내자"}).work_type, "물품")
+
+
+class TestCollect(unittest.TestCase):
+    def test_one_site_failing_keeps_others_and_zero_rows_warns(self):
+        good = [extsites.kwater_notice(KWATER_ROW)]
+        with mock.patch.object(extsites, "fetch_d2b", side_effect=RuntimeError("사이트 바뀜")), \
+                mock.patch.object(extsites, "fetch_kepco", return_value=[]), \
+                mock.patch.object(extsites, "fetch_kwater", return_value=good):
+            notices, counts, errors = extsites.collect(None, datetime(2026, 12, 14), datetime(2026, 12, 16, 9))
+        self.assertEqual(notices, good)
+        self.assertEqual(counts, {"한국전력공사": 0, "한국수자원공사": 1})
+        self.assertIn("사이트 바뀜", errors["국방전자조달"])
+        self.assertIn("0건", errors["한국전력공사"])
+
+    def test_zero_rows_on_weekend_only_is_quiet(self):
+        with mock.patch.object(extsites, "fetch_d2b", return_value=[]), \
+                mock.patch.object(extsites, "fetch_kepco", return_value=[]), \
+                mock.patch.object(extsites, "fetch_kwater", return_value=[]):
+            _, _, errors = extsites.collect(None, datetime(2026, 12, 19), datetime(2026, 12, 20, 23))  # 토·일
+        self.assertEqual(errors, {})
+
+
+def prespec(no: str, title: str, org: str, ref: str = "") -> Notice:
+    return Notice(work_type="용역", notice_no=no, notice_ord="000", title=title, notice_institution=org,
+                  demand_institution=org, kind="사전규격", raw={"refNo": ref})
+
+
+class TestLinkPrespecs(unittest.TestCase):
+    def test_links_d2b_by_ref_and_other_sites_by_title(self):
+        d2b = extsites.d2b_notice(D2B_DOMESTIC, "bidNm", "bsicExpt")
+        kw = extsites.kwater_notice(KWATER_ROW)
+        p1 = prespec("R26BD1", "아무 이름", "국방부 국군재정관리단", "PS2026UMM39791")
+        p2 = prespec("R26BD2", "본관 화장실 위생배관 및 환기설비  개선 설계용역", "한국수자원공사")
+        p3 = prespec("R26BD3", "본관 화장실 위생배관 및 환기설비 개선 설계용역", "다른 기관")
+        self.assertEqual(extsites.link_prespecs([d2b, kw, p1, p2, p3]), 2)
+        self.assertEqual((p1.linked_bid_notices, p2.linked_bid_notices, p3.linked_bid_notices),
+                         ([d2b.notice_no], [kw.notice_no], []))
+
+    def test_linked_prespec_drops_as_posted(self):
+        kw = extsites.kwater_notice({**KWATER_ROW, "ctrmthdCdNm": "제한경쟁"})
+        p = prespec("R26BD2", KWATER_ROW["tndrPblancNm"], "한국수자원공사")
+        extsites.link_prespecs([kw, p])
+        stats = RunStats()
+        build_candidates([kw, p], load_config(), {}, {}, datetime(2026, 12, 16), stats)
+        dropped = [c for c in stats.rejected if c.notice is p]
+        self.assertTrue(dropped and dropped[0].excluded_reason.startswith("본공고 게시됨"))
+
+
+class TestAttachmentsAndStore(unittest.TestCase):
+    def test_only_d2b_fetches_site_attachments(self):
+        with mock.patch.object(extsites, "d2b_attachments", return_value=[{"seq": "d2b1", "file_name": "과업지시서.hwp", "url": "u"}]) as d2b:
+            self.assertEqual(attachments_for(extsites.kwater_notice(KWATER_ROW), None), [])
+            got = attachments_for(extsites.d2b_notice(D2B_FACILITY, "cntrwkNm", "baseAmnt"), None)
+        self.assertEqual([a["file_name"] for a in got], ["과업지시서.hwp"])
+        self.assertEqual(d2b.call_count, 1)
+
+    def test_store_round_trip_keeps_site_notice(self):
+        n = extsites.kepco_notice(KEPCO_REC)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = JsonlRepository(Path(tmp) / "n.jsonl")
+            repo.upsert([n])
+            back = repo.all()
+        self.assertEqual((back[0].title, back[0].source, back[0].bid_deadline), (n.title, "한국전력공사", n.bid_deadline))
+
+
+if __name__ == "__main__":
+    unittest.main()

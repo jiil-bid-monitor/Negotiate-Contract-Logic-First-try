@@ -370,7 +370,13 @@ def main(argv: list[str] | None = None) -> int:
             if not config.api.service_key:
                 print("NARA_SERVICE_KEY 환경변수가 필요합니다.", file=sys.stderr)
                 return 1
-            candidates, stats, notices = run(config, now, categories, args.complete_days, args.pre_spec)
+            candidates, stats, notices = run(config, now, categories, args.complete_days, args.pre_spec, include_external=True)
+            if stats.external_errors:  # 사이트가 바뀌어 끊겼을 수 있음 — 개발자 방에 (설정이 없으면 로그만)
+                from .telegram import send_dev_alert
+
+                lines = "\n".join(f"- {site}: {why}" for site, why in stats.external_errors.items())
+                print(f"::warning::다른 입찰 사이트 확인 필요\n{lines}")
+                send_dev_alert(f"[다른 입찰 사이트 확인 필요]\n{lines}")
             added = repo.upsert(notices)
             logging.info("저장 완료: 신규 %d건 / 전체 %d건", added, len(notices))
     except ApiError as err:

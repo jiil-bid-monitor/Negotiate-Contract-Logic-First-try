@@ -130,6 +130,9 @@ class RunStats:
     prespec_requested: bool = False
     prespec_fetched: int = 0
     prespec_error: str | None = None
+    # 나라장터 밖 사이트(국방전자조달·한전·수자원공사): 사이트별 받은 건수, 실패·0건 사유(실패해도 나머지는 그대로 낸다)
+    external_fetched: dict[str, int] = field(default_factory=dict)
+    external_errors: dict[str, str] = field(default_factory=dict)
     # 이번 조회에서 받은 공고번호 전부(범위 밖·취소 포함) — 웹앱이 지난 결과의 공고를 이어 붙일 때 이번에 다시 본 공고는 건너뛴다
     seen_numbers: set[str] = field(default_factory=set)
 
@@ -459,10 +462,12 @@ def run(
     complete_days: int | None = None,
     include_prespec: bool = False,
     period: tuple[datetime, datetime] | None = None,
+    include_external: bool = False,
 ) -> tuple[list[Candidate], RunStats, list[Notice]]:
     """`complete_days`를 주면 조회 기간을 오늘 뺀 직전 N일(날짜 단위)로 잡는다
     (매일/매주 발송용). `period`(시작, 끝)를 주면 그 구간(웹앱 "직접 지정"). 둘 다 없으면 기존처럼
-    최근 `lookback_days`일 ~ 지금. `include_prespec`이면 같은 기간의 사전규격도 받아 본공고와 같은 필터·판정을 태운다."""
+    최근 `lookback_days`일 ~ 지금. `include_prespec`이면 같은 기간의 사전규격도 받아 본공고와 같은 필터·판정을 태운다.
+    `include_external`이면 나라장터 밖 사이트 공고(`nego.extsites`)도 같은 필터를 태운다(면허·지역 API 정보는 없음)."""
     now = now or datetime.now()
     stats = RunStats()
     client = DataGoKrClient(config.api)
@@ -488,6 +493,15 @@ def run(
     notices = collect_notices(client, begin, end, stats)
     if include_prespec:
         notices = notices + collect_prespecs(client, begin, end, stats)
+    if include_external:
+        from . import extsites
+
+        external, stats.external_fetched, stats.external_errors = extsites.collect(
+            config.api, stats.period_begin or window_begin(now, config.lookback_days), stats.period_end or now)
+        notices = notices + external
+        linked = extsites.link_prespecs(notices)
+        if linked:
+            log.info("다른 사이트에 본공고가 올라온 사전규격 %d건 — '본공고 게시됨'으로 뺌", linked)
 
     license_groups, license_error = qualify.fetch_license_groups(client, begin, end)
     stats.license_error = license_error

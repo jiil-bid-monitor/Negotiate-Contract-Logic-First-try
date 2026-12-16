@@ -394,7 +394,7 @@ class Collector:
         config.screen.review_conflicts = True
         config.screen.arch_design = True  # 설계 용역 → '설계 용역' 탭 (웹앱만, 2026-11-30 · 12/01 설계 용역 전체)
         now = datetime.now()
-        candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period)
+        candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period, include_external=True)
         if attachments:
             from nego.attachments import save_attachment_texts
             from nego.http_client import DataGoKrClient
@@ -463,6 +463,7 @@ class Collector:
                     "license_error": stats.license_error, "region_error": stats.region_error,
                     "prespec_requested": stats.prespec_requested, "prespec_fetched": stats.prespec_fetched,
                     "prespec_error": stats.prespec_error,
+                    "external_fetched": stats.external_fetched, "external_errors": stats.external_errors,
                     "period_begin": _iso(stats.period_begin), "period_end": _iso(stats.period_end),
                 },
             }

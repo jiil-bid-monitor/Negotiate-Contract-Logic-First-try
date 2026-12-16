@@ -279,6 +279,8 @@ def stats_warnings(stats: Any) -> list[str]:
         out.append("면허제한정보 조회 실패 — 자격 판정 미적용")
     if getattr(stats, "prespec_error", None):
         out.append("사전규격 조회 실패 — 본공고만")
+    for site in (getattr(stats, "external_errors", None) or {}):
+        out.append(f"{site} 공고 확인 필요 — 이번 보고엔 빠졌을 수 있음")
     return out
 
 

@@ -64,6 +64,9 @@ class JsonlRepository:
     def all(self) -> list[Notice]:
         out: list[Notice] = []
         for row in self._load_map().values():
+            if row.get("source"):  # 나라장터 밖 사이트 공고 — raw가 나라장터 모양이 아니라 저장된 값 그대로
+                out.append(Notice(**{k: v for k, v in row.items() if k in Notice.__dataclass_fields__}))
+                continue
             raw = row.get("raw") or {}
             notice = notice_from_raw(raw, row.get("work_type", ""))
             # raw가 비어 있는 행(테스트 픽스처 등)은 저장된 값을 그대로 복원한다.

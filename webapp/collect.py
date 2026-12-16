@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from nego import qualify, scope
@@ -296,6 +297,48 @@ class _JobLogHandler(logging.Handler):
 
 class OtherCompanyBusy(RuntimeError):
     """다른 회사 화면에서 수집 중 — 같은 회사 수집 중(그 진행을 같이 봄)과 구분한다."""
+
+
+# 평일 자동 수집 시각 (2026-12-16 사용자 결정 — 오후 공고도 목록에, 하루 다섯 번 + 아침 '불러오기'여도 나라장터 한도 1,000번 안)
+AUTO_TIMES = ("07:00", "09:00", "11:00", "14:00", "17:00")
+
+
+def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES) -> str | None:
+    """지금 돌릴 자동 수집 회차('YYYY-MM-DD HH:MM') — 평일, 그 시각부터 1시간 안, 아직 안 한 회차만."""
+    if now.weekday() >= 5:
+        return None
+    for t in times:
+        hh, mm = map(int, t.split(":"))
+        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        key = f"{now:%Y-%m-%d} {t}"
+        if key not in done and timedelta(0) <= now - at < timedelta(hours=1):
+            return key
+    return None
+
+
+def start_auto(collector: "Collector", days: int = 7) -> None:
+    """평일 AUTO_TIMES마다 최근 `days`일 수집을 스스로 한 번. 같은 화면에서 이미 수집 중이면 그 회차는 건너뛰고,
+    다른 회사 화면이 수집 중이면 1분마다 다시 본다(그 시각부터 1시간까지). 서버 PC에서만 켠다(server.main)."""
+    done: set[str] = set()
+
+    def loop() -> None:
+        while True:
+            time.sleep(60)
+            key = auto_due(datetime.now(), done)
+            if not key:
+                continue
+            try:
+                collector.start(days=days, attachments=True, ai=False, categories=None, prespec=True)
+                log.info("자동 수집 시작 (%s)", key)
+            except OtherCompanyBusy:
+                continue
+            except RuntimeError:
+                log.info("자동 수집 건너뜀 (%s) — 이미 수집 중", key)
+            except Exception:  # noqa: BLE001 — 스레드가 죽지 않게, 같은 회차는 다시 안 함(실패한 수집을 1분마다 되풀이하지 않게)
+                log.exception("자동 수집 시작 실패 (%s)", key)
+            done.add(key)
+
+    threading.Thread(target=loop, name="auto-collect", daemon=True).start()
 
 
 class Collector:

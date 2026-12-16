@@ -225,7 +225,7 @@ def expand_roots(given: list[str]) -> list[Path]:
 
 def walk(roots: list[Path]):
     for root in roots:
-        for dirpath, dirnames, filenames in os.walk(root):
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=True):  # 구글 드라이브 공유 폴더 바로가기 안까지(12/16)
             dirnames[:] = [d for d in dirnames if not SKIP_DIR.match(d)]
             for f in filenames:
                 if not f.startswith("~$"):

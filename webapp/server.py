@@ -42,7 +42,7 @@ from .company import config_loader as company_config_loader
 from .docscan import DocScan
 from .mstore import TeamStore
 from .nasload import busy_reason
-from .resultpush import ResultPush
+from .resultpush import ResultPull, ResultPush
 from .exclusionsync import ExclusionSync
 from .reportsync import ReportSync
 from .telegrambot import TelegramBot
@@ -621,6 +621,16 @@ def make_handler(app: App):
                 # run = 최신 수집 결과 번호 — 열린 화면이 새 결과(자동 수집·NAS로 받은 결과)를 알고 목록을 다시 받는다(12/16)
                 # job = 수집 중 — 열린 화면도 자동 수집 진행('수집 중 N%')을 보임(12/16 사용자 요청)
                 return self._json({"boot": app.boot, "run": co.store.run_id_if_exists(), "job": co.collector.job.running})
+            if url.path == "/api/export-run":
+                # NAS 자동 수집 결과를 서버 PC가 받아 감(webapp/resultpush.ResultPull, 12/17) — after보다 늦게 끝난 결과만
+                row = co.store.latest_raw()
+                if row is None or not (row["finished_at"] or "") > q.get("after", [""])[0]:
+                    return self._json({"same": True})
+                head = json.dumps({"started_at": row["started_at"], "finished_at": row["finished_at"],
+                                   "params": json.loads(row["params"] or "{}"), "doc_products": co.docscan.results if co.docscan else {}},
+                                  ensure_ascii=False)
+                body = head[:-1] + ', "payload": ' + row["payload"] + "}"  # 저장된 글 그대로 — 다시 풀지 않음
+                return self._send(200, body.encode("utf-8"), "application/json; charset=utf-8")
             if url.path == "/api/participation":
                 if app.team_remote:
                     return self._remote_participation("GET", co=co)
@@ -1158,6 +1168,9 @@ def main(argv: list[str] | None = None) -> int:
                                  Path(args.db).parent / ("result_push.json" if co.default else f"{co.id}/result_push.json"),
                                  company=None if co.default else co.id)
             co.push.start()
+            # NAS 자동 수집 결과를 받아 와 서버 PC 화면에도(12/17) — 자동 수집은 지일 화면만이라 지일만
+            if co.default:
+                ResultPull(push_url, os.environ.get("RESULT_PUSH_TOKEN", "").strip() or token, co.store, co.docscan, co.push).start()
         app.push = app.companies["jiil"].push
         app.team_remote = (push_url.rstrip("/"), os.environ.get("RESULT_PUSH_TOKEN", "").strip() or token or "")
     if backup_dir is not None:

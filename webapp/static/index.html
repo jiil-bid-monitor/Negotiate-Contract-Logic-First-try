@@ -3243,6 +3243,14 @@ async function setPromoted(btn, on) {
     btn.textContent = on ? "목록에 올리기" : "목록에서 다시 빼기";
   }
 }
+// 국방전자조달 상세 화면은 그 브라우저가 목록 화면을 먼저 열어 둬야 열림(바로 가면 오류) — 새 탭에 목록을 열고 1.5초 뒤 상세로 넘김(2026-12-17)
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest?.('a[href^="https://www.d2b.go.kr/"][href*="View.do"]');
+  if (!a || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  ev.preventDefault();
+  const w = window.open("https://www.d2b.go.kr/peb/bid/announceList.do", "_blank");
+  if (w) setTimeout(() => { w.location.href = a.href; }, 1500);
+});
 document.addEventListener("click", (ev) => {
   const up = ev.target.closest?.("[data-promote]");
   if (up) return void setPromoted(up, true);

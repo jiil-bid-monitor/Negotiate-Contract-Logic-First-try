@@ -181,7 +181,8 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         "deadline": _iso(earliest[1]) if earliest else None,
         "deadlines": [[label, _iso(dt)] for label, dt in candidate.schedule.all_deadlines],
         "days_left": candidate.days_left,
-        "detail_url": n.detail_url or _g2b_url(n),
+        # 국방전자조달 공고는 첨부를 받을 때 찾은 상세 화면 주소(없으면 목록) — 화면이 목록을 먼저 열고 넘김(index.html d2b.go.kr 클릭 처리)
+        "detail_url": (n.raw or {}).get("d2b_view") or n.detail_url or _g2b_url(n),
         "regions": candidate.regions,
         "region_check": candidate.region_check.to_dict(),
         # 첨부 공고문의 소재지 요건 — 제외 안 하고 표시만(2026-10-19 통합 결정 7번)
@@ -200,7 +201,7 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
         "has_attachment_text": has_text,
         "attachment_count": len(n.attachments),
         # 규격서가 다른 조달시스템(국방전자조달)에 있는 공고 — 카드에 "국방전자조달에서 확인" 칩
-        "linked_system": n.linked_system,
+        "linked_system": n.linked_system and {**n.linked_system, "url": (n.raw or {}).get("d2b_view") or n.linked_system["url"]},
         "source": getattr(n, "source", None),  # 나라장터 밖 사이트(국방전자조달 등) — 수집 공고 탭의 '나라장터 외' 탭(2026-12-16)
         # 첨부의 "사업 범위" 목록 — 검토 필요 카드의 과업 유사 팝업에 보여준다(없으면 빈 목록)
         "scope_items": extract_scope_items(candidate.attachment_text)[:10] if has_text else [],

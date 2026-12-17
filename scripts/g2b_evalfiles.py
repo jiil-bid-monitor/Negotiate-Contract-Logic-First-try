@@ -9,6 +9,7 @@
 
     py scripts/g2b_evalfiles.py --only R25BK01126772       # 한 건 시험
     py scripts/g2b_evalfiles.py                            # output/nego_scores.jsonl의 2025·2026 대상 전부(받은 건 건너뜀)
+    py scripts/g2b_evalfiles.py --top2                     # 최다 당선 업체 2곳(인테크디자인·피앤) 당선 공고만
     py scripts/g2b_evalfiles.py --status                   # 받지 않고 진행 상황만(다른 창에서 봐도 됨)
     py scripts/g2b_evalfiles.py --follow                   # 수집(fetch_nego_scores.py)이 도는 동안 다른 창에서 — 새 대상이 생기는 대로 받고 정리
     py scripts/fetch_nego_evals.py --files output/평가결과_파일   # 받은 파일 읽고 정리
@@ -38,6 +39,33 @@ OUT = ROOT / "output"
 FILES = OUT / "평가결과_파일"
 LOG = OUT / "g2b_평가결과_기록.jsonl"
 EVAL_NAME = re.compile(r"평가\s*결과|평가결과|심사\s*결과|평가표")
+
+
+# 2026-12-17 사용자 요청 — 수집 대상을 최다 당선 업체 2곳의 당선 공고로 한정(--top2)
+TOP2 = ("인테크디자인", "피앤")
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"\s|\(주\)|㈜|주식회사|\(유\)|유한회사", "", name or "")
+
+
+def winner_name(rec: dict) -> str:
+    """개찰결과 업체 중 당선(종합평점 최고, 없으면 순위 1) 업체 이름."""
+    from fetch_nego_scores import _pick, scores_of
+    rows = rec.get("bidders") or []
+    best, top = None, None
+    for b in rows:
+        tot = scores_of(b).get("total")
+        if tot is not None and (top is None or tot > top):
+            best, top = b, tot
+    if best is None:
+        best = next((b for b in rows if str(_pick(b, "opengRank")).strip() == "1"), None)
+    return _pick(best, "prcbdrNm") if best else ""
+
+
+def only_winners(recs: list[dict], names: tuple[str, ...]) -> list[dict]:
+    want = {_plain(n) for n in names}
+    return [r for r in recs if _plain(winner_name(r)) in want]
 
 def _bizno(v: str) -> str:
     d = re.sub(r"\D", "", v or "")
@@ -211,6 +239,7 @@ def status(targets: list[dict]) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="나라장터 화면에서 제안서 평가결과 첨부 받기")
     p.add_argument("--only", default="", help="공고번호 하나만(쉼표로 여러 개)")
+    p.add_argument("--top2", action="store_true", help="최다 당선 업체 2곳(인테크디자인·피앤)이 당선된 공고만")
     p.add_argument("--scores", default=str(OUT / "nego_scores.jsonl"))
     p.add_argument("--from", dest="since", default="2025-01-01")
     p.add_argument("--to", dest="until", default="2026-12-31")
@@ -232,6 +261,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         from fetch_nego_evals import load_targets
         todo = load_targets(Path(args.scores), args.since, args.until)
+        if args.top2:
+            todo = only_winners(todo, TOP2)
+            print(f"최다 당선 업체 2곳 당선 공고 {len(todo)}건")
     targets = todo
     if args.status:
         print(status(targets))
@@ -282,6 +314,8 @@ def main(argv: list[str] | None = None) -> int:
                 lg = read_log()
                 fresh = [r for r in load_targets(src, args.since, args.until)
                          if r["no"] not in seen and classify_state(r["no"], lg) not in skip]
+                if args.top2:
+                    fresh = only_winners(fresh, TOP2)
                 if fresh:
                     seen.update(r["no"] for r in fresh)
                     targets.extend(fresh)

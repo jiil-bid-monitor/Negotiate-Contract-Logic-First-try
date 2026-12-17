@@ -76,7 +76,7 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
 
 
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
-               now: datetime) -> list[dict[str, Any]]:
+               now: datetime, key: str = "candidates") -> list[dict[str, Any]]:
     """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
     (자격등록·입찰·의견등록 중 가장 이른 것 = 카드 마감)이 안 지났으면 수집 기간과 상관없이 웹앱에 계속 보임). 이번에 받은 공고(`seen` — 범위 밖·취소·제외 포함)는 이번 판정을 따르고,
     마감 정보가 없는 공고는 끝을 몰라 안 붙인다. 화면 모양이 다른 예전 결과에서는 안 가져온다."""
@@ -84,7 +84,7 @@ def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: s
         return []
     have = {c.get("notice_no") for c in cards}
     out = []
-    for c in prev.get("candidates") or []:
+    for c in prev.get(key) or []:
         no = c.get("notice_no")
         if not no or no in seen or no in have:
             continue
@@ -318,9 +318,10 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
     return None
 
 
-def start_auto(collector: "Collector", days: int = 7) -> None:
-    """평일 AUTO_TIMES마다 최근 `days`일 수집을 스스로 한 번. 같은 화면에서 이미 수집 중이면 그 회차는 건너뛰고,
-    다른 회사 화면이 수집 중이면 1분마다 다시 본다(그 시각부터 1시간까지). 서버 PC에서만 켠다(server.main)."""
+def start_auto(collector: "Collector") -> None:
+    """평일 AUTO_TIMES마다 오늘 게시분(00:00~지금)만 받는다 — 앞 공고는 지난 결과에서 마감 전까지 이어 붙임(carry_over,
+    12/17 사용자: 자동 수집은 그날 올라온 공고만). 다른 수집이 돌고 있으면 1분마다 다시 본다(그 시각부터 1시간까지).
+    서버 PC에서만 켠다(server.main)."""
     done: set[str] = set()
 
     def loop() -> None:
@@ -329,13 +330,13 @@ def start_auto(collector: "Collector", days: int = 7) -> None:
             key = auto_due(datetime.now(), done)
             if not key:
                 continue
+            today = key[:10]
             try:
-                collector.start(days=days, attachments=True, ai=False, categories=None, prespec=True, auto=key[-5:])
-                log.info("자동 수집 시작 (%s)", key)
-            except OtherCompanyBusy:
+                collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
+                                begin=today, end=today, auto=key[-5:])
+                log.info("자동 수집 시작 (%s, 오늘 게시분)", key)
+            except RuntimeError:  # 이미 수집 중(버튼·다른 회사) — 끝난 뒤 이 시간대 안에서 다시
                 continue
-            except RuntimeError:
-                log.info("자동 수집 건너뜀 (%s) — 이미 수집 중", key)
             except Exception:  # noqa: BLE001 — 스레드가 죽지 않게, 같은 회차는 다시 안 함(실패한 수집을 1분마다 되풀이하지 않게)
                 log.exception("자동 수집 시작 실패 (%s)", key)
             done.add(key)
@@ -470,8 +471,14 @@ class Collector:
                 },
             }
             seen = getattr(stats, "seen_numbers", None)
-            if seen:  # 이번 조회가 끝까지 됐을 때만(받은 공고가 없으면 이어 붙이지 않음)
-                kept = carry_over(self.store.latest_run(), payload["candidates"], seen, datetime.now())
+            prev = self.store.latest_run()
+            if job.params.get("auto") and seen is not None:
+                # 자동 수집(오늘 게시분)은 제외된 공고 탭도 이어 붙인다 — 버튼 수집은 그 기간 것으로 새로(크기가 끝없이 늘지 않게)
+                gone = carry_over(prev, payload["rejected"] + payload["candidates"], seen, datetime.now(), key="rejected")
+                payload["rejected"].extend(gone)
+            # 오늘 새 공고가 0건이어도(자동 수집) 앞 목록은 이어 붙인다 — 조회가 실패하면 위에서 예외로 끝남
+            if seen is not None and (seen or job.params.get("auto")):
+                kept = carry_over(prev, payload["candidates"], seen, datetime.now())
                 if kept:
                     payload["candidates"].extend(kept)
                     # 마감 임박 순(서버 순서)을 지킴 — 같은 날짜 안의 순서는 그대로

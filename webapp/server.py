@@ -1198,9 +1198,11 @@ def main(argv: list[str] | None = None) -> int:
     # 보기 전용(NAS)은 기본 끔 — 낙찰 후 서류 확인이 이 밤 작업에 있어 NAS는 BID_NIGHTLY=1로 켠다
     if os.environ.get("BID_NIGHTLY", "0" if app.viewer else "1").strip() != "0":
         start_nightly(app)
-    # 평일 11·14·17시 자동 수집(지일 화면) — 수집은 서버 PC에서만, NAS는 받은 결과를 보임 (2026-12-16 사용자 결정)
-    if not app.viewer:
-        start_auto(app.companies["jiil"].collector)
+    # 평일 7·9·11·14·17시 자동 수집(지일 화면, 오늘 게시분) — AUTO_COLLECT=1(또는 "2026-12-18 11:00" = 그 회차부터)인 곳에서만.
+    # 12/17 사용자 결정: NAS가 맡고, 서버 PC는 아침 '불러오기'(7일치 — NAS 메모리 한도를 넘음)만. 보기 전용이어도 자동 수집은 돈다
+    auto = os.environ.get("AUTO_COLLECT", "").strip()
+    if auto and auto != "0":
+        start_auto(app.companies["jiil"].collector, since="" if auto == "1" else auto)
     # 텔레그램 명령어(/notice·/deadline) — TELEGRAM_COMMANDS=1인 곳(NAS)에서만 (webapp/telegrambot.py)
     bot = TelegramBot.from_env(app.latest_run, lambda: app.reports)
     if bot is not None:

@@ -50,6 +50,18 @@ def test_auto_run_keeps_earlier_lists_when_today_is_empty(tmp_path):
     assert r["candidates"] == [] and r["rejected"] == []
 
 
+def test_auto_ran_survives_restart(tmp_path):
+    """NAS는 수집 뒤 웹앱이 다시 켜져 회차 기억이 사라진다 — 저장된 결과로 이미 돈 회차를 알아본다(12/17)."""
+    from webapp.store import Store
+
+    store = Store(tmp_path / "w.sqlite3")
+    store.save_run("2026-12-17T11:00:40", {"begin": "2026-12-17", "auto": "11:00"}, {"candidates": []})
+    store.save_run("2026-12-17T13:10:00", {"days": 7}, {"candidates": []})  # 버튼 수집이 뒤에 있어도
+    assert store.auto_ran("2026-12-17", "11:00")
+    assert not store.auto_ran("2026-12-17", "14:00")
+    assert not store.auto_ran("2026-12-18", "11:00")  # 다음 날 같은 회차
+
+
 def test_auto_run_time_reaches_screen():
     """자동 수집 결과는 회차 시각을 화면에 넘김('17시 자동 수집됨'), 버튼 수집은 없음."""
     run = {"id": 1, "params": {"days": 7, "auto": "17:00"}, "candidates": [], "rejected": [], "stats": {}}

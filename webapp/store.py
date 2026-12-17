@@ -131,6 +131,15 @@ class Store:
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
         return self._run_row(rows[0]) if rows else None
 
+    def latest_raw(self) -> sqlite3.Row | None:
+        """최신 결과 — payload는 저장된 JSON 글 그대로(NAS가 서버 PC로 보낼 때 다시 풀지 않게, 메모리 아낌)."""
+        rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
+        return rows[0] if rows else None
+
+    def latest_finished(self) -> str:
+        rows = self._query("SELECT finished_at FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
+        return (rows[0]["finished_at"] or "") if rows else ""
+
     def auto_ran(self, day: str, at: str) -> bool:
         """그날 그 자동 수집 회차("11:00") 결과가 이미 있나 — 수집 뒤 웹앱이 다시 켜져도(NAS autorestart) 같은 회차를 또 돌지 않게."""
         rows = self._query("SELECT params FROM runs WHERE started_at >= ? ORDER BY id DESC LIMIT 10", (f"{day}T{at}",))

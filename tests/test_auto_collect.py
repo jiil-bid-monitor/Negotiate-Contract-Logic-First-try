@@ -62,6 +62,43 @@ def test_auto_ran_survives_restart(tmp_path):
     assert not store.auto_ran("2026-12-18", "11:00")  # 다음 날 같은 회차
 
 
+def test_server_pc_pulls_nas_auto_run(tmp_path):
+    """서버 PC가 NAS 자동 수집 결과를 받아 와 화면에도 보임(12/17) — 받은 결과는 NAS로 되돌려 보내지 않고, 새 결과가 없으면 안 받음."""
+    import threading
+    from http.server import ThreadingHTTPServer
+    from tests.test_webapp import FakePast, config_with_key
+    from webapp.collect import RESULT_FORMAT, Collector
+    from webapp.docscan import DocScan
+    from webapp.resultpush import ResultPull, ResultPush
+    from webapp.server import App, make_handler
+    from webapp.store import Store
+
+    nas_store = Store(tmp_path / "nas" / "w.sqlite3")
+    nas = App(nas_store, FakePast(), Collector(nas_store, FakePast(), config_loader=config_with_key), token="nas-token")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(nas))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_address[1]}"
+        pc = Store(tmp_path / "pc" / "w.sqlite3")
+        pc.save_run("2026-12-17T08:00:00", {"days": 7}, {"format": RESULT_FORMAT, "candidates": [], "rejected": []},
+                    finished_at="2026-12-17T08:40:00")
+        push = ResultPush(url, "nas-token", pc, DocScan(tmp_path / "pc" / "d.json"), lambda: False, tmp_path / "pc" / "p.json")
+        pull = ResultPull(url, "nas-token", pc, push.docscan, push)
+        assert pull.step() is None  # NAS에 결과 없음
+        nas_store.save_run("2026-12-17T11:00:30", {"begin": "2026-12-17", "auto": "11:00"},
+                           {"format": RESULT_FORMAT, "candidates": [{"notice_no": "R1"}], "rejected": []},
+                           finished_at="2026-12-17T11:03:00")
+        got = pull.step()
+        assert got is not None and pc.latest_run()["candidates"] == [{"notice_no": "R1"}]
+        assert pc.latest_run()["params"]["auto"] == "11:00"
+        assert push.state["run"] == got  # NAS로 되돌려 보내지 않음
+        assert pull.step() is None  # 같은 결과는 다시 안 받음
+        assert ResultPull(url, "wrong", pc, push.docscan, None).step() is None  # 토큰이 틀리면 못 받음
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_auto_run_time_reaches_screen():
     """자동 수집 결과는 회차 시각을 화면에 넘김('17시 자동 수집됨'), 버튼 수집은 없음."""
     run = {"id": 1, "params": {"days": 7, "auto": "17:00"}, "candidates": [], "rejected": [], "stats": {}}

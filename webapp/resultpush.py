@@ -97,3 +97,52 @@ class ResultPush:
                     return
 
         threading.Thread(target=loop, name="result-push", daemon=True).start()
+
+
+class ResultPull:
+    """NAS 자동 수집 결과를 서버 PC로 받아 온다(12/17 사용자 결정 — 자동 수집은 NAS가 하고 서버 PC 화면에도 보이게).
+    1분마다 NAS /api/export-run에 '이 PC 최신 결과보다 늦게 끝난 결과'를 묻고, 자동 수집 결과면 저장한다.
+    받은 결과는 ResultPush가 NAS로 되돌려 보내지 않게 보낸 것으로 적는다."""
+
+    def __init__(self, url: str, token: str | None, store: Any, docscan: Any, push: ResultPush | None,
+                 get: Callable[..., Any] = requests.get, company: str | None = None):
+        self.url = url.rstrip("/") + "/api/export-run"
+        self.company = company
+        self.token = token
+        self.store, self.docscan, self.push, self._get = store, docscan, push, get
+
+    def step(self) -> int | None:
+        """새 자동 수집 결과를 받아 저장했으면 그 번호."""
+        params = {"after": self.store.latest_finished()}
+        if self.company:
+            params["co"] = self.company
+        try:
+            res = self._get(self.url, params=params, timeout=TIMEOUT_SECONDS, headers={"X-App-Token": self.token or ""})
+            if res.status_code != 200:
+                return None
+            data = res.json()
+        except (requests.RequestException, ValueError):  # NAS가 꺼짐·다시 켜는 중 — 다음 차례에
+            return None
+        if data.get("same") or not (data.get("params") or {}).get("auto") or not isinstance(data.get("payload"), dict):
+            return None
+        run_id = self.store.import_run(str(data["started_at"]), str(data["finished_at"]), data["params"], data["payload"])
+        if run_id is None:
+            return None
+        if isinstance(data.get("doc_products"), dict):
+            self.docscan.merge(data["doc_products"])
+        if self.push is not None:
+            self.push.state["run"] = run_id
+            self.push._save()
+        log.info("NAS 자동 수집 결과(%s시)를 받았습니다: %d번", data["params"]["auto"][:2], run_id)
+        return run_id
+
+    def start(self) -> None:
+        def loop() -> None:
+            while True:
+                threading.Event().wait(POLL_SECONDS)
+                try:
+                    self.step()
+                except Exception:  # noqa: BLE001 — 받아 오기가 웹앱을 멈추면 안 된다
+                    log.exception("NAS 수집 결과 받아 오기 실패")
+
+        threading.Thread(target=loop, name="result-pull", daemon=True).start()

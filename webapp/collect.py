@@ -318,17 +318,20 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
     return None
 
 
-def start_auto(collector: "Collector") -> None:
+def start_auto(collector: "Collector", since: str = "") -> None:
     """평일 AUTO_TIMES마다 오늘 게시분(00:00~지금)만 받는다 — 앞 공고는 지난 결과에서 마감 전까지 이어 붙임(carry_over,
     12/17 사용자: 자동 수집은 그날 올라온 공고만). 다른 수집이 돌고 있으면 1분마다 다시 본다(그 시각부터 1시간까지).
-    서버 PC에서만 켠다(server.main)."""
+    `since`("2026-12-18 11:00")가 있으면 그 회차부터. AUTO_COLLECT 설정이 있는 곳에서만 켠다(server.main — 12/17부터 NAS)."""
     done: set[str] = set()
 
     def loop() -> None:
         while True:
             time.sleep(60)
             key = auto_due(datetime.now(), done)
-            if not key:
+            if not key or key < since:
+                continue
+            if collector.store.auto_ran(key[:10], key[-5:]):  # 다시 켜지기 전에 이미 돈 회차
+                done.add(key)
                 continue
             today = key[:10]
             try:

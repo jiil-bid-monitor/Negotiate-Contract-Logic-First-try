@@ -131,7 +131,7 @@
   국방은 사전규격 참조번호 PS연도·부호·판단번호 = 본공고 요구년도·발주기관 부호·판단번호(`extsites.link_prespecs`). 국방 본공고는 나라장터에 연계로 안 들어옴(확인).
 - 첨부: 국방전자조달(목록 JSON → 상세 화면 → downloadSes, 로그인 없음 — 공고문·과업지시서 zip/hwp)·**한전(같은 날 이어서, 브랜치 `claude/kepco-attachments`** — 공고 기본정보 `BidDetailController.findBidBasicInfo`의 `attachFileGroupId` → `CommonController.getAttachments({groupId})` → `downloadAttachment.do?id=`, 로그인 없음 — 공고문·시방서)은 받음. 수자원공사는 첨부 목록(`selectBidPblancDtl.do` atchflList)까지만 — 내려받기(`/sc/file/downloadAtchFileOne.do`)는 전용 프로그램(라온K)을 거쳐 `data` 칸으로 보내면 서버가 응답 없이 멈춤, 다른 칸은 '데이터 없음'.
   국방 시설 상세 API엔 면허제한·지역제한·하한율도 있음(안 씀 — 공고마다 1번씩 더 불러 하루 100번 한도에 걸림, 운영계정 신청 뒤).
-- (12/17 사용자 제보 '링크가 공고가 아니라 목록 화면') 국방전자조달 링크를 **공고 상세 화면**으로: 첨부를 받을 때 찾은 사이트 목록 줄로 상세 주소(`extsites.d2b_view_url`, 일반 입찰 = bid/announceView, 공사·용역 공개수의 = peb openNegoPlanView) → `raw['d2b_view']` → 웹앱 공고명·칩 링크(`collect.serialize`). 상세는 그 브라우저가 목록 화면을 먼저 열어야 열려서(바로 가면 500) 화면이 새 탭에 목록을 열고 1.5초 뒤 상세로 넘김(index.html d2b 클릭 처리). 지명경쟁(로그인 필요)·물품 공개수의(확인 못 함)·첨부를 안 받은 공고는 목록 그대로. 텔레그램·메일 링크는 목록 그대로.
+- (12/17 사용자 제보 '링크가 공고가 아니라 목록 화면') 국방전자조달 링크를 **공고 상세 화면**으로: 첨부를 받을 때 찾은 사이트 목록 줄로 상세 주소(`extsites.d2b_view_url`, 일반 입찰 = bid/announceView, 공사·용역 공개수의 = peb openNegoPlanView) → `raw['d2b_view']` → 웹앱 공고명·칩 링크(`collect.serialize`). 상세는 그 브라우저가 목록 화면을 먼저 열어야 열려서(바로 가면 500) 화면이 새 탭에 목록을 열고 2.5초 뒤 상세로 넘김(12/17 실제 브라우저로 물품·공사·용역 확인)(index.html d2b 클릭 처리). 지명경쟁(로그인 필요)·물품 공개수의(확인 못 함)·첨부를 안 받은 공고는 목록 그대로. 텔레그램·메일 링크는 목록 그대로.
 - 시험 `tests/test_extsites.py`. 서버 코드 바뀜 — 웹앱 다시 켜기. **서버 PC `.env`·GitHub Secrets에 `D2B_SERVICE_KEY`(활용신청한 키) 필요** — 없으면 '국방전자조달 조회 실패' 경고.
 
 ## 2026-12-04 — 정량평가서 괄호 없는 '별지 제N호 서식' 머리 (브랜치 `claude/quant-bare-byeolji-head`, 사용자 제보 — 국립김해박물관 세계유산 특별전 제안요청서)

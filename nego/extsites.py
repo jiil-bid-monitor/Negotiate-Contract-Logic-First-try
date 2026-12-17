@@ -286,6 +286,25 @@ def link_prespecs(notices: list[Notice]) -> int:
     return linked
 
 
+def d2b_view_url(row: dict) -> str | None:
+    """사이트 목록 줄 → 공고 상세 화면 주소(GET). 그 브라우저가 목록 화면을 먼저 열어 둬야 열림(2026-12-17 실측 —
+    아니면 500). 일반 입찰(lv2Divs 1)과 공사·용역 공개수의(PEB)만 확인됨 — 지명경쟁(로그인 필요)·물품 공개수의는 None."""
+    keys = ("dprtCode", "anmtNumb", "rqstDegr", "dcsnNumb", "rqstYear")
+    if not all(row.get(k) for k in keys) or row.get("contMthd") == "B":
+        return None
+    if row.get("lv2Divs") == "1":
+        path = "/pdb/bid/bidAnnounceView.do" if row.get("lv1Divs") == "PDB" else "/peb/bid/announceView.do"
+        params = {"dprt_code": row["dprtCode"], "anmt_divs": row.get("anmtDivs") or "", "anmt_numb": row["anmtNumb"],
+                  "rqst_degr": row["rqstDegr"], "dcsn_numb": row["dcsnNumb"], "rqst_year": row["rqstYear"]}
+    elif row.get("lv2Divs") == "2" and row.get("lv1Divs") == "PEB":
+        path = "/peb/openNego/openNegoPlanView.do"
+        params = {"csrt_numb": row["dcsnNumb"], "negn_pldt": row.get("anmtDate") or "", "dprt_code": row["dprtCode"],
+                  "ordr_year": row["rqstYear"], "negn_degr": row["rqstDegr"], "anmt_numb": row["anmtNumb"]}
+    else:
+        return None
+    return f"{D2B_SITE}{path}?{urlencode(params)}"
+
+
 # ── 국방전자조달 본공고 첨부 (로그인 없음 — 목록 JSON → 상세 화면 → downloadSes 링크, 같은 세션으로 받음) ──
 
 def d2b_attachments(session: requests.Session, notice: Notice, timeout: float = 15.0) -> list[dict[str, str]]:
@@ -306,6 +325,8 @@ def d2b_attachments(session: requests.Session, notice: Notice, timeout: float = 
         if row is None:
             log.debug("국방전자조달 목록에 없음: %s", number)
             return []
+        if view := d2b_view_url(row):  # 웹앱 공고 링크가 목록 대신 이 상세 화면으로(collect.serialize)
+            raw["d2b_view"] = view
         view_url = D2B_SITE + ("/pdb/bid/bidAnnounceView.do" if row.get("lv1Divs") == "PDB" else "/peb/bid/announceView.do")
         view = session.post(view_url, headers=_UA, timeout=timeout, data={
             "dprt_code": row.get("dprtCode"), "anmt_divs": row.get("anmtDivs"), "anmt_numb": row.get("anmtNumb"),

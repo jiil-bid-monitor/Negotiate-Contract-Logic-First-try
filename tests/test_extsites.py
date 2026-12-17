@@ -188,5 +188,22 @@ class TestD2bTab(unittest.TestCase):
         self.assertIn('"source": getattr(n, "source", None)',
                       (Path(__file__).resolve().parent.parent / "webapp" / "collect.py").read_text(encoding="utf-8"))
 
+class D2bViewUrlTest(unittest.TestCase):
+    """국방전자조달 상세 화면 주소 — 12/17 실측으로 열림을 확인한 모양만, 나머지는 None(목록으로)."""
+    ROW = {"dprtCode": "LMK", "anmtDivs": "J", "anmtNumb": "LMK0205", "rqstDegr": "1", "dcsnNumb": "2026-22001",
+           "rqstYear": "2026", "anmtDate": "20261223", "contMthd": "E", "lv1Divs": "PEB", "lv2Divs": "1"}
+
+    def test_bid_and_open_nego(self):
+        self.assertIn("/peb/bid/announceView.do?dprt_code=LMK&anmt_divs=J&anmt_numb=LMK0205", extsites.d2b_view_url(self.ROW))
+        self.assertIn("/pdb/bid/bidAnnounceView.do?", extsites.d2b_view_url({**self.ROW, "lv1Divs": "PDB"}))
+        nego = extsites.d2b_view_url({**self.ROW, "lv2Divs": "2", "anmtDivs": "-"})
+        self.assertIn("/peb/openNego/openNegoPlanView.do?csrt_numb=2026-22001", nego)
+
+    def test_unverified_or_login_gets_none(self):
+        self.assertIsNone(extsites.d2b_view_url({**self.ROW, "contMthd": "B"}))  # 지명경쟁 — 로그인 필요
+        self.assertIsNone(extsites.d2b_view_url({**self.ROW, "lv2Divs": "2", "lv1Divs": "PDB"}))  # 물품 공개수의 미확인
+        self.assertIsNone(extsites.d2b_view_url({**self.ROW, "dcsnNumb": None}))
+
+
 if __name__ == "__main__":
     unittest.main()

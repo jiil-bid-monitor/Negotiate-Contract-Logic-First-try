@@ -75,6 +75,15 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
     return {"docs_from": None, "docs": []}
 
 
+def mark_new_at(prev: dict[str, Any] | None, cards: list[dict[str, Any]], auto: str | None, day: str) -> None:
+    """카드마다 처음 들어온 자동 수집 회차 `new_at`("2026-12-18 11:00" — 화면 '11시 새 공고', 12/18 사용자). 앞 결과에 있던
+    공고는 그 값 그대로, 이번이 처음이면 이번 회차(버튼 수집이면 없음)."""
+    before = {c.get("notice_no"): c.get("new_at") for c in (prev or {}).get("candidates") or []}
+    for c in cards:
+        no = c.get("notice_no")
+        c["new_at"] = before[no] if no in before else (f"{day} {auto}" if auto else None)
+
+
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
                now: datetime, key: str = "candidates") -> list[dict[str, Any]]:
     """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
@@ -494,6 +503,7 @@ class Collector:
                     payload["stats"]["candidates"] = len(payload["candidates"])
                     payload["stats"]["carried"] = len(kept)
                     log.info("지난 수집에서 이어 받은 공고 %d건 (마감 전)", len(kept))
+            mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10])
             job.run_id = self.store.save_run(job.started_at, job.params, payload)
             job.pct, job.stage = 100, "완료"
             log.info("수집 완료: 후보 %d건 · 제외 %d건", len(payload["candidates"]), len(payload["rejected"]))

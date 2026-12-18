@@ -50,6 +50,19 @@ def test_auto_run_keeps_earlier_lists_when_today_is_empty(tmp_path):
     assert r["candidates"] == [] and r["rejected"] == []
 
 
+def test_new_at_keeps_first_auto_run():
+    """카드의 new_at = 처음 들어온 자동 수집 회차. 앞 결과에 있던 공고는 그 값 그대로, 버튼 수집이 처음이면 없음(12/18)."""
+    from webapp.collect import mark_new_at
+
+    prev = {"candidates": [{"notice_no": "A", "new_at": "2026-12-18 09:00"}, {"notice_no": "B"}]}
+    cards = [{"notice_no": "A"}, {"notice_no": "B"}, {"notice_no": "C"}]
+    mark_new_at(prev, cards, "11:00", "2026-12-18")
+    assert [c["new_at"] for c in cards] == ["2026-12-18 09:00", None, "2026-12-18 11:00"]
+    cards = [{"notice_no": "C"}, {"notice_no": "D"}]
+    mark_new_at({"candidates": [{"notice_no": "C", "new_at": "2026-12-18 11:00"}]}, cards, None, "2026-12-18")
+    assert [c["new_at"] for c in cards] == ["2026-12-18 11:00", None]
+
+
 def test_nas_collects_today_only(tmp_path):
     """NAS(today_only)는 오늘 게시분이 아닌 수집을 거부한다(12/18 사용자: 무조건 당일)."""
     import pytest

@@ -2975,7 +2975,10 @@ function markNewNotices(runId, lists) {
   NEW_NOW = new Set([...nos].filter((no) => !had.has(no)));
   saveSeen([...nos].filter((no) => had.has(no)));  // 목록에서 빠진 공고는 기록에서도 빼 쌓이지 않게
 }
-const newBadge = (n) => NEW_NOW.has(n.noticeNo) ? `<span class="badge new-notice" data-new-no="${esc(n.noticeNo)}">새 공고</span>` : "";
+// 처음 들어온 자동 수집 회차(오늘만) — '11시 새 공고', 본 뒤엔 '11시 수집'(12/18)
+const newAtHour = (n) => { const m = /^(\d{4}-\d\d-\d\d) (\d\d):/.exec(n.newAt || ""); return m && m[1] === ymd(new Date()) ? `${+m[2]}시 ` : ""; };
+const newBadge = (n) => NEW_NOW.has(n.noticeNo) ? `<span class="badge new-notice" data-new-no="${esc(n.noticeNo)}">${newAtHour(n)}새 공고</span>`
+  : newAtHour(n) ? `<span class="badge">${newAtHour(n)}수집</span>` : "";
 const seenIo = new IntersectionObserver((es) => {
   const nos = es.filter((e) => e.isIntersecting).map((e) => { seenIo.unobserve(e.target); return e.target.dataset.newNo; });
   if (nos.length) saveSeen(new Set([...(readSeen() || []), ...nos]));

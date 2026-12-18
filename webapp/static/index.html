@@ -3254,6 +3254,17 @@ document.addEventListener("click", (ev) => {
   const w = window.open("https://www.d2b.go.kr/peb/bid/announceList.do", "_blank");
   if (w) setTimeout(() => { w.location.href = a.href; }, 2500);
 });
+// 한전 전자조달은 주소로 공고 하나를 열 수 없음 — 링크를 누르면 그 카드의 공고번호를 복사해 둠(사이트 '통합공고'에서 붙여넣어 검색, 2026-12-18 요청)
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest?.('a[href^="https://srm.kepco.net/"]');
+  if (!a) return;
+  let el = a;
+  while (el && !el.querySelector?.("[data-copy]")) el = el.parentElement;
+  const no = el?.querySelector("[data-copy]")?.dataset.copy;
+  if (!no) return;
+  if (window.isSecureContext && navigator.clipboard?.writeText) navigator.clipboard.writeText(no).catch(() => copyByCommand(no));
+  else copyByCommand(no);
+});
 document.addEventListener("click", (ev) => {
   const up = ev.target.closest?.("[data-promote]");
   if (up) return void setPromoted(up, true);

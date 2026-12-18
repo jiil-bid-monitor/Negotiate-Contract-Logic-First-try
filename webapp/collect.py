@@ -415,7 +415,13 @@ class Collector:
         config.screen.review_conflicts = True
         config.screen.arch_design = True  # 설계 용역 → '설계 용역' 탭 (웹앱만, 2026-11-30 · 12/01 설계 용역 전체)
         now = datetime.now()
-        candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period, include_external=True)
+        candidates, stats, fetched = run(config, now, cats, include_prespec=prespec, period=period, include_external=True)
+        try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림
+            from nego import title_watch
+
+            title_watch.check(fetched, "data")
+        except Exception:  # noqa: BLE001
+            log.exception("공고 감시 실패")
         if attachments:
             from nego.attachments import save_attachment_texts
             from nego.http_client import DataGoKrClient

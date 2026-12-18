@@ -209,3 +209,23 @@ class D2bViewUrlTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class D2bViewForTest(unittest.TestCase):
+    """링크를 누를 때 공고번호로 상세 주소 찾기(12/18) — 번호 모양, 업무 순서."""
+
+    def test_number_and_work_order(self):
+        from unittest import mock
+
+        seen = []
+
+        def fake_row(session, work, number, *a, **k):
+            seen.append((work, number))
+            return {"lv1Divs": "PEB", "lv2Divs": "1", "dprtCode": "HDP", "anmtDivs": "B", "anmtNumb": number,
+                    "rqstDegr": "1", "dcsnNumb": "2026-22174", "rqstYear": "2026"} if work == "공사" else None
+
+        with mock.patch.object(extsites, "_d2b_row", fake_row):
+            url = extsites.d2b_view_for("2026HDP00682026-22174", "물품")
+            self.assertIsNone(extsites.d2b_view_for("R26BK01234567"))
+        self.assertIn("anmt_numb=HDP0068", url)
+        self.assertEqual(seen, [("물품", "HDP0068"), ("용역", "HDP0068"), ("공사", "HDP0068")])

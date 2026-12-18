@@ -528,6 +528,11 @@ def make_handler(app: App):
                 if not docexpiry.ready(folder):
                     return self._json({"docs": [], "error": "회사서류_최신 폴더를 찾지 못했습니다"})
                 return self._json({"docs": docupload.all_docs(folder, datetime.now().date())})
+            if url.path == "/api/d2b-view":
+                # 국방전자조달 링크를 누를 때 그 공고 상세 주소(12/18 — 목록 주소로 저장된 예전 공고도), 못 찾으면 url 없음
+                from nego.extsites import d2b_view_for
+
+                return self._json({"url": d2b_view_for(q.get("no", [""])[0].strip(), q.get("work", [""])[0] or None)})
             if url.path == "/api/bidcalc":
                 # 투찰 계산기 — 공고번호로 기초금액·하한율·A값 불러오기 (서비스키는 서버에만)
                 no = q.get("no", [""])[0].strip()

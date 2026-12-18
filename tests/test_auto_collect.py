@@ -10,8 +10,9 @@ def test_auto_due_weekday_window_once():
     wed = datetime(2026, 12, 16, 11, 5)  # 수요일
     assert auto_due(wed, set()) == "2026-12-16 11:00"
     assert auto_due(wed, {"2026-12-16 11:00"}) is None  # 한 회차는 한 번만
-    assert auto_due(datetime(2026, 12, 16, 10, 59), set()) is None  # 시각 전 (9시 회차는 1시간 지남)
-    assert auto_due(datetime(2026, 12, 16, 12, 0), set()) is None  # 1시간 지나면 그 회차는 넘김
+    assert auto_due(datetime(2026, 12, 16, 10, 55), set()) == "2026-12-16 11:00"  # 5분 일찍 시작(12/18)
+    assert auto_due(datetime(2026, 12, 16, 10, 54), set()) is None  # 그 전 (9시 회차는 1시간 지남)
+    assert auto_due(datetime(2026, 12, 16, 11, 55), set()) is None  # 1시간 지나면 그 회차는 넘김
     assert auto_due(datetime(2026, 12, 16, 7, 30), set()) == "2026-12-16 07:00"
     assert auto_due(datetime(2026, 12, 16, 9, 10), set()) == "2026-12-16 09:00"
     assert auto_due(datetime(2026, 12, 16, 17, 30), set()) == "2026-12-16 17:00"
@@ -83,7 +84,7 @@ def test_auto_ran_survives_restart(tmp_path):
     from webapp.store import Store
 
     store = Store(tmp_path / "w.sqlite3")
-    store.save_run("2026-12-17T11:00:40", {"begin": "2026-12-17", "auto": "11:00"}, {"candidates": []})
+    store.save_run("2026-12-17T10:55:40", {"begin": "2026-12-17", "auto": "11:00"}, {"candidates": []})  # 5분 일찍 시작
     store.save_run("2026-12-17T13:10:00", {"days": 7}, {"candidates": []})  # 버튼 수집이 뒤에 있어도
     assert store.auto_ran("2026-12-17", "11:00")
     assert not store.auto_ran("2026-12-17", "14:00")

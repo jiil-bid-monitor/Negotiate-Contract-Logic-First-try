@@ -312,15 +312,16 @@ class OtherCompanyBusy(RuntimeError):
 
 # 평일 자동 수집 시각 (2026-12-16 사용자 결정 — 오후 공고도 목록에, 하루 다섯 번 + 아침 '불러오기'여도 나라장터 한도 1,000번 안)
 AUTO_TIMES = ("07:00", "09:00", "11:00", "14:00", "17:00")
+AUTO_LEAD = timedelta(minutes=5)  # 수집이 약 5분 걸려 5분 일찍 시작 — 정각쯤 화면에(12/18 사용자), 칩 이름은 그대로 '11시'
 
 
 def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES) -> str | None:
-    """지금 돌릴 자동 수집 회차('YYYY-MM-DD HH:MM') — 평일, 그 시각부터 1시간 안, 아직 안 한 회차만."""
+    """지금 돌릴 자동 수집 회차('YYYY-MM-DD HH:MM') — 평일, 그 시각 5분 전(AUTO_LEAD)부터 1시간 안, 아직 안 한 회차만."""
     if now.weekday() >= 5:
         return None
     for t in times:
         hh, mm = map(int, t.split(":"))
-        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0) - AUTO_LEAD
         key = f"{now:%Y-%m-%d} {t}"
         if key not in done and timedelta(0) <= now - at < timedelta(hours=1):
             return key

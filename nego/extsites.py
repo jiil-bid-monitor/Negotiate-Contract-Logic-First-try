@@ -53,6 +53,8 @@ KEPCO_BID_TYPES = {"LimitedLowestPrice": "제한적최저가", "LowestPrice": "�
 KWATER_SITE = "https://ebid.kwater.or.kr"
 KWATER_LIST_URL = f"{KWATER_SITE}/wq/index.do?w2xPath=%2Fui%2Findex.xml"
 KWATER_PAGE = 500
+# 공고번호를 주소에 넣으면 사이트가 그 공고 상세 화면을 연다(12/18 실제 브라우저로 확인)
+KWATER_VIEW = "/bidpblanc/bidpblancsttus/BIDBD32000002.xml"
 KWATER_WORK = {"공사": "공사", "용역": "용역", "물품": "물품", "내자": "물품", "외자": "물품"}
 
 
@@ -147,7 +149,8 @@ def kwater_notice(row: dict) -> Notice:
         title=row.get("tndrPblancNm") or "(제목 없음)",
         notice_institution=KWATER,
         demand_institution=f"{KWATER} {row.get('cntrctDeptNm') or ''}".strip(),
-        detail_url=KWATER_LIST_URL,
+        detail_url=(f"{KWATER_SITE}/wq/index.do?{urlencode({'w2xPath': '/ui/index.xml', 'view': KWATER_VIEW, 'tndrPbanno': row['tndrPbanno']})}"
+                    if row.get("tndrPbanno") else KWATER_LIST_URL),
         contract_method=contract or None,
         assigned_budget=_num(row.get("rqestAmt")),
         posted_at=_dt(row.get("tndrPblancDe")),

@@ -118,6 +118,8 @@
   (이어서 사용자 '서버 PC에서도 보이게', 브랜치 `claude/pull-nas-auto-run`) 서버 PC(RESULT_PUSH_URL 있음)가 1분마다 NAS `/api/export-run?after=<이 PC 최신 결과 끝난 시각>`에서
   더 늦게 끝난 **자동 수집 결과**만 받아 저장(`resultpush.ResultPull`, 지일만) → 열린 화면이 저절로 바뀜. 받은 결과는 ResultPush가 NAS로 되돌려 보내지 않게 보낸 것으로 적음.
   NAS는 저장된 JSON 글을 다시 풀지 않고 그대로 내줌(메모리 아낌).
+  **(12/18 사용자 '무조건 당일공고') NAS(WEBAPP_ROLE=viewer)는 오늘 게시분이 아닌 수집을 거부**(`Collector.today_only`) — 12/17·12/18 아침 7일치 회차는
+  서버 PC가 병합 전 코드로 돌린 것(서버 PC 웹앱을 다시 켜야 자동 수집이 꺼짐).
 - 열린 화면도 바뀜: `/api/ping`(10초마다)에 최신 결과 번호 `run` → 화면이 받은 결과(`LIVE_RUN`)와 다르면 목록만 다시 받음(글을 적는 중·창이 열려 있으면 다음 확인 때). NAS도 서버 PC가 보낸 결과로 같음.
   (예전 화면의 '내가 불러온 결과 유지(myRun)'는 10/19 화면 교체 때 이미 없어져 F5 = 늘 최신이었음.)
   (이어서 사용자 '17시 자동수집이 어디에도 안 보임', 브랜치 `claude/auto-collect-progress`) `/api/ping`에 `job`(수집 중) — 열린 서버 PC 화면도 자동 수집 동안 버튼으로 불러올 때처럼

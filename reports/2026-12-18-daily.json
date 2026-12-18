@@ -1,0 +1,444 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-18",
+ "reportedAt": "2026-12-17T23:58:58+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01906148",
+   "title": "남해캠퍼스 초집적교육공간 중앙관리체계(CTC) 운영",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "국립창원대학교 남해캠퍼스",
+    "budgetAmount": 175272055.0,
+    "confidence": "강력추천",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [
+     "안내전광판"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": null,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01906148&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01910860",
+   "title": "상용SW 제3자단가(유지관리)( 개발행위허가 업무지원시스템 Ver1.0_하트솔루션즈 주식회사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 94146000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 49,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01910860&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911331",
+   "title": "장수군 농촌공간 재생활성화지역(북부, 남부)시행계획 수립 용역(수의시담)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "전북특별자치도 장수군",
+    "budgetAmount": 586318182.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 40,
+    "deadline": "2026-12-20T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911331&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "2026LKD01492026-22797",
+   "title": "00부대 병영생활관 증개수 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "제32보병사단",
+    "budgetAmount": 271430392.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 39,
+    "deadline": "2026-12-22T10:00",
+    "detailUrl": "https://www.d2b.go.kr/peb/bid/announceList.do"
+   }
+  },
+  {
+   "noticeNo": "R26BK01899039",
+   "title": "2026학년도 한국국방과학고등학교 실습실 구축 공사 입찰 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도교육청 한국국방과학고등학교",
+    "budgetAmount": 280365455.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 51,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01899039&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01900277",
+   "title": "[긴급] 옛길박물관 수장고 수장대 제작 설치(공고문, 시방서 필독)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경상북도 문경시",
+    "budgetAmount": 294610909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "박물관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 48,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01900277&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01909721",
+   "title": "강원특별자치도소방학교 실화재훈련장 건립 공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도",
+    "budgetAmount": 42478182.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "수의계약",
+    "score": 39,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01909721&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911354",
+   "title": "국방기술진흥연구소 창원지역 통합사무소 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "국방기술진흥연구소",
+    "budgetAmount": 26363636.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "수의계약",
+    "score": 40,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911354&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01910545",
+   "title": "양양군립도서관(통신) 건립공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 양양군",
+    "budgetAmount": 208729091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 45,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01910545&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "2026LHM03192026-22764",
+   "title": "(26-신-21)00부대전술통신차량유개호신축등2건(시설)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "제15보병사단",
+    "budgetAmount": 491502000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 46,
+    "deadline": "2026-12-23T11:00",
+    "detailUrl": "https://www.d2b.go.kr/peb/bid/announceList.do"
+   }
+  },
+  {
+   "noticeNo": "R26BK01908486",
+   "title": "(PQ)태화강국가정원 인근 공영주차장 조성공사 기본 및 실시설계용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "울산광역시 중구",
+    "budgetAmount": 280860909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 60,
+    "deadline": "2026-12-29T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01908486&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911422",
+   "title": "한림대학교 한림과학원 운영위원장실 환경개선 공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2026-12-29T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911422&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911065",
+   "title": "[재공고][대학혁신] AI관 6층 GCS THE PLAZA 환경개선공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 106742727.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 53,
+    "deadline": "2027-01-04T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911065&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911204",
+   "title": "가천대학교 의과대학 교육여건 개선 및 공간조정 공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 300636364.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 67,
+    "deadline": "2027-01-04T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911204&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911649",
+   "title": "가천대학교 의과대학 교육여건 개선 및 공간조정 공사(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 66818182.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간",
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 52,
+    "deadline": "2027-01-04T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911649&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01912945",
+   "title": "혁신_현장미러형 실습실, 하이플렉스 강의실 구축공사 시공업체 선정(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "수원여자대학교 산학협력단",
+    "budgetAmount": 262727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 57,
+    "deadline": "2027-01-04T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01912945&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01910638",
+   "title": "약학대학 7층 연구실험실 설치공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "숙명여자대학교",
+    "budgetAmount": 235700000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 58,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01910638&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "B3202604440",
+   "title": "온산정수장 탈수설비 개선 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 울산권지사",
+    "budgetAmount": 81730000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "소액전자(소액수의)",
+    "score": 19,
+    "deadline": null,
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml"
+   }
+  }
+ ]
+}

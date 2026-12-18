@@ -78,6 +78,8 @@ class TestMapping(unittest.TestCase):
         n = extsites.kwater_notice(KWATER_ROW)
         self.assertEqual(scope.bid_category(n), scope.CATEGORY_PRIVATE)
         self.assertEqual(n.bid_deadline, "2026-12-23 23:59:00")
+        self.assertIn("tndrPbanno=" + KWATER_ROW["tndrPbanno"], n.detail_url)
+        self.assertEqual(n.linked_system["url"], n.detail_url)
         self.assertEqual(extsites.kwater_notice({**KWATER_ROW, "cntrctDivNm": "내자"}).work_type, "물품")
 
 

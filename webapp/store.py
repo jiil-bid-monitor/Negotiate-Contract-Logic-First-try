@@ -142,7 +142,7 @@ class Store:
 
     def auto_ran(self, day: str, at: str) -> bool:
         """그날 그 자동 수집 회차("11:00") 결과가 이미 있나 — 수집 뒤 웹앱이 다시 켜져도(NAS autorestart) 같은 회차를 또 돌지 않게."""
-        rows = self._query("SELECT params FROM runs WHERE started_at >= ? ORDER BY id DESC LIMIT 10", (f"{day}T{at}",))
+        rows = self._query("SELECT params FROM runs WHERE started_at >= ? ORDER BY id DESC LIMIT 20", (f"{day}T00:00",))
         return any(json.loads(r["params"] or "{}").get("auto") == at for r in rows)
 
     def run_id_if_exists(self, run_id: int | None = None) -> int | None:

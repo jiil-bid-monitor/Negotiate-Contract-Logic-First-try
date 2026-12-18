@@ -951,7 +951,10 @@
     const q = ($("#bidlogQ").value || "").trim().toLowerCase();
     const found = LOG.filter((r) => logMatch(r, q));
     renderKindChips(found);
-    const rows = found.filter((r) => LOG_KIND === "all" || (LOG_KIND === "web") === isWebRecord(r));
+    // 순서는 개찰일 최신순(개찰일 모르면 기록일), 기록일 칸과 별개(12/18 사용자 요청)
+    const openKey = (r) => String(r.openingAt || r.recordedAt || "");
+    const rows = found.filter((r) => LOG_KIND === "all" || (LOG_KIND === "web") === isWebRecord(r))
+      .map((r, i) => ({ r, i })).sort((a, b) => openKey(b.r).localeCompare(openKey(a.r)) || a.i - b.i).map((x) => x.r);
     const total = rows.reduce((s, r) => s + (r.bid || 0), 0);
     // 등수는 지일 실제 투찰 기준(11/20), 지일이 참가하지 않은 기록만 웹앱 기록 금액 기준
     const ranks = rows.filter((r) => r.result && r.result.status === "완료" && mine(r.result) && mine(r.result).rank != null).map((r) => mine(r.result).rank);

@@ -365,11 +365,16 @@ class Collector:
         # 다른 회사 화면의 수집기(2026-11-24 회사 고르기) — 나라장터 호출량 보호로 회사를 통틀어 한 번에 하나만 돈다
         self.peers: list["Collector"] = []
         self.company_name = ""
+        # NAS(보기 전용)는 오늘 게시분만 — 7일치는 NAS 메모리 한도를 넘음(12/17 실측 2.12GB, 12/18 사용자: 무조건 당일)
+        self.today_only = False
 
     def start(self, days: int | None, attachments: bool, ai: bool, categories: list[str] | None,
               prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None) -> Job:
         """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, 아니면 최근 `days`일. `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨')."""
         period = None
+        today = datetime.now().strftime("%Y-%m-%d")
+        if self.today_only and (begin != today or end != today):
+            raise ValueError("이 서버(NAS)는 오늘 게시분만 수집합니다")
         if begin or end:
             period = custom_period(begin or "", end or "", datetime.now())
             days = None

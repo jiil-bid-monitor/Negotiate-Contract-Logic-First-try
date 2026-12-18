@@ -50,6 +50,21 @@ def test_auto_run_keeps_earlier_lists_when_today_is_empty(tmp_path):
     assert r["candidates"] == [] and r["rejected"] == []
 
 
+def test_nas_collects_today_only(tmp_path):
+    """NAS(today_only)는 오늘 게시분이 아닌 수집을 거부한다(12/18 사용자: 무조건 당일)."""
+    import pytest
+    from tests.test_webapp import FakePast, config_with_key
+    from webapp.collect import Collector
+    from webapp.store import Store
+
+    col = Collector(Store(tmp_path / "w.sqlite3"), FakePast(), config_loader=config_with_key)
+    col.today_only = True
+    for kw in ({"days": 7}, {"days": None, "begin": "2026-12-01", "end": datetime.now().strftime("%Y-%m-%d")}):
+        with pytest.raises(ValueError):
+            col.start(attachments=False, ai=False, categories=None, **kw)
+    assert not col.job.running
+
+
 def test_auto_ran_survives_restart(tmp_path):
     """NAS는 수집 뒤 웹앱이 다시 켜져 회차 기억이 사라진다 — 저장된 결과로 이미 돈 회차를 알아본다(12/17)."""
     from webapp.store import Store

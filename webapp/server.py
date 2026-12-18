@@ -1159,6 +1159,8 @@ def main(argv: list[str] | None = None) -> int:
     for co in app.companies.values():  # 낙찰되면 여기에 공고 폴더를 만듦(open_won) — 다른 회사는 그 안 <회사 이름>/
         app.postaward_of(co).root = app.award_root(co=co)
     app.viewer = os.environ.get("WEBAPP_ROLE", "").strip() == "viewer"
+    for co in app.companies.values():
+        co.collector.today_only = app.viewer
     # 서버 PC — 수집이 끝나면 결과를 NAS로 보낸다(webapp/resultpush.py). 판단 기록은 NAS에만 쌓이므로 아래 시트 쓰기는 끈다
     push_url = os.environ.get("RESULT_PUSH_URL", "").strip()
     if push_url and not app.viewer:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -391,6 +392,32 @@ def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) ->
     return kept
 
 
+def _joint_region_unmet(c: Candidate) -> tuple[list[str], str | None, str] | None:
+    """첨부 공고문의 '지역의무공동도급' 요건 지역이 지일 소재지(시·도)와 다르면 (요구 시·도, 지일 소재지, 지역업체 비율)을 돌려준다.
+
+    2026-12-18 사용자 결정 — 지역의무공동도급(해당 시·도 본점 업체가 공사금액의 일정 비율 이상 참여)은 그 지역 사업이 아니면
+    지일이 사업을 진행하기 어려워 **강원 지역이 아니면 제외**. 문장에서 시·도를 읽지 못하면(지역 불명) 남기고 칩만 보인다.
+    요건 지역 중 하나라도 지일 소재지(시·도)면 남긴다.
+    """
+    from .region import _SIDO_RE, SIDO_ALIASES, sido_of
+
+    company = getattr(getattr(c, "region_check", None), "company", None)
+    own = sido_of(company)
+    if not own:
+        return None
+    for flag in getattr(c, "text_flags", None) or []:
+        if flag.get("kind") != "지역공동도급":
+            continue
+        flat = re.sub(r"\s+", "", flag.get("text") or "")
+        sidos = list(dict.fromkeys(s for s in (sido_of(m.group(0)) for m in _SIDO_RE.finditer(flat)) if s))
+        if not sidos or own in sidos:
+            continue
+        names = {k: v[0] for k, v in SIDO_ALIASES.items()}
+        ratio = re.search(r"(\d+(?:\.\d+)?)%", flat)
+        return [names.get(x, x) for x in sidos], company, f"{ratio.group(1)}% 이상" if ratio else ""
+    return None
+
+
 def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Candidate]:
     """지역 제한을 못 채운 후보를 제외 목록으로 옮긴다(2026-10-14 사용자 결정 — 9/28 "지역제한은 표시만"을 바꿈).
 
@@ -403,6 +430,16 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     """
     kept = []
     for c in candidates:
+        unmet = _joint_region_unmet(c)
+        if unmet is not None:
+            sidos, company, ratio = unmet
+            stats.screened_out["지역제한"] = stats.screened_out.get("지역제한", 0) + 1
+            stats.screened_in -= 1
+            c.is_candidate = False
+            need = f"지역업체 {ratio} 참여 필요" if ratio else "지역업체 참여 필요"
+            c.excluded_reason = f"지역제한 (지역의무공동도급 — {'·'.join(sidos)} {need}, 지일 {company}, 근거: 첨부 공고문)"
+            stats.rejected.append(c)
+            continue
         check = c.region_check
         joint = getattr(c, "joint", None)
         text = getattr(c, "region_text", None)
@@ -421,6 +458,33 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
         c.is_candidate = False
         tail = ", 공동수급 불허" if check is not c.region_check else ""
         c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source}{tail})"
+        stats.rejected.append(c)
+    stats.candidates = len(kept)
+    return kept
+
+
+def drop_joint_forbidden_unmet(candidates: list[Candidate], stats: RunStats) -> list[Candidate]:
+    """공동수급이 확실히 불허인데 자격이 미달인 후보를 제외 목록으로 옮긴다(2026-12-18 사용자 결정).
+
+    12/01에는 나라장터 면허제한(API) 미달만 빼고 첨부에서 읽은 미달은 오판 위험으로 칩으로만 남겼다. 이제 첨부 공고문 판정까지
+    합친 자격 판정(`candidate.qualification`, 첨부를 읽은 뒤)이 미달이면 — 혼자서 다 채워야 하는데 못 채우는 공고 — 뺀다.
+    공동수급 칸이 없거나 허용이면 남긴다. 지역 쪽(API 미달·첨부 미달 + 불허)은 `drop_region_unmet`이 이미 뺀다.
+    """
+    kept = []
+    for c in candidates:
+        q = getattr(c, "qualification", None)
+        joint = getattr(c, "joint", None)
+        if not (q is not None and q.checked and q.missing_count and joint is not None
+                and joint.raw_value is not None and not joint.allowed):
+            kept.append(c)
+            continue
+        reason = "공동수급불가 자격미달"
+        missing = [qualify._row_label(g.allowed_names) if g.allowed_names else "면허 조합" for g in q.missing_groups]
+        shown = ", ".join(missing[:4]) + (f" 외 {len(missing) - 4}개" if len(missing) > 4 else "")
+        stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
+        stats.screened_in -= 1
+        c.is_candidate = False
+        c.excluded_reason = f"{reason} (요구 자격 {shown} 미보유 — 공동수급 불허, 근거: 첨부 공고문 포함)"
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept

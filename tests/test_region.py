@@ -27,6 +27,11 @@ class TestFromText(unittest.TestCase):
         self.assertEqual((r.status, r.required, r.source), ("미달", ["경기"], "첨부 공고문"))
         self.assertIn("경기도", r.evidence)
 
+    def test_jeonnam_gwangju_merged_name(self):
+        # 2026 전남·광주 통합 새 이름 — 두 글자 '전남' 뒤에 한글이 붙어 공고문에서 못 읽었음(2026-12-21 국방·GIST 공고)
+        r = region.from_text(["입찰공고일 전일부터 계약체결일까지 전남광주통합특별시에 주된 영업소를 둔 업체이어야 합니다."], "강원")
+        self.assertEqual((r.status, r.required), ("미달", ["전남"]))
+
     def test_gangwon_passes(self):
         r = region.from_text(["본점 소재지가 강원특별자치도 또는 경기도에 있는 업체"], "강원")
         self.assertEqual((r.status, r.required), ("충족", ["경기", "강원"]))

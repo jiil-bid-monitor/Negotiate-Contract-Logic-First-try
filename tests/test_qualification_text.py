@@ -267,6 +267,16 @@ class TestHeadingVariants(unittest.TestCase):
         self.assertEqual(len(sec.items), 2)
         self.assertIn("강원특별자치도", sec.items[1])
 
+    def test_deung_tail_kepco_notice(self):
+        # 한전 입찰공고문(2026-12-21 154kV 동세종S/S 전력통신설비 시설공사) — 꼬리말 '등'을 몰라 6건 모두 참가자격 절을 못 찾았음
+        text = ("2. 입찰에 부치는 사항\n  가. 공 사 명 : 전력통신설비 시설공사\n3. 입찰 참가자격 등：다음의 조건을 모두 충족하는 업체\n"
+                "  가. 「정보통신공사업법」에 의한 정보통신공사업 등록업체\n  나. 입찰공고일 전일 현재 법인등기부상 본점 소재지가 세종특별자치시인 업체\n"
+                "  다. 공동도급계약에 관한 사항 : 해당없음\n4. 현장설명 : 생략함\n")
+        sec = find_qualification_section(text)
+        self.assertEqual(sec.heading, "3. 입찰 참가자격 등：")
+        self.assertEqual(len(sec.items), 3)
+        self.assertIsNone(find_qualification_section("1. 입찰참가자격 등을 증명하는 서류 사본 1통\n2. 사업자등록증"))
+
     def test_rejects_document_list_sentence(self):
         # 제출서류 목록의 한 줄 — 제목이 아니다
         self.assertIsNone(find_qualification_section("붙임서류\n1. 입찰 참가자격을 증명하는 서류 사본 1통\n2. 사업자등록증"))

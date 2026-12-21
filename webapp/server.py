@@ -16,6 +16,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
@@ -434,6 +435,41 @@ def make_handler(app: App):
             self.end_headers()
             self.wfile.write(res.content)
 
+        def _kepco_file(self, q: dict, listing: bool) -> None:
+            """한전 공고 첨부를 대신 받아 줌(12/21 사용자) — 한전 파일 주소는 사이트를 먼저 연 세션에서만 받아져 카드에 바로 못 건다."""
+            import requests
+            from nego.extsites import KEPCO_LIST_URL, kepco_files
+
+            no = q.get("no", [""])[0].strip()
+            if not re.fullmatch(r"[A-Z]\d{6,12}", no):
+                return self._error(HTTPStatus.BAD_REQUEST, "공고번호가 올바르지 않습니다")
+            session = requests.Session()
+            try:
+                files = kepco_files(no, session)
+            except (requests.RequestException, RuntimeError, ValueError):
+                return self._error(HTTPStatus.BAD_GATEWAY, "한전 사이트에서 첨부 목록을 받지 못했습니다")
+            if listing:
+                return self._json({"files": [{"name": f["file_name"], "size": f.get("size")} for f in files]})
+            i = q.get("i", [""])[0]
+            if not i.isdigit() or int(i) >= len(files):
+                return self._error(HTTPStatus.NOT_FOUND, "그 첨부 파일을 찾지 못했습니다")
+            f = files[int(i)]
+            try:
+                res = session.get(f["url"], headers={"Referer": KEPCO_LIST_URL}, timeout=120)
+            except requests.RequestException:
+                return self._error(HTTPStatus.BAD_GATEWAY, "한전 사이트에서 파일을 받지 못했습니다")
+            # 원전 등 일부 공고는 로그인 없이는 파일 대신 '페이지를 찾을 수 없습니다' 화면을 줌
+            if not res.ok or "text/html" in (res.headers.get("Content-Type") or ""):
+                return self._error(HTTPStatus.BAD_GATEWAY, "한전 사이트가 로그인 없이 이 파일을 내주지 않습니다")
+            self.send_response(200)
+            self.send_header("Content-Type", mimetypes.guess_type(f["file_name"])[0] or "application/octet-stream")
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(f["file_name"]))
+            self.send_header("Content-Length", str(len(res.content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(res.content)
+
         def _json(self, data: Any, status: int = 200) -> None:
             self._send(status, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
@@ -533,6 +569,8 @@ def make_handler(app: App):
                 from nego.extsites import d2b_view_for
 
                 return self._json({"url": d2b_view_for(q.get("no", [""])[0].strip(), q.get("work", [""])[0] or None)})
+            if url.path in ("/api/kepco-files", "/api/kepco-file"):
+                return self._kepco_file(q, url.path == "/api/kepco-files")
             if url.path == "/api/bidcalc":
                 # 투찰 계산기 — 공고번호로 기초금액·하한율·A값 불러오기 (서비스키는 서버에만)
                 no = q.get("no", [""])[0].strip()

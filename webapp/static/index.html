@@ -169,6 +169,7 @@ body.picking { overflow: hidden; }
 .wrap { max-width: 1180px; margin: 0 auto; padding-block: 26px 40px; padding-left: 24px; padding-right: 24px; }
 
 .sub { color: var(--muted); font-size: 13px; }
+.kerr { color: var(--urgent); font-size: 12.5px; }
 .corpus-line {
   border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 20px;
   color: var(--muted); font-size: 13px;
@@ -3294,6 +3295,42 @@ document.addEventListener("click", (ev) => {
   if (window.isSecureContext && navigator.clipboard?.writeText) navigator.clipboard.writeText(no).catch(() => copyByCommand(no));
   else copyByCommand(no);
 });
+// 한전 공고 첨부 — 목록을 받아 칩 창에 보이고, 누르면 웹앱 서버가 대신 받은 파일을 내려받음(12/21 사용자)
+const KFILES = {};
+const kbSize = (n) => (n == null ? "" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+document.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest?.("[data-kfiles]");
+  if (btn) {
+    const no = btn.dataset.kfiles;
+    // 카드는 몇 초마다 다시 그려져 받은 목록을 공고번호별로 기억해 둠(attachBadge가 다시 그릴 때 넣음)
+    const show = (html) => {
+      KFILES[no] = html;
+      document.querySelectorAll(`[data-kfiles="${CSS.escape(no)}"]`).forEach((b) => { b.parentElement.nextElementSibling.innerHTML = html; });
+    };
+    show("<p>불러오는 중…</p>");
+    try {
+      const r = await fetch(`/api/kepco-files?no=${encodeURIComponent(no)}`), d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      show(d.files.length
+        ? d.files.map((f, i) => `<p><a href="#" data-kfile="${esc(no)}" data-i="${i}">${esc(f.name)}</a> <span class="sub">${kbSize(f.size)}</span></p>`).join("")
+        : "<p>첨부 파일이 없습니다</p>");
+    } catch (e) { show(`<p class="kerr">${esc(e.message || "첨부 목록을 받지 못했습니다")}</p>`); }
+    return;
+  }
+  const a = ev.target.closest?.("[data-kfile]");
+  if (!a) return;
+  ev.preventDefault();
+  const note = a.parentElement.querySelector(".kerr") || a.parentElement.appendChild(Object.assign(document.createElement("span"), { className: "kerr" }));
+  note.textContent = " 받는 중…";
+  try {
+    const r = await fetch(`/api/kepco-file?no=${encodeURIComponent(a.dataset.kfile)}&i=${a.dataset.i}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error);
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: a.textContent });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    note.textContent = "";
+  } catch (e) { note.textContent = " " + (e.message || "파일을 받지 못했습니다"); }
+});
 document.addEventListener("click", (ev) => {
   const up = ev.target.closest?.("[data-promote]");
   if (up) return void setPromoted(up, true);
@@ -4134,9 +4171,11 @@ function attachBadge(n) {
   const how = ls?.url?.startsWith("https://srm.kepco.net/")
     ? `<p>한전 사이트는 주소로 공고를 바로 열 수 없어 첫 화면이 열립니다.<br>링크를 누르면 공고번호(<b>${esc(n.noticeNo)}</b>)가 복사됩니다.<br>사이트의 '통합공고'에서 검색단어를 '공고번호'로 바꾼 뒤 붙여넣어(Ctrl+V) 찾아 주세요.</p>`
     : "";
+  // 한전 공고는 첨부를 웹앱이 대신 받아 줌(12/21 사용자 — 한전 파일 주소는 사이트를 먼저 열어야 받아짐)
+  const files = how ? `<p><button type="button" class="linkish" data-kfiles="${esc(n.noticeNo)}">첨부 파일</button></p><div class="kfiles">${KFILES[n.noticeNo] || ""}</div>` : "";
   if (linkedChip(n))
     return tipBadge("warn", `${esc(ls.name)}에서 확인`, `${esc(ls.name)} 공고`,
-      how + `<p><a href="${esc(ls.url)}" target="_blank" rel="noopener">${esc(ls.url)}</a></p>`);
+      how + `<p><a href="${esc(ls.url)}" target="_blank" rel="noopener">${esc(ls.url)}</a></p>` + files);
   return "";
 }
 
@@ -6293,8 +6332,8 @@ const HELP_SETS = {
     [1, "둥근 화살표 버튼은 무엇인가요?", "'판단 갱신' 버튼입니다.\n나라장터를 다시 부르지 않고\n마지막 수집 목록과 팀원 판단을 다시 받습니다.\n판단은 10초마다 저절로 받으니\n평소엔 누르지 않아도 됩니다.", "둥근화살표 판단갱신 화살표 동그라미 갱신버튼", "NAS 웹앱에는 이 버튼이 없습니다.\n판단은 10초마다 저절로 받아 옵니다."],
     [1, "마감 옆 D-day가 빨간 것은 무슨 뜻인가요?", "마감까지 3일 안이면 빨갛게 나옵니다.\n마감 당일은 '오늘'로 나옵니다.\n마감이 지난 공고는 목록에서 빠집니다.", "디데이 D-day 빨간 빨강 임박 3일 마감일 의미"],
     [1, "'해외 개최 의심' 칩은 무슨 뜻인가요?", "공고명에 해외 지명이 있어 표시만 한 공고입니다.\n• '해외 개최 (첨부)': 첨부의 장소가 해외\n칩에 커서를 대면 근거가 보입니다.\n개최지는 공고문에서 확인해 주세요.", "해외개최의심 의심 지명 첨부장소 개최지"],
-    [1, "'국방전자조달에서 확인' 칩은 무슨 뜻인가요?", "그 사이트에서 직접 봐야 하는 공고에 붙습니다.\n• '국방전자조달에서 확인': 나라장터 사전규격 중\n    규격서가 국방전자조달에만 있는 공고\n• '한국전력공사에서 확인': 한전 공고.\n    한전 사이트는 주소로 공고를 바로 열 수 없어\n    첫 화면이 열립니다. 누를 때 공고번호가 복사되니\n    '통합공고'에서 검색단어를 '공고번호'로 바꾼 뒤\n    붙여넣어(Ctrl+V) 찾아 주세요.\n\n국방전자조달·한국수자원공사에서 모은 공고는\n공고명 ↗를 누르면 그 공고가 열립니다.\n(국방전자조달은 목록이 먼저 열리고 2~3초 뒤 공고)\n나라장터 밖 공고는 '나라장터 외' 탭에 모여 있습니다.", "국방전자조달 d2b 국방부 국군 방위사업청 한국전력공사 한전 한국수자원공사 수자원공사 다른사이트 통합공고 첫화면 공고안열림 목록화면"],
-    [5, "한전 공고를 누르면 공고가 아니라 첫 화면이 열립니다", "한전 사이트는 주소로 공고 하나를\n바로 열 수 없게 되어 있습니다.\n\n① 웹앱에서 링크를 누를 때 그 공고번호가\n    저절로 복사됩니다.\n② 열린 한전 사이트에서 '통합공고' 화면으로 갑니다.\n③ 검색단어를 '공고번호'로 바꿉니다.\n    ('공고명'으로 두면 번호를 넣어도 안 나옵니다)\n④ 검색칸에 붙여넣어(Ctrl+V) 찾습니다.\n\n번호가 붙여지지 않으면 카드 공고번호 옆\n'복사'를 누른 뒤 다시 붙여넣어 주세요.", "한전 한국전력공사 kepco 첫화면 메인화면 공고안열림 통합공고 링크 검색단어 공고번호검색"],
+    [1, "'국방전자조달에서 확인' 칩은 무슨 뜻인가요?", "그 사이트에서 직접 봐야 하는 공고에 붙습니다.\n• '국방전자조달에서 확인': 나라장터 사전규격 중\n    규격서가 국방전자조달에만 있는 공고\n• '한국전력공사에서 확인': 한전 공고.\n    한전 사이트는 주소로 공고를 바로 열 수 없어\n    첫 화면이 열립니다. 누를 때 공고번호가 복사되니\n    '통합공고'에서 검색단어를 '공고번호'로 바꾼 뒤\n    붙여넣어(Ctrl+V) 찾아 주세요.\n    칩 창의 '첨부 파일'로 공고문 등을 바로 받을 수 있습니다.\n\n국방전자조달·한국수자원공사에서 모은 공고는\n공고명 ↗를 누르면 그 공고가 열립니다.\n(국방전자조달은 목록이 먼저 열리고 2~3초 뒤 공고)\n나라장터 밖 공고는 '나라장터 외' 탭에 모여 있습니다.", "국방전자조달 d2b 국방부 국군 방위사업청 한국전력공사 한전 한국수자원공사 수자원공사 다른사이트 통합공고 첫화면 공고안열림 목록화면"],
+    [5, "한전 공고를 누르면 공고가 아니라 첫 화면이 열립니다", "한전 사이트는 주소로 공고 하나를\n바로 열 수 없게 되어 있습니다.\n\n① 웹앱에서 링크를 누를 때 그 공고번호가\n    저절로 복사됩니다.\n② 열린 한전 사이트에서 '통합공고' 화면으로 갑니다.\n③ 검색단어를 '공고번호'로 바꿉니다.\n    ('공고명'으로 두면 번호를 넣어도 안 나옵니다)\n④ 검색칸에 붙여넣어(Ctrl+V) 찾습니다.\n\n공고문 등 첨부만 필요하면 카드의\n'한국전력공사에서 확인' 칩을 누르고\n'첨부 파일'을 누르면 바로 받을 수 있습니다.\n\n번호가 붙여지지 않으면 카드 공고번호 옆\n'복사'를 누른 뒤 다시 붙여넣어 주세요.", "한전 한국전력공사 kepco 첫화면 메인화면 공고안열림 통합공고 링크 검색단어 공고번호검색"],
     [5, "국방전자조달 공고를 누르면 목록 화면만 나옵니다", "국방전자조달은 목록 화면을 먼저 열어야\n공고 화면이 열려서, 목록이 먼저 보이고\n2~3초 뒤 공고 화면으로 넘어갑니다.\n\n① 잠시 기다려 봅니다.\n② 넘어가지 않으면 웹앱 화면을 F5로\n    새로 고친 뒤 다시 눌러 봅니다.\n③ 그래도 목록이면 지명경쟁처럼 로그인해야\n    열리는 공고입니다. 카드 공고번호로\n    목록에서 찾아 주세요.", "국방전자조달 d2b 국방부 목록화면 목록만 공고안열림 상세 넘어가지"],
     [1, "싱크로율이 낮으면 참가하지 말아야 하나요?", "아닙니다. 지난 실적과 닮은 정도일 뿐\n참가 여부를 정하는 점수가 아닙니다.\n해 보지 않은 분야의 공고는 낮게 나옵니다.\n과업 내용은 공고문으로 판단해 주세요.", "싱크로율낮 낮으면 점수낮 불참해야 참가해도"],
     [5, "싱크로율이 0%로 나옵니다", "0%는 대개 과업 문서를 읽지 못했거나\n과업 항목을 찾지 못한 공고입니다.\n\n① % 숫자를 눌러 '비교한 것' 줄을 봅니다.\n    • 공고 제목만: 과업 문서를 읽지 못함\n    • 판정 불가: 비교할 과업 항목이 없음\n② 공고명을 눌러 공고문에서\n    과업 내용을 직접 확인해 주세요.\n\n싱크로율은 참가 여부를 정하는\n점수가 아닙니다. 0%여도\n참가할 만한 공고일 수 있습니다.", "싱크로율0 영퍼센트 0퍼센트 판정불가 제목만 싱크로율없"],

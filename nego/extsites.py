@@ -180,6 +180,7 @@ def fetch_d2b(api: ApiConfig, begin: datetime, end: datetime) -> list[Notice]:
 
 
 _KEPCO_COMMON = "smartsuit.ui.etnajs.cmmn.CommonController"
+_KEPCO_LIST = "smartsuit.ui.etnajs.spt.joinpublicannouncement.sp.JoinPublicAnnounceController"
 _KEPCO_MENU = {"action": _KEPCO_COMMON, "method": "saveCurrentMenuCode", "data": ["JPA30500"], "type": "rpc", "tid": 1}
 
 
@@ -204,7 +205,7 @@ def fetch_kepco(begin: datetime, end: datetime, session: requests.Session | None
     headers = _kepco_headers(s)
     out: list[Notice] = []
     for page in range(1, 60):
-        result = _kepco_call(s, headers, "smartsuit.ui.etnajs.spt.joinpublicannouncement.sp.JoinPublicAnnounceController", "getPageList", {
+        result = _kepco_call(s, headers, _KEPCO_LIST, "getPageList", {
             "searchDateType": "NoticeDateTime", "searchType": "", "fromSearchDate": begin.strftime("%Y-%m-%dT00:00:00"),
             "toSearchDate": end.strftime("%Y-%m-%dT00:00:00"), "totalCount": None, "page": page,
             "start": (page - 1) * KEPCO_PAGE, "limit": KEPCO_PAGE})
@@ -391,6 +392,19 @@ def kepco_attachments(session: requests.Session, notice: Notice, timeout: float 
         return []
     return [
         {"seq": f"kepco{i}", "file_name": f.get("name") or "", "url": f"{KEPCO_SITE}/downloadAttachment.do?{urlencode({'id': f['id']})}",
-         "ext": (f.get("extension") or "").lower(), "referer": KEPCO_LIST_URL}
+         "ext": (f.get("extension") or "").lower(), "referer": KEPCO_LIST_URL, "size": f.get("size")}
         for i, f in enumerate(files if isinstance(files, list) else [], 1) if f.get("id")
     ]
+
+
+def kepco_files(no: str, session: requests.Session) -> list[dict]:
+    """공고번호로 한전 공고를 찾아 첨부 목록 — 웹앱이 대신 받아 줄 때(12/21 사용자: 한전 파일 주소는 사이트를 먼저 열어야 받아짐).
+    받을 때도 같은 `session`으로. 못 찾으면 빈 목록."""
+    now = datetime.now()
+    result = _kepco_call(session, _kepco_headers(session), _KEPCO_LIST, "getPageList", {
+        "searchDateType": "NoticeDateTime", "searchType": "AnnounceNo", "searchText": no,
+        "fromSearchDate": (now - timedelta(days=365)).strftime("%Y-%m-%dT00:00:00"),
+        "toSearchDate": (now + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"),
+        "totalCount": None, "page": 1, "start": 0, "limit": 10})
+    rec = next((r for r in (result or {}).get("records") or [] if r.get("announceNo") == no), None)
+    return kepco_attachments(session, kepco_notice(rec)) if rec else []

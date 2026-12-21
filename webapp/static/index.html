@@ -2976,9 +2976,16 @@ function markNewNotices(runId, lists) {
   saveSeen([...nos].filter((no) => had.has(no)));  // 목록에서 빠진 공고는 기록에서도 빼 쌓이지 않게
 }
 // 처음 들어온 자동 수집 회차(오늘만) — '11시 새 공고', 본 뒤엔 '11시 수집'(12/18)
-const newAtHour = (n) => { const m = /^(\d{4}-\d\d-\d\d) (\d\d):/.exec(n.newAt || ""); return m && m[1] === ymd(new Date()) ? `${+m[2]}시 ` : ""; };
-const newBadge = (n) => NEW_NOW.has(n.noticeNo) ? `<span class="badge new-notice" data-new-no="${esc(n.noticeNo)}">${newAtHour(n)}새 공고</span>`
-  : newAtHour(n) ? `<span class="badge">${newAtHour(n)}수집</span>` : "";
+const newAtHour = (n) => { if (n.newBy === "button") return "";  // 칩 시각은 자동 수집 회차만, 불러오기 시각은 커서를 대면
+  const m = /^(\d{4}-\d\d-\d\d) (\d\d):/.exec(n.newAt || ""); return m && m[1] === ymd(new Date()) ? `${+m[2]}시 ` : ""; };
+// 커서를 대면 수집 시각(12/21 사용자) — 자동 수집은 회차, '나라장터에서 불러오기'는 끝난 시각
+const newAtTip = (n) => {
+  const m = /^\d{4}-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(n.newAt || "");
+  const v = !m ? "수집 시각 기록 없음" : `${+m[1]}/${+m[2]} ` + (n.newBy === "button" ? `${m[3]}:${m[4]} 불러오기` : `${+m[3]}시 자동 수집`);
+  return qtip("수집 시각", `<p class="lead">${v}</p>`);
+};
+const newBadge = (n) => NEW_NOW.has(n.noticeNo) ? `<span class="badge qual new-notice" tabindex="0" data-new-no="${esc(n.noticeNo)}">${newAtHour(n)}새 공고${newAtTip(n)}</span>`
+  : newAtHour(n) ? `<span class="badge qual" tabindex="0">${newAtHour(n)}수집${newAtTip(n)}</span>` : "";
 const seenIo = new IntersectionObserver((es) => {
   const nos = es.filter((e) => e.isIntersecting).map((e) => { seenIo.unobserve(e.target); return e.target.dataset.newNo; });
   if (nos.length) saveSeen(new Set([...(readSeen() || []), ...nos]));

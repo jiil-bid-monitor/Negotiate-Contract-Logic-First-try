@@ -126,7 +126,7 @@ def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any]
         "budgetAmount": c.get("budget"),
         "budgetKind": c.get("budget_kind"),
         "postedAt": c.get("posted_at"),
-        "newAt": c.get("new_at"),  # 처음 들어온 자동 수집 회차 "2026-12-18 11:00" — 화면 '11시 새 공고'(12/18)
+        "newAt": c.get("new_at"), "newBy": c.get("new_by"),  # 처음 들어온 자동 수집 회차 "2026-12-18 11:00" — 화면 '11시 새 공고'(12/18)
         "siteBriefingAt": c.get("site_briefing_at"),
         "siteBriefingPlace": c.get("site_briefing_place"),
         "detailUrl": c.get("detail_url"),

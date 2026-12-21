@@ -75,13 +75,15 @@ def sync_docs(task_text: str, attachment_text: str) -> dict[str, Any]:
     return {"docs_from": None, "docs": []}
 
 
-def mark_new_at(prev: dict[str, Any] | None, cards: list[dict[str, Any]], auto: str | None, day: str) -> None:
-    """카드마다 처음 들어온 자동 수집 회차 `new_at`("2026-12-18 11:00" — 화면 '11시 새 공고', 12/18 사용자). 앞 결과에 있던
-    공고는 그 값 그대로, 이번이 처음이면 이번 회차(버튼 수집이면 없음)."""
-    before = {c.get("notice_no"): c.get("new_at") for c in (prev or {}).get("candidates") or []}
+def mark_new_at(prev: dict[str, Any] | None, cards: list[dict[str, Any]], auto: str | None, day: str,
+                done_at: str | None = None) -> None:
+    """카드마다 처음 들어온 수집 `new_at`("2026-12-18 11:00" — 화면 '11시 새 공고', 12/18 사용자)과 `new_by`(auto·button).
+    자동 수집은 회차 시각, 버튼 수집은 끝난 시각 `done_at`(12/21 — 새 공고 칩에 커서를 대면 수집 시각). 앞 결과에 있던 공고는 그대로."""
+    before = {c.get("notice_no"): (c.get("new_at"), c.get("new_by")) for c in (prev or {}).get("candidates") or []}
+    stamp = (f"{day} {auto}", "auto") if auto else (done_at, "button" if done_at else None)
     for c in cards:
         no = c.get("notice_no")
-        c["new_at"] = before[no] if no in before else (f"{day} {auto}" if auto else None)
+        c["new_at"], c["new_by"] = before[no] if no in before else stamp
 
 
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
@@ -542,7 +544,8 @@ class Collector:
                     payload["stats"]["candidates"] = len(payload["candidates"])
                     payload["stats"]["carried"] = len(kept)
                     log.info("지난 수집에서 이어 받은 공고 %d건 (마감 전)", len(kept))
-            mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10])
+            mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10],
+                        datetime.now().strftime("%Y-%m-%d %H:%M"))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)
             job.pct, job.stage = 100, "완료"
             log.info("수집 완료: 후보 %d건 · 제외 %d건", len(payload["candidates"]), len(payload["rejected"]))

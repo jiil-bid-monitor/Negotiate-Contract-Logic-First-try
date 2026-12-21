@@ -60,8 +60,13 @@ def test_new_at_keeps_first_auto_run():
     mark_new_at(prev, cards, "11:00", "2026-12-18")
     assert [c["new_at"] for c in cards] == ["2026-12-18 09:00", None, "2026-12-18 11:00"]
     cards = [{"notice_no": "C"}, {"notice_no": "D"}]
-    mark_new_at({"candidates": [{"notice_no": "C", "new_at": "2026-12-18 11:00"}]}, cards, None, "2026-12-18")
+    mark_new_at({"candidates": [{"notice_no": "C", "new_at": "2026-12-18 11:00", "new_by": "auto"}]}, cards, None, "2026-12-18")
     assert [c["new_at"] for c in cards] == ["2026-12-18 11:00", None]
+    # 버튼 수집은 끝난 시각과 'button'(12/21 — 칩에 커서를 대면 수집 시각)
+    cards = [{"notice_no": "C"}, {"notice_no": "E"}]
+    mark_new_at({"candidates": [{"notice_no": "C", "new_at": "2026-12-18 11:00", "new_by": "auto"}]}, cards, None,
+                "2026-12-21", "2026-12-21 10:47")
+    assert [(c["new_at"], c["new_by"]) for c in cards] == [("2026-12-18 11:00", "auto"), ("2026-12-21 10:47", "button")]
 
 
 def test_nas_collects_today_only(tmp_path):

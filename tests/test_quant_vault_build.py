@@ -5959,3 +5959,26 @@ def test_blank_receipt_no_gets_agency_no(tmp_path: Path):
         out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode().replace("", "")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out))
         assert ("제2026-3051호" in text) is want and "R26BK" not in text and "(주)가상" in text
+
+
+def test_merge_keeps_sec_pr_when_form_starts_section(tmp_path: Path):
+    """12/21 전남도청 조형물 통합서식('문서가 손상되었거나 변조되었을 가능성'): 구역 둘째·셋째가 서식 머리 문단부터 시작하면
+    본문에서 쪽 설정을 빼고(`_drop_sec_pr`) 다시 안 넣어 그 구역에 쪽 설정이 없었음 → 구역마다 쪽 설정 하나."""
+    from quantdocs import forms_cut
+
+    para = lambda t, brk="0": f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    sec1 = '<hp:p paraPrIDRef="9"><hp:run charPrIDRef="7"><hp:secPr/><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>〈서식 1〉 참가신청서</hp:t></hp:run></hp:p>'
+    sec2 = '<hp:p paraPrIDRef="9"><hp:run charPrIDRef="7"><hp:secPr/><hp:ctrl><hp:colPr/></hp:ctrl><hp:t>〈서식 2〉 위임장</hp:t></hp:run></hp:p>'
+    src = tmp_path / "rfp.hwpx"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/header.xml", '<hh:head xmlns:hh="h" secCnt="2"><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"></hh:charPr></hh:charProperties></hh:head>')
+        z.writestr("Contents/section0.xml", f'<hs:sec>{sec1}{para("내용 1")}</hs:sec>')
+        z.writestr("Contents/section1.xml", f'<hs:sec>{sec2}{para("내용 2")}</hs:sec>')
+    forms = forms_cut.cut(src, tmp_path / "cut")
+    assert len(forms) == 2
+    out = forms_cut.merge(src, [(f, tmp_path / "cut" / f.file) for f in forms], tmp_path / "merged.hwpx", fit_pages=False)
+    z = zipfile.ZipFile(out)
+    for name in ("Contents/section0.xml", "Contents/section1.xml"):
+        xml = z.read(name).decode()
+        assert xml.count("<hp:secPr/>") == 1, name

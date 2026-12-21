@@ -552,7 +552,16 @@ class Collector:
                 payload["rejected"].extend(gone)
             # 오늘 새 공고가 0건이어도(자동 수집) 앞 목록은 이어 붙인다 — 조회가 실패하면 위에서 예외로 끝남
             if seen is not None and (seen or job.params.get("auto")):
-                kept = carry_over_runs(recent, payload["candidates"], seen, datetime.now())
+                # 마감 전 공고 보관함(store.open_pool)에서 — 처음엔 최근 결과로 채움. 이번에 보고 후보가 아니게 된 공고는 뺌
+                if not self.store.pool_cards(RESULT_FORMAT):
+                    for run in reversed(recent):
+                        if run.get("format") == RESULT_FORMAT:
+                            self.store.pool_add(run)
+                now_ = datetime.now()
+                here = {c.get("notice_no") for c in payload["candidates"]}
+                self.store.pool_drop({n for n in seen if n not in here})
+                kept = [c for c in self.store.pool_cards(RESULT_FORMAT)
+                        if c.get("notice_no") not in seen and c.get("notice_no") not in here]
                 if kept:
                     payload["candidates"].extend(kept)
                     # 마감 임박 순(서버 순서)을 지킴 — 같은 날짜 안의 순서는 그대로

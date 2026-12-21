@@ -46,3 +46,18 @@ class CarryOverTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PoolTest(unittest.TestCase):
+    def test_pool_keeps_until_deadline_across_many_runs(self):
+        import tempfile
+        from pathlib import Path
+        from webapp.store import Store
+        st = Store(Path(tempfile.mkdtemp()) / "t.db")
+        far = card("R1", "2099-01-01T18:00:00")
+        st.save_run("2026-12-14T17:00", {}, {"format": RESULT_FORMAT, "candidates": [far, card("R2", "2000-01-01T00:00:00")]})
+        for _ in range(40):
+            st.save_run("2026-12-15T07:00", {}, {"format": RESULT_FORMAT, "candidates": []})
+        self.assertEqual([c["notice_no"] for c in st.pool_cards(RESULT_FORMAT)], ["R1"])
+        st.pool_drop({"R1"})
+        self.assertEqual(st.pool_cards(RESULT_FORMAT), [])

@@ -341,31 +341,41 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
     return None
 
 
-def start_auto(collector: "Collector", since: str = "") -> None:
+def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: str, now: datetime) -> None:
+    """1분마다 한 번 — 회사 차례대로 돌 회차를 시작한다. 수집은 회사를 통틀어 한 번에 하나라 뒤 회사는
+    앞 회사가 끝난 뒤 다음 분에 다시 본다(그 시각부터 1시간까지)."""
+    for i, collector in enumerate(collectors):
+        key = auto_due(now, {k for j, k in done if j == i})
+        if not key or key < since:
+            continue
+        if collector.store.auto_ran(key[:10], key[-5:]):  # 다시 켜지기 전에 이미 돈 회차
+            done.add((i, key))
+            continue
+        begin = auto_begin(collector.store.last_auto_start(), now)
+        try:
+            collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
+                            since=begin, auto=key[-5:])
+            log.info("자동 수집 시작 (%s %s, %s부터 게시분)", collector.company_name, key, f"{begin:%m/%d %H:%M}")
+        except RuntimeError:  # 이미 수집 중(버튼·다른 회사) — 끝난 뒤 이 시간대 안에서 다시
+            continue
+        except Exception:  # noqa: BLE001 — 스레드가 죽지 않게, 같은 회차는 다시 안 함(실패한 수집을 1분마다 되풀이하지 않게)
+            log.exception("자동 수집 시작 실패 (%s %s)", collector.company_name, key)
+        done.add((i, key))
+
+
+def start_auto(collectors: list["Collector"], since: str = "") -> None:
     """평일 AUTO_TIMES마다 오늘 게시분(00:00~지금)만 받는다(첫 회차는 지난 자동 수집 뒤부터 — auto_begin) — 앞 공고는 지난 결과에서 마감 전까지 이어 붙임(carry_over,
-    12/17 사용자: 자동 수집은 그날 올라온 공고만). 다른 수집이 돌고 있으면 1분마다 다시 본다(그 시각부터 1시간까지).
-    `since`("2026-12-18 11:00")가 있으면 그 회차부터. AUTO_COLLECT 설정이 있는 곳에서만 켠다(server.main — 12/17부터 NAS)."""
-    done: set[str] = set()
+    12/17 사용자: 자동 수집은 그날 올라온 공고만). `since`("2026-12-18 11:00")가 있으면 그 회차부터.
+    AUTO_COLLECT 설정이 있는 곳에서만 켠다(server.main — 12/17부터 NAS)."""
+    done: set[tuple[int, str]] = set()
 
     def loop() -> None:
         while True:
             time.sleep(60)
-            key = auto_due(datetime.now(), done)
-            if not key or key < since:
-                continue
-            if collector.store.auto_ran(key[:10], key[-5:]):  # 다시 켜지기 전에 이미 돈 회차
-                done.add(key)
-                continue
-            since = auto_begin(collector.store.last_auto_start(), datetime.now())
             try:
-                collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
-                                since=since, auto=key[-5:])
-                log.info("자동 수집 시작 (%s, %s부터 게시분)", key, f"{since:%m/%d %H:%M}")
-            except RuntimeError:  # 이미 수집 중(버튼·다른 회사) — 끝난 뒤 이 시간대 안에서 다시
-                continue
-            except Exception:  # noqa: BLE001 — 스레드가 죽지 않게, 같은 회차는 다시 안 함(실패한 수집을 1분마다 되풀이하지 않게)
-                log.exception("자동 수집 시작 실패 (%s)", key)
-            done.add(key)
+                auto_step(collectors, done, since, datetime.now())
+            except Exception:  # noqa: BLE001 — 한 번 실패해도 다음 분에 다시(12/21: 스레드가 죽어 회차가 통째로 빠질 뻔함)
+                log.exception("자동 수집 확인 실패")
 
     threading.Thread(target=loop, name="auto-collect", daemon=True).start()
 

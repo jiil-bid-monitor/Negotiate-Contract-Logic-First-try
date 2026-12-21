@@ -693,7 +693,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         amount_head = next((headtext[k] for k, fn in colmap.items() if fn is _amount), "")
 
         def empty(line):  # 빈 줄 — 연번 칸에 번호만 미리 적힌 줄도 빈 줄(11/04 당진 '1'), '※ 간략하게 기재' 안내만 있는 칸도(11/18 봉평 서식 16)
-            return all(c.blank or _note_only(c.text)
+            return all(c.blank or _note_only(c.text) or c.rowspan > 1  # 세로로 합친 머리 칸('수행실적')은 첫 줄에도 실적을 넣음(12/21)
                        or (c.col in (no_col, line[0].col) and re.fullmatch(r"\d+\.?", _sq(c.text))) for c in line)
 
         def is_total(line):
@@ -733,7 +733,11 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             rep.rows += 1
         total = sum(float(t.get("인정 금액(원)") or t.get("계약금액(원)") or 0) for t in tracks[:n])
         unit = "원"  # 금액은 늘 원 단위 전체(11/05)
+        labels = [_sq(line[0].text) for line in totals]
+        # '누계금액' / '누계건수' 줄이 따로 있으면 줄마다 제 값만 — 건수 줄엔 건수, 금액 줄엔 금액(12/21 사용자: 둘 다 같은 값이 중복 기재됐음)
+        split = any("건수" in x for x in labels) and any("금액" in x for x in labels)
         for line in totals if n else []:
+            label = _sq(line[0].text)
             for c in line:
                 h = headtext.get(c.col, "")
                 if _sq(c.text).startswith("총실적금액"):  # '총 실적 금액 :   백만원' 한 칸(11/04 당진)
@@ -749,10 +753,14 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
                     edits.append((c, [_in_unit(total, amount_head)], False))
                     rep.one_line.add(c.start)
                 elif "기간" in h and c.blank:
-                    edits.append((c, [f"{n}건"], False))
+                    if not split:
+                        edits.append((c, [f"{n}건"], False))
                 elif "금액" in h and c.blank:
-                    edits.append((c, [_in_unit(total, amount_head)], False))
-                    rep.one_line.add(c.start)
+                    if split and "건수" in label:
+                        edits.append((c, [f"{n}건"], False))
+                    else:
+                        edits.append((c, [_in_unit(total, amount_head)], False))
+                        rep.one_line.add(c.start)
         rep.overflow += len(queue)
         break  # 표 하나에 한 번
     return edits
@@ -902,7 +910,7 @@ def _other_party_cells(xml: str) -> list[tuple[int, int]]:
 
 _SIGN_REP = re.compile(r"대표[:：]")  # 서명 줄 '대 표 :'(자·이사 없이, 쌍점 있음 — 11/23)
 _SIGNER_LAB = re.compile(r"(?:서약자|서약인|확약자|각서인|신청인|신청자|제안자|입찰자|제출자)[:：]?")
-_SEAL_TAIL = r"(?:[(（](?:인|서명)[^()（）]{0,8}[)）]|[\u327f\U000F0000-\U000FFFFD])"  # '(인)'·'(인 또는 서명)'·도장 글자 ㉿(한글 기호 글꼴은 사용자 영역 문자, 11/06 청주 신청서)
+_SEAL_TAIL = r"(?:[(（](?:인|서명|법인인감|사용인감|인감|직인)[^()（）]{0,8}[)）]|[\u327f\U000F0000-\U000FFFFD])"  # '(인)'·'(인 또는 서명)'·도장 글자 ㉿(한글 기호 글꼴은 사용자 영역 문자, 11/06 청주 신청서)
 # 쌍점 없이 이름표만 있는 줄 — 이런 줄이 둘 이상 잇달아 있을 때만(서식 21 '주  소 / 상  호 / 대표자')
 _BARE_LABELS = {"주소": "주소", "소재지": "주소", "상호": "회사명", "업체명": "회사명", "회사명": "회사명",
                 "상호또는법인명": "회사명", "대표자": "대표자", "대표이사": "대표자"}
@@ -1395,7 +1403,7 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
 
 _LEAF_P = re.compile(r"<(?:[\w.-]+:)?p\b[^>]*>(?:(?!<(?:[\w.-]+:)?p\b).)*?</(?:[\w.-]+:)?p>", re.S)
 _PLEDGE_FOR = re.compile(r"\(\s*([^()]{1,10}?)\s*용\s*\)")  # '보안서약서(업체대표용)'·'(참여인력용)'
-_SIGNER_INLINE = [(r"소\s*속", "회사명"), (r"직급\s*/\s*직위|직\s*위", "_rank"), (r"성\s*명", "대표자"),
+_SIGNER_INLINE = [(r"소\s*속", "회사명"), (r"직급\s*/\s*직위|직\s*위", "_rank"), (r"성\s*명(?:\s*\(\s*대\s*표\s*자\s*\))?", "대표자"),
                   (r"생\s*년\s*월\s*일", "_birth")]  # 생년월일 = 대표자 주민번호 앞 6자리(11/26 사용자 제보)
 
 
@@ -1428,6 +1436,8 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             continue
         if sq.startswith("서약자"):
             left, done = 6, set()  # '년 월 일' 줄이 끼어도 마지막 '생년월일' 줄까지(11/26)
+        elif re.fullmatch(r"소속[:：]직위[:：]성명\(대표자\)(?:\(인\))?", sq):
+            left, done, mode = 1, set(), ""  # 앞에 '서약자'가 없는 한 줄 서명 '소속:   직위:   성명(대표자)   (인)'(12/21 전남도청 조형물 서식)
         if left <= 0:
             continue
         left -= 1
@@ -1752,7 +1762,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             continue
         # 쌍점 없는 서명 줄 '서 약 자          (인) (사용인감)'(서식 18 보안서약서) — 이름표와 (인) 사이 빈칸에 대표자 이름
         # '신청인(대표사)          (인)'(11/13 운리단길 별지서식 1 입찰참가신청서)도 같은 모양
-        bare = re.fullmatch(rf"\s*((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\([^()]{{1,10}}\))?)(?:\s*[:：])?)(\s{{3,}})((?:{_SEAL_TAIL}|인(?=\s*(?:[(（][^()（）]{{1,8}}[)）]\s*)*$)).*)", text, re.S)  # 괄호 없는 '서 약 자      인'(11/13 제천)·'인(사용인감)'(11/23 안성시)
+        bare = re.fullmatch(rf"\s*((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\([^()]{{1,10}}\))?)(?:\s*\(\s*대\s*표\s*(?:자|이\s*사)?\s*\))?(?:\s*[:：])?)(\s{{3,}})((?:{_SEAL_TAIL}|인(?=\s*(?:[(（][^()（）]{{1,8}}[)）]\s*)*$)).*)", text, re.S)  # 괄호 없는 '서 약 자      인'(11/13 제천)·'인(사용인감)'(11/23 안성시)
         if bare and re.search(r"[:：]\s*$", bare.group(1)) and not bare.group(3).startswith("인"):
             bare = None  # 쌍점 + '(인)' 줄은 쌍점 서명 줄 규칙(_after_colon — ':' 자리·(인) 자리 고정)이 맡음. 쌍점 + 괄호 없는 '인'만 여기(12/03)
         if bare:
@@ -1765,7 +1775,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 body = mm.group(2)
                 if done:
                     return mm.group(0)
-                m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?)(?:\s*[:：])?)( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
+                m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:(?:\s|<[^<>]*/>)*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?)(?:\s*\(\s*대\s*표\s*(?:자|이\s*사)?\s*\))?(?:\s*[:：])?)( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
                 if not m2:
                     return mm.group(0)
                 done.append(1)
@@ -1864,8 +1874,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 continue
         co_lab = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호|회\s*사)\s*[:：]?"
         rep_lab = r"대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?"
-        co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*)?", text)
-        rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?\s*", text) if n - lab_ph_at <= 2 else None
+        co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?(?:\s*{_SEAL_TAIL})*\s*)?", text)
+        rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?(?:\s*{_SEAL_TAIL})*\s*", text) if n - lab_ph_at <= 2 else None
         if co_ph or rep_ph:
             company, name = _value("회사명", vault), _value("대표자", vault)
             vals = ([(co_lab, company)] if co_ph else []) + ([(rep_lab, name)] if rep_ph or (co_ph and re.search(rf"{rep_lab}\s*{_PH}", text)) else [])
@@ -1984,7 +1994,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         # '업 체 명 :' 또는 서명 줄 '대표자 :          (인)'(11/04 서식 8·9) · '신청인(대표자) :      (인 또는 서명)'(서식 1)
         # 쌍점 뒤에 '(대표사)'가 미리 적힌 줄 '업 체 명 :  (대표사)'(11/13 사용자 지적: 부산 업사이클센터 — 업체명이 빔)도 — 값은 '(대표사)' 앞에
         # (인) 뒤 덧붙인 괄호 '대 표 자 :      (인)(사용인감)'(11/20 사용자 제보 — 대표자 이름이 빠졌음)도 서명 줄
-        m = re.fullmatch(rf"\s*(.{{2,16}}?)\s*[:：]\s*({_SEAL_TAIL}(?:\s*[(（][^()（）]{{1,8}}[)）])*|[(（]\s*(?:공\s*동\s*)?대\s*표\s*사\s*[)）])?\s*", text)
+        m = re.fullmatch(rf"\s*(.{{2,16}}?)\s*[:：]\s*({_SEAL_TAIL}(?:\s*[(（][^()（）]{{1,8}}[)）])*|[(（]\s*(?:공\s*동\s*)?대\s*표\s*사\s*[)）]|[(（][^()（）]{{1,8}}[)）])?\s*", text)
+        # 쌍점 뒤에 짧은 괄호 덧붙임('(법인인감)'·'(대표사)' …)만 있어도 이름표 줄 — 12/21 전남도청 조형물 사용인감계 '대 표 자 :      (법인인감)'
         if m:
             cands.append((s, e, m.group(1), bool(m.group(2)) and bool(re.match(_SEAL_TAIL, m.group(2))), False, n))
         elif _bare_label(text):  # 표 칸 안 줄은 머리글일 수 있어 — 칸 안이면 바로 옆 줄이 서명 줄일 때만(아래에서 거름)
@@ -3291,6 +3302,47 @@ def _page_body(xml: str) -> int | None:
     return int(page.group(1)) - sum(int(v) for v in mg.values()) if len(mg) == 4 else None
 
 
+def _unmerge_label_cells(tbl: str) -> str:
+    """첫 열의 세로로 합친 머리 칸(rowSpan 4 이상, 글이 있는 칸 — '수행실적')을 줄마다 칸으로 나눔: 첫 줄 칸은 글 그대로 rowSpan 1,
+    아래 줄에는 같은 모양의 빈 칸을 더함(칸을 지우지 않음). 합친 칸은 쪽을 넘을 때 한글이 줄을 통째로 밀어 표가 어색하게 나뉘었음."""
+    trs = _spans(tbl, "tr")
+    for ri, (a, b) in enumerate(trs):
+        for cs, ce in _spans(tbl[a:b], "tc"):
+            cell = tbl[a + cs:a + ce]
+            m = re.search(r'<(?:[\w.-]+:)?cellSpan\b[^>]*\browSpan="(\d+)"', cell)
+            addr = re.search(r'<(?:[\w.-]+:)?cellAddr\b[^>]*\bcolAddr="(\d+)"', cell)
+            if not m or not addr or addr.group(1) != "0" or int(m.group(1)) < 4 or not _text(cell).strip():
+                continue
+            span = int(m.group(1))
+            heights = []
+            for k in range(span):
+                row = tbl[trs[ri + k][0]:trs[ri + k][1]] if ri + k < len(trs) else ""
+                hs = [int(h) for c2s, c2e in _spans(row, "tc") if not _ROWSPAN.search(row[c2s:c2e])
+                      for h in re.findall(r'<(?:[\w.-]+:)?cellSz\b[^>]*\bheight="(\d+)"', row[c2s:c2e])]
+                heights.append(max(hs, default=0))
+            if ri + span > len(trs) or not all(heights):
+                continue
+            def reshape(c, row_no, height):
+                c = re.sub(r'(<(?:[\w.-]+:)?cellSpan\b[^>]*\browSpan=")\d+(")', r"\g<1>1\2", c, count=1)
+                c = re.sub(r'(<(?:[\w.-]+:)?cellAddr\b[^>]*\browAddr=")\d+(")', rf"\g<1>{row_no}\2", c, count=1)
+                return re.sub(r'(<(?:[\w.-]+:)?cellSz\b[^>]*\bheight=")\d+(")', rf"\g<1>{height}\2", c, count=1)
+            row0 = int(re.search(r'rowAddr="(\d+)"', cell).group(1))
+            blank = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>).*?(</(?:[\w.-]+:)?t>)", r"\1\2", cell, flags=re.S)
+            blank = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", blank, flags=re.S)
+            edits = [(a + cs, a + ce, reshape(cell, row0, heights[0]))]
+            for k in range(1, span):
+                ra = trs[ri + k][0]
+                tr_open = re.match(r"<[^>]+>", tbl[ra:])
+                at = ra + tr_open.end()
+                edits.append((at, at, reshape(blank, row0 + k, heights[k])))
+            # 위치가 어긋나지 않게 원본 tbl 기준으로 뒤에서부터 한 번에 바꿈
+            res = tbl
+            for x0, x1, new in sorted(edits, key=lambda e: e[0], reverse=True):
+                res = res[:x0] + new + res[x1:]
+            return _unmerge_label_cells(res)  # 다른 합친 칸도 같은 방식으로
+    return tbl
+
+
 def _split_track_tables(xml: str, chars: "_Chars", rep: FillReport, markers: list[str]) -> str:
     """실적을 넣은 표가 한 쪽보다 길면 쪽에서 나뉘게(11/12 사용자 제보: 실적 표가 쪽 끝에서 잘림 — 원본 표가 '글자처럼 취급' +
     '나누지 않음'이라 한 쪽을 넘는 부분이 안 보였음). 한 쪽 안에 드는 표는 그대로(쪽 배치를 안 바꿈)."""
@@ -3302,13 +3354,20 @@ def _split_track_tables(xml: str, chars: "_Chars", rep: FillReport, markers: lis
         if re.search(r"<(?:[\w.-]+:)?tbl\b", tbl[4:]) or not any(m in tbl for m in markers):
             continue
         head = re.match(r"<[^>]+>", tbl).group(0)
-        if 'pageBreak="TABLE"' in head or 'pageBreak="CELL"' in head:
-            continue
         rows = _row_info(tbl, chars)
         if rows is None:
             continue
         height = sum(max(h, n) for h, n in rows)
         if height < body * 0.9:  # 글자 너비 어림 오차를 생각해 쪽 높이의 90%부터
+            continue
+        # 한 쪽을 넘는 표의 '수행실적' 같은 세로로 합친 머리 칸은 줄마다 나눔 — 합친 칸이 쪽을 넘으면 한글이 그 칸이 든 줄을 통째로 다음 쪽으로 밀어
+        # 첫 쪽에 머리 줄만 남고 표가 세 쪽으로 나뉘었음(12/21 전남도청 조형물 서식 10)
+        new_tbl = _unmerge_label_cells(tbl)
+        if new_tbl != tbl:
+            xml = xml[:ts] + new_tbl + xml[te:]
+            te = ts + len(new_tbl)
+            rep.filled.append("실적 표 '수행실적' 합친 칸을 줄마다 나눔(쪽이 넘어가도 줄이 이어지게) — 한글에서 확인")
+        if 'pageBreak="TABLE"' in head or 'pageBreak="CELL"' in head:
             continue
         xml = _make_breakable(xml, ts, te)
         rep.filled.append(f"실적 표가 한 쪽보다 길어(약 {height / 2834.6:.0f}cm) 쪽에서 나뉘게 함 — 한글에서 확인")

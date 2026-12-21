@@ -1461,3 +1461,20 @@ def parse_joint_supply(value: str | None) -> JointSupply:
 
     allowed = "불허" not in exec_type
     return JointSupply(allowed=allowed, submit_type=submit_type, exec_type=exec_type, raw_value=text)
+
+
+# 나라장터 밖 사이트(국방전자조달 등) 공고문의 항목 줄 '5. 공동계약 : 미허용'·'4. 공동도급: 미허용'·'자. 공동계약허용범위 : 미허용'·
+# '다. 공동계약 및 하도급 : 미허용' — 줄 맨 앞 항목에서만 읽음(본문 문장 속 '공동계약'은 안 봄, 2026-12-21 국방 공고문 30건 실측)
+_JOINT_LINE = re.compile(r"^[ \t]*(?:\d{1,2}\.|[가-하]\.)?[ \t]*공\s*동\s*(?:계\s*약|도\s*급|수\s*급)[^:：\n]{0,12}[:：][ \t]*"
+                         r"(?P<v>미\s*허\s*용|불\s*허|불\s*가|허\s*용|가\s*능)", re.MULTILINE)
+
+
+def joint_from_text(text: str) -> JointSupply | None:
+    """공고문 항목 줄에서 공동계약 허용 여부. 못 찾으면 None(정보 없음 그대로)."""
+    m = _JOINT_LINE.search(text or "")
+    if not m:
+        return None
+    value = re.sub(r"\s", "", m.group("v"))
+    allowed = value in ("허용", "가능")
+    return JointSupply(allowed=allowed, submit_type=None, exec_type=None if allowed else "공동수급불허",
+                       raw_value=f"공동계약 {value} (첨부 공고문)")

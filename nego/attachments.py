@@ -482,6 +482,12 @@ def save_attachment_texts(
                 is_spec_name(result.file_name) or is_quantity_sheet(result.file_name) or result.seq.startswith(("사전규격", "d2b"))
             ):
                 candidate.task_text += f"\n\n=== {result.file_name} ===\n{result.text}"
+            # 나라장터 밖 사이트 공고는 공동수급 칸이 없어 공고문 '공동계약 : 미허용' 줄로 채움 — 지역·자격 미달 제외에 씀(2026-12-21 사용자)
+            joint = getattr(candidate, "joint", None)
+            if getattr(notice, "source", None) and joint is not None and joint.raw_value is None:
+                from .qualify import joint_from_text
+
+                candidate.joint = joint_from_text(result.text) or joint
             # 첨부 공고문의 개최·사업 장소가 해외면 "🌐 해외 개최 (첨부: …)" 표시만(2026-10-16 통합 결정 8번)
             if hasattr(candidate, "overseas_attachment") and not candidate.overseas_attachment:
                 from .venue_text import overseas_venue

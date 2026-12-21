@@ -6007,3 +6007,16 @@ def test_label_line_with_any_short_paren_tail_filled(tmp_path: Path):
     x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
     assert "홍길동" in got and got.rstrip().endswith("(확인용)"), got
+
+
+def test_bare_rep_name_line_with_tab_inside_label(tmp_path: Path):
+    """12/21 전남도청 조형물 '대 표 자 <탭>성 명      (서명 또는 인)' — 이름표 '대표자 성명' 사이에 탭이 끼어 대표자 이름이 빠졌음."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    inner = '<hp:tab width="4000" leader="0" type="1"/>  대 표 자 <hp:tab width="300" leader="0" type="1"/>성 명' + " " * 15 + "(서명 또는 인)"
+    body = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{inner}</hp:t></hp:run></hp:p>'
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
+    assert "홍길동" in got and got.rstrip().endswith("(서명 또는 인)"), got

@@ -591,8 +591,11 @@ def merge(path: Path, parts: list[tuple[CutForm, Path]], out: Path, fit_pages: b
                 body = re.sub(r'^(<(?:[\w.-]+:)?p\b[^>]*?)\bpageBreak="1"', r'\1pageBreak="0"', body, count=1)
             chunks.append(body)
             preview.append(_text(body))
-        starts_at_first = bodies[sec][0][0].paras[0].start == first.start
-        prefix = "" if starts_at_first else _sec_pr_para(xml, first)
+        # 구역 첫 문단에서 시작하는 서식도 쪽 설정을 원본에서 다시 넣음 — 본문에선 `_drop_sec_pr`로 빼서, 안 넣으면 그 구역에 쪽 설정이
+        # 없어 한글이 '문서가 손상되었거나 변조되었을 가능성'으로 막음(12/21 전남도청 조형물 통합서식 — 구역 2·3이 서식 16·17 머리부터 시작)
+        prefix = _sec_pr_para(xml, first)
+        if not re.search(r"<(?:[\w.-]+:)?secPr\b", prefix):
+            prefix = ""
         new_sections[sec] = xml[:first.start] + _with_sec_pr(prefix, "".join(chunks)) + xml[all_paras[-1].end:]
 
     out.parent.mkdir(parents=True, exist_ok=True)

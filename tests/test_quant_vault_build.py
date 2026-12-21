@@ -6033,3 +6033,16 @@ def test_placeholder_rep_line_with_two_seal_marks(tmp_path: Path):
     x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     ts = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)]
     assert "(주)가상" in ts[0] and "홍길동" in ts[1] and "○" not in ts[1] and ts[1].rstrip().endswith("(인) (서명 또는 날인)"), ts
+
+
+def test_one_line_signer_affiliation_rank_name(tmp_path: Path):
+    """12/21 '소속:    직위:    성명(대표자)    (인)' 한 줄 서명 — 소속 = 회사명, 직위 = 대표이사, 성명 = 대표자."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    body = ('<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>            소속:          직위:            성명(대표자)    </hp:t></hp:run>'
+            '<hp:run charPrIDRef="0"><hp:t>    </hp:t></hp:run><hp:run charPrIDRef="0"><hp:t>(인)</hp:t></hp:run></hp:p>')
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
+    assert re.search(r"소속:\s*\(주\)가상\s+직위:\s*대표이사\s+성명\(대표자\)\s*홍길동\s+\(인\)", got), got

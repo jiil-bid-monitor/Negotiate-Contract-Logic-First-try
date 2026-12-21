@@ -1395,7 +1395,7 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
 
 _LEAF_P = re.compile(r"<(?:[\w.-]+:)?p\b[^>]*>(?:(?!<(?:[\w.-]+:)?p\b).)*?</(?:[\w.-]+:)?p>", re.S)
 _PLEDGE_FOR = re.compile(r"\(\s*([^()]{1,10}?)\s*용\s*\)")  # '보안서약서(업체대표용)'·'(참여인력용)'
-_SIGNER_INLINE = [(r"소\s*속", "회사명"), (r"직급\s*/\s*직위|직\s*위", "_rank"), (r"성\s*명", "대표자"),
+_SIGNER_INLINE = [(r"소\s*속", "회사명"), (r"직급\s*/\s*직위|직\s*위", "_rank"), (r"성\s*명(?:\s*\(\s*대\s*표\s*자\s*\))?", "대표자"),
                   (r"생\s*년\s*월\s*일", "_birth")]  # 생년월일 = 대표자 주민번호 앞 6자리(11/26 사용자 제보)
 
 
@@ -1428,6 +1428,8 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             continue
         if sq.startswith("서약자"):
             left, done = 6, set()  # '년 월 일' 줄이 끼어도 마지막 '생년월일' 줄까지(11/26)
+        elif re.fullmatch(r"소속[:：]직위[:：]성명\(대표자\)(?:\(인\))?", sq):
+            left, done, mode = 1, set(), ""  # 앞에 '서약자'가 없는 한 줄 서명 '소속:   직위:   성명(대표자)   (인)'(12/21 전남도청 조형물 서식)
         if left <= 0:
             continue
         left -= 1

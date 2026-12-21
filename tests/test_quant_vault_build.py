@@ -6089,3 +6089,15 @@ def test_track_table_totals_split_and_merged_label_first_row(tmp_path: Path):
     assert "사업 1" in "".join(txt(trs[3])) and "사업 14" in "".join(txt(trs[16])), [txt(t)[1:2] for t in trs[3:5]]  # 합친 칸의 첫 줄도 실적
     assert 'rowSpan="14"' not in sec  # 줄마다 나눔
     assert all(len(re.findall(r"<hp:tc>", t)) == 4 for t in trs[3:]), [len(re.findall(r"<hp:tc>", t)) for t in trs]
+
+
+def test_bare_signer_with_rep_paren_label(tmp_path: Path):
+    """12/21 '서 약 자(대표자)          (인)' — 이름표 뒤 '(대표자)' 괄호 때문에 쌍점 없는 서명 줄 규칙이 안 걸렸음."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    body = '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>서 약 자(대표자)' + " " * 30 + "(인)</hp:t></hp:run></hp:p>"
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
+    assert "서 약 자(대표자)" in got and "홍길동" in got and got.rstrip().endswith("(인)"), got

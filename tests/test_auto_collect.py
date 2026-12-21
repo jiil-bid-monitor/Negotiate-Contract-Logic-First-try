@@ -170,3 +170,32 @@ def test_auto_run_time_reaches_screen():
     assert notices(run, {}, {})["autoAt"] == "17:00"
     run["params"] = {"days": 7}
     assert notices(run, {}, {})["autoAt"] is None
+
+
+def test_auto_step_starts_due_slot_one_company_at_a_time(tmp_path):
+    """1분마다 도는 한 번 보기 — 회차가 되면 지난 자동 수집 뒤부터 시작, 다른 회사가 수집 중이면 다음 분에(12/21).
+    (12/21 #983: 반복 안에서 since 이름을 다시 써 회차가 되자마자 스레드가 죽던 것)"""
+    from webapp.collect import OtherCompanyBusy, auto_step
+    from webapp.store import Store
+
+    class Col:
+        def __init__(self, name, busy=False):
+            self.company_name, self.busy, self.calls = name, busy, []
+            self.store = Store(tmp_path / f"{name}.sqlite3")
+
+        def start(self, **kw):
+            if self.busy:
+                raise OtherCompanyBusy("다른 회사 수집 중")
+            self.calls.append(kw)
+
+    jiil, grida = Col("지일"), Col("그리다", busy=True)
+    jiil.store.save_run("2026-12-18T16:55:40", {"auto": "17:00"}, {"candidates": []})
+    done: set = set()
+    mon = datetime(2026, 12, 21, 10, 56)
+    auto_step([jiil, grida], done, "", mon)
+    assert [(c["since"], c["auto"]) for c in jiil.calls] == [(datetime(2026, 12, 18, 16, 55, 40), "11:00")]
+    assert grida.calls == []  # 지일 수집 중 — 다음 분에 다시
+    grida.busy = False
+    auto_step([jiil, grida], done, "", mon.replace(minute=58))
+    assert len(jiil.calls) == 1 and grida.calls[0]["since"] == datetime(2026, 12, 21)  # 한 회차는 한 번만, 그리다는 처음이라 오늘 00시
+    auto_step([Col("새")], set(), "2026-12-22 07:00", mon)  # 아직 시작 회차 전이면 안 돎

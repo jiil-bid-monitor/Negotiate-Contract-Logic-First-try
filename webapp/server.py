@@ -1222,7 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
     # 12/17 사용자 결정: NAS가 맡고, 서버 PC는 아침 '불러오기'(7일치 — NAS 메모리 한도를 넘음)만. 보기 전용이어도 자동 수집은 돈다
     auto = os.environ.get("AUTO_COLLECT", "").strip()
     if auto and auto != "0":
-        start_auto(app.companies["jiil"].collector, since="" if auto == "1" else auto)
+        start_auto([app.companies["jiil"].collector], since="" if auto == "1" else auto)
     # 텔레그램 명령어(/notice·/deadline) — TELEGRAM_COMMANDS=1인 곳(NAS)에서만 (webapp/telegrambot.py)
     bot = TelegramBot.from_env(app.latest_run, lambda: app.reports)
     if bot is not None:

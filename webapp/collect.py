@@ -134,8 +134,10 @@ def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set
             "best": getattr(best, "project_title", None) if best else None,
         }
     has_text = bool(candidate.attachment_text.strip())
-    # 자격요건은 본공고면 면허제한정보 API를 봤고, 세부품명번호는 첨부 원문을 읽었을 때만 볼 수 있다
-    parts = qualview.build(q, held, {"industry": n.kind == "본공고" or has_text, "product": has_text})
+    # 자격요건은 본공고면 면허제한정보 API를 봤고, 세부품명번호는 첨부 원문을 읽었을 때만 볼 수 있다.
+    # 나라장터 밖 사이트 공고는 면허 정보가 없어 공고문에서 못 읽으면 '제한 없음'이 아니라 '미확인'(2026-12-21 사용자)
+    seen = not getattr(n, "source", None)
+    parts = qualview.build(q, held, {"industry": seen and (n.kind == "본공고" or has_text), "product": seen and has_text})
     missing = qualview.flat_missing(parts)
     return {
         "key": f"{n.notice_no}-{n.notice_ord}",

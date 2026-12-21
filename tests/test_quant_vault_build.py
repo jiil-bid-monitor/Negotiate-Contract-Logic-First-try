@@ -6020,3 +6020,16 @@ def test_bare_rep_name_line_with_tab_inside_label(tmp_path: Path):
     x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
     assert "홍길동" in got and got.rstrip().endswith("(서명 또는 인)"), got
+
+
+def test_placeholder_rep_line_with_two_seal_marks(tmp_path: Path):
+    """12/21 '서 약 자 : ○○○회사 / 대 표 : ○ ○ ○ (인) (서명 또는 날인)' — 도장 표시가 둘 이어져 자리표시 규칙이 안 걸렸음."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = p("서 약 자 : ○○○회사") + p("대   표 : ○ ○ ○ (인) (서명 또는 날인)")
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    ts = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)]
+    assert "(주)가상" in ts[0] and "홍길동" in ts[1] and "○" not in ts[1] and ts[1].rstrip().endswith("(인) (서명 또는 날인)"), ts

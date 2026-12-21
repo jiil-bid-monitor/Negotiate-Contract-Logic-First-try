@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS runs (
     params TEXT NOT NULL,
     payload TEXT
 );
+CREATE TABLE IF NOT EXISTS open_pool (
+  notice_no TEXT PRIMARY KEY,
+  deadline TEXT,
+  format INTEGER,
+  card TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS notice_state (
     key TEXT PRIMARY KEY,
     status TEXT,
@@ -108,7 +114,34 @@ class Store:
         )
         run_id = int(cur.lastrowid)
         self._exec("DELETE FROM runs WHERE id <= ?", (run_id - self.KEEP_RUNS,))
+        self.pool_add(payload)
         return run_id
+
+    # ── 마감 전 공고 보관함(12/21 사용자 결정: 수집 때마다 마감일을 보고 만료 전까지 계속 보이게) ──
+    # 수집 결과 몇 회 뒤에 밀려나도 마감 전 공고가 사라지지 않게, 결과와 따로 공고번호별로 마감 때까지 둔다.
+    def pool_add(self, payload: dict[str, Any]) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        fmt = payload.get("format")
+        with self._lock:
+            for c in payload.get("candidates") or []:
+                no, cut = c.get("notice_no"), c.get("deadline")
+                if no and cut and cut >= now:
+                    self._db.execute("INSERT OR REPLACE INTO open_pool(notice_no, deadline, format, card) VALUES (?,?,?,?)",
+                                     (no, cut, fmt, json.dumps(c, ensure_ascii=False)))
+            self._db.execute("DELETE FROM open_pool WHERE deadline < ? OR deadline IS NULL", (now,))
+            self._db.commit()
+
+    def pool_drop(self, notice_nos: set[str]) -> None:
+        """이번 수집이 보고 판정한 공고(제외·취소 등)는 보관함에서 뺀다."""
+        with self._lock:
+            for no in notice_nos:
+                self._db.execute("DELETE FROM open_pool WHERE notice_no=?", (no,))
+            self._db.commit()
+
+    def pool_cards(self, fmt: int) -> list[dict[str, Any]]:
+        now = datetime.now().isoformat(timespec="seconds")
+        rows = self._query("SELECT card FROM open_pool WHERE deadline >= ? AND format = ?", (now, fmt))
+        return [json.loads(r["card"]) for r in rows]
 
     def import_run(self, started_at: str, finished_at: str, params: dict[str, Any], payload: dict[str, Any]) -> int | None:
         """서버 PC가 보낸 수집 결과를 넣는다(webapp/resultpush.py). 지금 최신 결과보다 나중에 끝난 수집일 때만 — 다시 보내도 겹치지 않게.
@@ -130,6 +163,11 @@ class Store:
     def latest_run(self) -> dict[str, Any] | None:
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
         return self._run_row(rows[0]) if rows else None
+
+    def recent_runs(self, limit: int = 10) -> list[dict[str, Any]]:
+        """최근 결과 여러 회(최신부터) — 마감 전 공고 이어 붙이기가 한 회라도 빠진 공고를 놓치지 않게(12/21)."""
+        rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))
+        return [self._run_row(r) for r in rows]
 
     def latest_raw(self) -> sqlite3.Row | None:
         """최신 결과 — payload는 저장된 JSON 글 그대로(NAS가 서버 PC로 보낼 때 다시 풀지 않게, 메모리 아낌)."""

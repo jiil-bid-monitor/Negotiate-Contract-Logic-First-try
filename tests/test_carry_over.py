@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime
 
-from webapp.collect import RESULT_FORMAT, carry_over
+from webapp.collect import RESULT_FORMAT, carry_over, carry_over_runs
 
 
 def card(no, deadline=None, reg=None):
@@ -37,6 +37,27 @@ class CarryOverTest(unittest.TestCase):
         prev = self.prev(card("R1", "2026-12-05T18:00:00"), fmt=RESULT_FORMAT - 1)
         self.assertEqual(carry_over(prev, [], set(), NOW), [])
 
+    def test_runs_lookback_finds_notice_missing_from_latest(self):
+        old = card("R1", "2026-12-05T18:00:00")
+        runs = [self.prev(card("R2", "2026-12-05T18:00:00")), self.prev(old, card("R2", "2026-12-05T18:00:00"))]
+        got = carry_over_runs(runs, [], set(), NOW)
+        self.assertEqual(sorted(c["notice_no"] for c in got), ["R1", "R2"])
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PoolTest(unittest.TestCase):
+    def test_pool_keeps_until_deadline_across_many_runs(self):
+        import tempfile
+        from pathlib import Path
+        from webapp.store import Store
+        st = Store(Path(tempfile.mkdtemp()) / "t.db")
+        far = card("R1", "2099-01-01T18:00:00")
+        st.save_run("2026-12-14T17:00", {}, {"format": RESULT_FORMAT, "candidates": [far, card("R2", "2000-01-01T00:00:00")]})
+        for _ in range(40):
+            st.save_run("2026-12-15T07:00", {}, {"format": RESULT_FORMAT, "candidates": []})
+        self.assertEqual([c["notice_no"] for c in st.pool_cards(RESULT_FORMAT)], ["R1"])
+        st.pool_drop({"R1"})
+        self.assertEqual(st.pool_cards(RESULT_FORMAT), [])

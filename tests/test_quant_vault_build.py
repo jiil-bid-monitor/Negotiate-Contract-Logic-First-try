@@ -5982,3 +5982,28 @@ def test_merge_keeps_sec_pr_when_form_starts_section(tmp_path: Path):
     for name in ("Contents/section0.xml", "Contents/section1.xml"):
         xml = z.read(name).decode()
         assert xml.count("<hp:secPr/>") == 1, name
+
+
+def test_seal_tail_corporate_seal_label(tmp_path: Path):
+    """12/21 전남도청 조형물 사용인감계: '대 표 자 :        (법인인감)' 줄에 대표자 이름이 빠졌음 — 도장 글을 '(인)'·'(서명…)'만 알아봤음."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    body = ('<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>상    호 : </hp:t></hp:run></hp:p>'
+            '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>대 표 자 :' + " " * 40 + '(법인인감)</hp:t></hp:run></hp:p>')
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
+    assert "홍길동" in got and got.rstrip().endswith("(법인인감)"), got
+
+
+def test_label_line_with_any_short_paren_tail_filled(tmp_path: Path):
+    """12/21 사용자 '(법인인감)이 없다 하더라도 앞에 대표자 :가 있잖아' — 쌍점 뒤에 짧은 괄호 덧붙임만 있어도 이름표 줄."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    body = '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>대 표 자 :' + " " * 30 + '(확인용)</hp:t></hp:run></hp:p>'
+    fill_hwpx(_mini_hwpx(tmp_path / "p.hwpx", body), tmp_path / "o.hwpx", v)
+    x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
+    assert "홍길동" in got and got.rstrip().endswith("(확인용)"), got

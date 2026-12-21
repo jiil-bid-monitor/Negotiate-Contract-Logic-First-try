@@ -313,6 +313,19 @@ class OtherCompanyBusy(RuntimeError):
 # 평일 자동 수집 시각 (2026-12-16 사용자 결정 — 오후 공고도 목록에, 하루 다섯 번 + 아침 '불러오기'여도 나라장터 한도 1,000번 안)
 AUTO_TIMES = ("07:00", "09:00", "11:00", "14:00", "17:00")
 AUTO_LEAD = timedelta(minutes=5)  # 수집이 약 5분 걸려 5분 일찍 시작 — 정각쯤 화면에(12/18 사용자), 칩 이름은 그대로 '11시'
+AUTO_CATCHUP = timedelta(days=3)  # 한 회차가 거슬러 받는 최대 길이 — NAS가 며칠 꺼져 있다 켜져도 한꺼번에 안 받게(12/21 사용자)
+
+
+def auto_begin(last_start: str | None, now: datetime) -> datetime:
+    """자동 수집이 받는 게시 시작 시각 = 오늘 00:00과 지난 자동 수집 시작 중 이른 쪽, 최대 3일 전.
+    7시 회차가 전날 16:55 뒤·주말 공고를 받아 아침 '불러오기'가 필요 없게(12/21 사용자), 9시부터는 오늘 00:00 그대로."""
+    begin = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if last_start:
+        try:
+            begin = min(begin, datetime.fromisoformat(last_start))
+        except ValueError:
+            pass
+    return max(begin, now - AUTO_CATCHUP)
 
 
 def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES) -> str | None:
@@ -329,7 +342,7 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
 
 
 def start_auto(collector: "Collector", since: str = "") -> None:
-    """평일 AUTO_TIMES마다 오늘 게시분(00:00~지금)만 받는다 — 앞 공고는 지난 결과에서 마감 전까지 이어 붙임(carry_over,
+    """평일 AUTO_TIMES마다 오늘 게시분(00:00~지금)만 받는다(첫 회차는 지난 자동 수집 뒤부터 — auto_begin) — 앞 공고는 지난 결과에서 마감 전까지 이어 붙임(carry_over,
     12/17 사용자: 자동 수집은 그날 올라온 공고만). 다른 수집이 돌고 있으면 1분마다 다시 본다(그 시각부터 1시간까지).
     `since`("2026-12-18 11:00")가 있으면 그 회차부터. AUTO_COLLECT 설정이 있는 곳에서만 켠다(server.main — 12/17부터 NAS)."""
     done: set[str] = set()
@@ -343,11 +356,11 @@ def start_auto(collector: "Collector", since: str = "") -> None:
             if collector.store.auto_ran(key[:10], key[-5:]):  # 다시 켜지기 전에 이미 돈 회차
                 done.add(key)
                 continue
-            today = key[:10]
+            since = auto_begin(collector.store.last_auto_start(), datetime.now())
             try:
                 collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
-                                begin=today, end=today, auto=key[-5:])
-                log.info("자동 수집 시작 (%s, 오늘 게시분)", key)
+                                since=since, auto=key[-5:])
+                log.info("자동 수집 시작 (%s, %s부터 게시분)", key, f"{since:%m/%d %H:%M}")
             except RuntimeError:  # 이미 수집 중(버튼·다른 회사) — 끝난 뒤 이 시간대 안에서 다시
                 continue
             except Exception:  # noqa: BLE001 — 스레드가 죽지 않게, 같은 회차는 다시 안 함(실패한 수집을 1분마다 되풀이하지 않게)
@@ -379,13 +392,20 @@ class Collector:
         self.today_only = False
 
     def start(self, days: int | None, attachments: bool, ai: bool, categories: list[str] | None,
-              prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None) -> Job:
-        """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, 아니면 최근 `days`일. `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨')."""
+              prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None,
+              since: datetime | None = None) -> Job:
+        """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, `since`면 그 시각~지금(자동 수집), 아니면 최근 `days`일.
+        `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨')."""
         period = None
-        today = datetime.now().strftime("%Y-%m-%d")
-        if self.today_only and (begin != today or end != today):
+        now = datetime.now()
+        today = now.strftime("%Y-%m-%d")
+        if since is not None:
+            if self.today_only and since < now - AUTO_CATCHUP - timedelta(minutes=1):
+                raise ValueError("이 서버(NAS)는 최근 3일 안의 게시분만 수집합니다")
+            period, days = (since, now), None
+        elif self.today_only and (begin != today or end != today):
             raise ValueError("이 서버(NAS)는 오늘 게시분만 수집합니다")
-        if begin or end:
+        elif begin or end:
             period = custom_period(begin or "", end or "", datetime.now())
             days = None
         elif days not in PERIODS:
@@ -398,7 +418,8 @@ class Collector:
             if other is not None:
                 raise OtherCompanyBusy(f"{other.company_name or '다른 회사'} 공고를 불러오는 중입니다 — 끝난 뒤 다시 눌러 주세요")
             self.job = Job(running=True, started_at=datetime.now().isoformat(timespec="seconds"),
-                           params={"days": days, "begin": begin if period else None, "end": end if period else None,
+                           params={"days": days, "end": end if period else None,
+                                   "begin": since.isoformat(timespec="minutes") if since else (begin if period else None),
                                    "attachments": attachments, "ai": ai, "prespec": prespec,
                                    "categories": sorted(cats) if cats else None, "auto": auto})
         threading.Thread(target=self._work, args=(self.job, days, attachments, ai, cats, prespec, period),

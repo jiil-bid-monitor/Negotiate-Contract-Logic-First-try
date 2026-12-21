@@ -256,6 +256,17 @@ class TestHeadingVariants(unittest.TestCase):
             with self.subTest(h=h):
                 self.assertIsNotNone(self._heading(h), h)
 
+    def test_slash_tail_d2b_notice(self):
+        # 국방전자조달 입찰공고문(2026-12-21 26-A-00부대 통신공사(1853)) — '/ 제한'을 몰라 자격·지역을 하나도 못 읽었음
+        text = ("2. 입찰에 부치는 사항\n  가. 공 사 명 : 00부대 통신공사\n3. 입찰참가자격 / 제한\n"
+                "  가. 「정보통신공사업법」에 의거 정보통신공사업을 등록한 업체에 한합니다.\n"
+                "  나. 입찰공고일 전일 기준으로 계약체결일까지 주 대표업체의 법인등기부상 본점 소재지가 강원특별자치도인 업체에 한합니다.\n"
+                "4. 입찰 및 계약방식\n  가. 총액입찰 대상공사입니다.\n")
+        sec = find_qualification_section(text)
+        self.assertEqual(sec.heading, "3. 입찰참가자격 / 제한")
+        self.assertEqual(len(sec.items), 2)
+        self.assertIn("강원특별자치도", sec.items[1])
+
     def test_rejects_document_list_sentence(self):
         # 제출서류 목록의 한 줄 — 제목이 아니다
         self.assertIsNone(find_qualification_section("붙임서류\n1. 입찰 참가자격을 증명하는 서류 사본 1통\n2. 사업자등록증"))

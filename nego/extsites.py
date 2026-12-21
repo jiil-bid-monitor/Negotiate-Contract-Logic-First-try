@@ -310,6 +310,38 @@ def d2b_view_url(row: dict) -> str | None:
 
 # ── 국방전자조달 본공고 첨부 (로그인 없음 — 목록 JSON → 상세 화면 → downloadSes 링크, 같은 세션으로 받음) ──
 
+def _d2b_row(session: requests.Session, work: str, number: str, day_from: str, day_to: str,
+             degree: str = "", timeout: float = 15.0) -> dict | None:
+    """사이트 목록 JSON에서 그 공고 줄 — 차수가 맞는 줄, 없으면 가장 큰 차수(요청 오류는 부르는 쪽이 잡음)."""
+    page, listing = D2B_PAGES.get(work, D2B_PAGES["용역"])
+    session.get(D2B_SITE + page, headers=_UA, timeout=timeout)
+    rows = [r for r in session.post(D2B_SITE + listing, headers=_UA, timeout=timeout, data={
+        "date_divs": "0", "date_from": day_from, "date_to": day_to, "numb_divs": "1", "search_numb": number, "currentPageNo": "1",
+    }).json().get("list") or [] if r.get("anmtNumb") == number]
+    return next((r for r in rows if str(r.get("rqstDegr")) == degree), None) or max(
+        rows, key=lambda r: int(r.get("rqstDegr") or 0), default=None)
+
+
+def d2b_view_for(notice_no: str, work: str | None = None, days: int = 180, timeout: float = 15.0) -> str | None:
+    """공고번호(나라장터 연계번호 '2026UMM096655323'·'2026HDP00682026-22174')로 상세 주소를 찾음 — 링크를 누를 때(12/18 요청,
+    예전에 수집해 목록 주소로 저장된 공고도 상세로). 업무를 모르면 세 목록을 차례로."""
+    m = re.match(r"\d{4}([A-Z]{3}\d{4})", notice_no or "")
+    if not m:
+        return None
+    today = datetime.now()
+    day_from, day_to = (today - timedelta(days=days)).strftime("%Y%m%d"), today.strftime("%Y%m%d")
+    s = requests.Session()
+    for w in [work] * bool(work in D2B_PAGES) + [w for w in D2B_PAGES if w != work]:
+        try:
+            row = _d2b_row(s, w, m.group(1), day_from, day_to, timeout=timeout)
+        except (requests.RequestException, ValueError) as err:
+            log.debug("국방전자조달 상세 주소 찾기 실패 %s: %s", notice_no, err)
+            continue
+        if row:
+            return d2b_view_url(row)
+    return None
+
+
 def d2b_attachments(session: requests.Session, notice: Notice, timeout: float = 15.0) -> list[dict[str, str]]:
     from .attachment_sources import parse_d2b_links
 
@@ -317,14 +349,8 @@ def d2b_attachments(session: requests.Session, notice: Notice, timeout: float = 
     number, degree, day = raw.get("pblancNo"), str(raw.get("pblancOdr") or ""), str(raw.get("pblancDate") or "")
     if not (number and day):
         return []
-    page, listing = D2B_PAGES.get(notice.work_type, D2B_PAGES["용역"])
     try:
-        session.get(D2B_SITE + page, headers=_UA, timeout=timeout)
-        rows = session.post(D2B_SITE + listing, headers=_UA, timeout=timeout, data={
-            "date_divs": "0", "date_from": day, "date_to": day, "numb_divs": "1", "search_numb": number, "currentPageNo": "1",
-        }).json().get("list") or []
-        row = next((r for r in rows if r.get("anmtNumb") == number and str(r.get("rqstDegr")) == degree), None) or next(
-            (r for r in rows if r.get("anmtNumb") == number), None)
+        row = _d2b_row(session, notice.work_type, number, day, day, degree, timeout)
         if row is None:
             log.debug("국방전자조달 목록에 없음: %s", number)
             return []

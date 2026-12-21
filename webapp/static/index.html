@@ -3247,12 +3247,24 @@ async function setPromoted(btn, on) {
   }
 }
 // 국방전자조달 상세 화면은 그 브라우저가 목록 화면을 먼저 열어 둬야 열림(바로 가면 오류) — 새 탭에 목록을 열고 2.5초 뒤 상세로 넘김(2026-12-17 — 목록 응답이 늦으면 세션이 안 생겨 오류, 여유를 둠)
+// 목록 주소로 저장된 공고(상세 주소를 만들기 전에 수집한 것)는 누를 때 서버가 그 공고 상세 주소를 찾아 넘김(12/18) — 못 찾으면 목록 그대로
 document.addEventListener("click", (ev) => {
-  const a = ev.target.closest?.('a[href^="https://www.d2b.go.kr/"][href*="View.do"]');
+  const a = ev.target.closest?.('a[href^="https://www.d2b.go.kr/"]');
   if (!a || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  const view = a.href.includes("View.do");
+  let el = a;
+  while (!view && el && !el.querySelector?.("[data-copy]")) el = el.parentElement;
+  const no = el?.querySelector?.("[data-copy]")?.dataset.copy;
+  if (!view && !no) return;
   ev.preventDefault();
-  const w = window.open("https://www.d2b.go.kr/peb/bid/announceList.do", "_blank");
-  if (w) setTimeout(() => { w.location.href = a.href; }, 2500);
+  const w = window.open(view ? "https://www.d2b.go.kr/peb/bid/announceList.do" : a.href, "_blank");
+  if (!w) return;
+  const opened = Date.now();
+  const go = (url) => url && setTimeout(() => { w.location.href = url; }, Math.max(0, 2500 - (Date.now() - opened)));
+  if (view) return go(a.href);
+  const work = /\/pdb\//.test(a.href) ? "물품" : /\/psb\//.test(a.href) ? "용역" : /\/peb\//.test(a.href) ? "공사" : "";
+  fetch(`/api/d2b-view?no=${encodeURIComponent(no)}&work=${encodeURIComponent(work)}${CO_Q}`)
+    .then((r) => r.json()).then((d) => go(d.url)).catch(() => {});
 });
 // 한전 전자조달은 주소로 공고 하나를 열 수 없음 — 링크를 누르면 그 카드의 공고번호를 복사해 둠(사이트 '통합공고'에서 붙여넣어 검색, 2026-12-18 요청)
 document.addEventListener("click", (ev) => {

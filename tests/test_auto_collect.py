@@ -89,6 +89,42 @@ def test_auto_ran_survives_restart(tmp_path):
     assert store.auto_ran("2026-12-17", "11:00")
     assert not store.auto_ran("2026-12-17", "14:00")
     assert not store.auto_ran("2026-12-18", "11:00")  # 다음 날 같은 회차
+    assert store.last_auto_start() == "2026-12-17T10:55:40"  # 버튼 수집은 안 셈
+
+
+def test_first_run_catches_evening_and_weekend():
+    """첫 회차는 지난 자동 수집 뒤부터 — 평일 저녁·주말 공고가 빠지지 않게, 최대 3일(12/21)."""
+    from webapp.collect import auto_begin
+
+    mon = datetime(2026, 12, 21, 6, 55)
+    assert auto_begin("2026-12-18T16:55:40", mon) == datetime(2026, 12, 18, 16, 55, 40)  # 금요일 17시 회차부터
+    assert auto_begin("2026-12-21T06:55:10", datetime(2026, 12, 21, 8, 55)) == datetime(2026, 12, 21)  # 9시는 오늘 00시
+    assert auto_begin(None, mon) == datetime(2026, 12, 21)  # 처음이면 오늘 00시
+    assert auto_begin("2026-12-10T16:55:00", mon) == datetime(2026, 12, 18, 6, 55)  # 오래 꺼져 있었으면 3일까지
+
+
+def test_nas_auto_since_within_three_days(tmp_path):
+    """NAS도 자동 수집의 거슬러 받기(3일 안)는 받고, 그보다 길면 거부한다(12/21)."""
+    import time
+    from datetime import timedelta
+
+    import pytest
+    from nego.pipeline import RunStats
+    from tests.test_webapp import FakePast, config_with_key
+    from webapp.collect import Collector
+    from webapp.store import Store
+
+    got = []
+    col = Collector(Store(tmp_path / "w.sqlite3"), FakePast(), config_loader=config_with_key,
+                    runner=lambda *a: (got.append(a[-1]), ([], RunStats()))[1])
+    col.today_only = True
+    with pytest.raises(ValueError):
+        col.start(days=None, attachments=False, ai=False, categories=None, since=datetime.now() - timedelta(days=4))
+    since = datetime.now() - timedelta(days=2, hours=14)
+    col.start(days=None, attachments=False, ai=False, categories=None, since=since, auto="07:00")
+    while col.job.running:
+        time.sleep(0.05)
+    assert col.job.error is None and got[0][0] == since
 
 
 def test_server_pc_pulls_nas_auto_run(tmp_path):

@@ -145,6 +145,11 @@ class Store:
         rows = self._query("SELECT params FROM runs WHERE started_at >= ? ORDER BY id DESC LIMIT 20", (f"{day}T00:00",))
         return any(json.loads(r["params"] or "{}").get("auto") == at for r in rows)
 
+    def last_auto_start(self) -> str | None:
+        """마지막 자동 수집이 시작한 시각 — 다음 회차는 그때부터 게시분을 받는다(collect.auto_begin, 12/21)."""
+        rows = self._query("SELECT started_at, params FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 50")
+        return next((r["started_at"] for r in rows if json.loads(r["params"] or "{}").get("auto")), None)
+
     def run_id_if_exists(self, run_id: int | None = None) -> int | None:
         """결과 내용을 읽지 않고 번호만 확인 — run_id가 없으면 최신 결과 번호."""
         if run_id is None:

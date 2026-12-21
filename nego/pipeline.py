@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import re
@@ -519,6 +520,16 @@ def drop_arch_unfit(candidates: list[Candidate], stats: RunStats, words: list[st
     return kept
 
 
+@dataclass
+class Fetched:
+    """나라장터·다른 사이트에서 받은 것 — 회사와 상관없다(2026-12-21: 지일·그리다 자동 수집이 한 번 받아 같이 씀)."""
+
+    notices: list[Notice]
+    license_groups: dict[str, list[qualify.LicenseGroup]]
+    region_map: dict[str, list[str]]
+    stats: RunStats  # 조회 때 채운 칸만 — run()이 복사해 판정 칸을 채운다
+
+
 def run(
     config: AppConfig,
     now: datetime | None = None,
@@ -527,11 +538,29 @@ def run(
     include_prespec: bool = False,
     period: tuple[datetime, datetime] | None = None,
     include_external: bool = False,
+    fetched: Fetched | None = None,
 ) -> tuple[list[Candidate], RunStats, list[Notice]]:
     """`complete_days`를 주면 조회 기간을 오늘 뺀 직전 N일(날짜 단위)로 잡는다
     (매일/매주 발송용). `period`(시작, 끝)를 주면 그 구간(웹앱 "직접 지정"). 둘 다 없으면 기존처럼
     최근 `lookback_days`일 ~ 지금. `include_prespec`이면 같은 기간의 사전규격도 받아 본공고와 같은 필터·판정을 태운다.
-    `include_external`이면 나라장터 밖 사이트 공고(`nego.extsites`)도 같은 필터를 태운다(면허·지역 API 정보는 없음)."""
+    `include_external`이면 나라장터 밖 사이트 공고(`nego.extsites`)도 같은 필터를 태운다(면허·지역 API 정보는 없음).
+    `fetched`(다른 회사가 받은 것)를 주면 조회하지 않고 이 회사 기준으로 판정만 한다."""
+    now = now or datetime.now()
+    fetched = fetched or fetch(config, now, complete_days, include_prespec, period, include_external)
+    stats = copy.deepcopy(fetched.stats)
+    candidates = build_candidates(fetched.notices, config, fetched.license_groups, fetched.region_map, now, stats, categories)
+    return candidates, stats, fetched.notices
+
+
+def fetch(
+    config: AppConfig,
+    now: datetime | None = None,
+    complete_days: int | None = None,
+    include_prespec: bool = False,
+    period: tuple[datetime, datetime] | None = None,
+    include_external: bool = False,
+) -> Fetched:
+    """공고·면허제한·참가가능지역 조회(기간 잡는 법은 `run`과 같음)."""
     now = now or datetime.now()
     stats = RunStats()
     client = DataGoKrClient(config.api)
@@ -584,5 +613,4 @@ def run(
         log.info("참가가능지역: 공고 %d건분 수신", len(region_map))
 
     stats.seen_numbers = {n.notice_no for n in notices if n.notice_no}
-    candidates = build_candidates(notices, config, license_groups, region_map, now, stats, categories)
-    return candidates, stats, notices
+    return Fetched(notices, license_groups, region_map, stats)

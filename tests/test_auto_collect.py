@@ -196,11 +196,57 @@ def test_auto_step_starts_due_slot_one_company_at_a_time(tmp_path):
     jiil, grida = Col("지일"), Col("그리다", busy=True)
     jiil.store.save_run("2026-12-18T16:55:40", {"auto": "17:00"}, {"candidates": []})
     done: set = set()
+    shared: dict = {}
     mon = datetime(2026, 12, 21, 10, 56)
-    auto_step([jiil, grida], done, "", mon)
+    auto_step([jiil, grida], done, "", mon, shared)
     assert [(c["since"], c["auto"]) for c in jiil.calls] == [(datetime(2026, 12, 18, 16, 55, 40), "11:00")]
     assert grida.calls == []  # 지일 수집 중 — 다음 분에 다시
     grida.busy = False
-    auto_step([jiil, grida], done, "", mon.replace(minute=58))
-    assert len(jiil.calls) == 1 and grida.calls[0]["since"] == datetime(2026, 12, 21)  # 한 회차는 한 번만, 그리다는 처음이라 오늘 00시
+    auto_step([jiil, grida], done, "", mon.replace(minute=58), shared)
+    # 한 회차는 한 번만, 그리다도 같은 기간(가장 이른 지난 자동 수집 뒤부터)·같은 공유 자료로 — 지일이 받은 것을 그대로 씀(12/21)
+    assert len(jiil.calls) == 1 and grida.calls[0]["since"] == datetime(2026, 12, 18, 16, 55, 40)
+    assert grida.calls[0]["shared"] is jiil.calls[0]["shared"] is shared["2026-12-21 11:00"]
+    auto_step([jiil, grida], done, "", mon.replace(hour=13, minute=56), shared)
+    assert list(shared) == ["2026-12-21 14:00"]  # 새 회차면 지난 회차 자료는 버림
     auto_step([Col("새")], set(), "2026-12-22 07:00", mon)  # 아직 시작 회차 전이면 안 돎
+
+
+def test_second_company_reuses_fetch_and_attachments(tmp_path, monkeypatch):
+    """같은 회차의 뒤 회사는 앞 회사가 받은 공고·첨부로 판정만 한다 — 나라장터·첨부를 두 번 받지 않음(12/21 사용자)."""
+    import time
+
+    from nego import attachments, pipeline, qualify
+    from nego.models import notice_from_raw
+    from tests import fixtures
+    from tests.test_company_pick import loader
+    from tests.test_webapp import FakePast
+    from webapp.collect import Collector
+    from webapp.store import Store
+
+    calls = {"fetch": 0, "attach": []}
+
+    def fake_fetch(config, now=None, *a, **kw):
+        calls["fetch"] += 1
+        notices = [notice_from_raw(raw, "용역") for raw in fixtures.service_notices()]
+        stats = pipeline.RunStats(external_errors={"국방전자조달": "조회 실패"})
+        return pipeline.Fetched(notices, qualify.group_license_rows(fixtures.license_rows()), {}, stats)
+
+    def fake_attach(session, notice, timeout=30.0, client=None):
+        calls["attach"].append(notice.notice_no)
+        return []
+
+    monkeypatch.setenv("TITLE_WATCH", "")  # 공고 감시 알림 끔
+    monkeypatch.setattr(pipeline, "fetch", fake_fetch)
+    monkeypatch.setattr(attachments, "collect_notice_attachment_texts", fake_attach)
+    shared: dict = {}
+    runs = []
+    for co in ("jiil", "grida"):
+        col = Collector(Store(tmp_path / f"{co}.sqlite3"), FakePast(), config_loader=loader(co))
+        col.start(days=None, attachments=True, ai=False, categories=None, since=datetime.now(), auto="17:00", shared=shared)
+        while col.job.running:
+            time.sleep(0.05)
+        assert col.job.error is None, col.job.error
+        runs.append(col.store.latest_run())
+    assert calls["fetch"] == 1
+    assert calls["attach"] and len(calls["attach"]) == len(set(calls["attach"]))  # 같은 공고 첨부는 한 번만
+    assert all(r["stats"]["external_errors"] == {"국방전자조달": "조회 실패"} for r in runs)  # 조회 결과도 같이

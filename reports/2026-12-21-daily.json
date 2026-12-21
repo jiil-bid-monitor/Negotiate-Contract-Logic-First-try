@@ -1,0 +1,153 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-21",
+ "reportedAt": "2026-12-20T23:59:01+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01914493",
+   "title": "본사 ICT홍보관 행정박물 홍보를 위한 전시공간 구축 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한전KDN(주)",
+    "budgetAmount": 27292091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 66,
+    "deadline": "2026-12-21T12:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01914493&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "2026LCM01052026-22840",
+   "title": "00부대 차륜형장갑차 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "육군교육사령부",
+    "budgetAmount": 211414000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 33,
+    "deadline": "2026-12-23T11:00",
+    "detailUrl": "https://www.d2b.go.kr/peb/bid/announceList.do"
+   }
+  },
+  {
+   "noticeNo": "R26BK01913814",
+   "title": "정선종합경기장 실내체육관 기능보강공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 정선군",
+    "budgetAmount": 76411818.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "수의계약",
+    "score": 36,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01913814&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01913856",
+   "title": "[대학혁신] 아산캠퍼스 조형과학관 부분 공간 조정공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "호서대학교",
+    "budgetAmount": 137954545.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "과학관",
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 56,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01913856&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01913835",
+   "title": "[대학혁신] 천안캠퍼스 음악관 4층 환경개선공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "호서대학교",
+    "budgetAmount": 159700000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 59,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01913835&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01913177",
+   "title": "혁신_스마트학습존 및  AI미래홀구축 공사 시공업체 선정(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "수원여자대학교 산학협력단",
+    "budgetAmount": 92727273.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 58,
+    "deadline": "2027-01-04T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01913177&bidPbancOrd=000"
+   }
+  }
+ ]
+}

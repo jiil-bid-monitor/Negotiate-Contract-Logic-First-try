@@ -3123,7 +3123,8 @@ let prodView = false;
 // '나라장터 외' 탭 = 국방전자조달·한국전력공사·한국수자원공사에서 가져온 공고(낙찰방법이 아니라 사이트로 거름) —
 // 그 공고는 협상·입찰 탭에도 그대로 있음(2026-12-16 사용자 요청)
 const EXT_CAT = "나라장터 외";
-const catPass = (n) => filters.cat === "all" || (filters.cat === EXT_CAT ? !!n.source : categoryOf(n) === filters.cat);
+// '전체' 탭엔 사전규격을 안 둠 — 사전규격은 자기 탭에서만 본다(2026-12-21 사용자 요청: 목록 가운데 '사전규격' 칸을 뺌)
+const catPass = (n) => filters.cat === "all" ? n.sourceType !== "사전규격" : (filters.cat === EXT_CAT ? !!n.source : categoryOf(n) === filters.cat);
 
 /**
  * 공고 대분류 탭 — 낙찰방법 하나로만 나눈다(2026-11-18 사용자 결정 — 예전 '용역' 탭은 업무 구분이라 기준이 섞였음).
@@ -3487,7 +3488,7 @@ function applyFilters() {
   // 세부품명 보기에선 탭 건수도 그 공고들(목록 안·밖) 기준
   const tabBase = prodView ? [...productIn, ...outsideShown()] : items;
   const catTab = ([v, note, sub]) => {
-    const n = v === ARCH_CAT ? lastArch.length : v === "all" ? tabBase.length : tabBase.filter((x) => (v === EXT_CAT ? !!x.source : categoryOf(x) === v)).length;
+    const n = v === ARCH_CAT ? lastArch.length : v === "all" ? tabBase.filter((x) => x.sourceType !== "사전규격").length : tabBase.filter((x) => (v === EXT_CAT ? !!x.source : categoryOf(x) === v)).length;
     const label = v === "all" ? "전체" : v;
     const off = v === "사전규격" && !includePre();
     const extra = v === EXT_CAT || v === ARCH_CAT;  // 12/21 사용자 — 낙찰방법 밖의 별도 보기: 숫자에 점선 테두리, 0건이면 흐리게

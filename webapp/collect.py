@@ -86,6 +86,19 @@ def mark_new_at(prev: dict[str, Any] | None, cards: list[dict[str, Any]], auto: 
         c["new_at"], c["new_by"] = before[no] if no in before else stamp
 
 
+def carry_over_runs(runs: list[dict[str, Any]], cards: list[dict[str, Any]], seen: set[str],
+                    now: datetime, key: str = "candidates") -> list[dict[str, Any]]:
+    """최근 결과 여러 회에서 이어 붙일 카드 — 최신 회부터 보고 같은 공고는 한 번만(12/21 사용자: 마감 전 공고가 사라짐)."""
+    out: list[dict[str, Any]] = []
+    have = {c.get("notice_no") for c in cards}
+    for run in runs:
+        for c in carry_over(run, cards + out, seen, now, key):
+            if c.get("notice_no") not in have:
+                have.add(c.get("notice_no"))
+                out.append(c)
+    return out
+
+
 def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: set[str],
                now: datetime, key: str = "candidates") -> list[dict[str, Any]]:
     """지난 수집 결과의 후보 중 이번 조회에 다시 안 나온 공고를 이어 붙일 카드(2026-11-30 사용자 결정 — 기준 마감
@@ -532,13 +545,14 @@ class Collector:
             }
             seen = getattr(stats, "seen_numbers", None)
             prev = self.store.latest_run()
+            recent = self.store.recent_runs(10)
             if job.params.get("auto") and seen is not None:
                 # 자동 수집(오늘 게시분)은 제외된 공고 탭도 이어 붙인다 — 버튼 수집은 그 기간 것으로 새로(크기가 끝없이 늘지 않게)
-                gone = carry_over(prev, payload["rejected"] + payload["candidates"], seen, datetime.now(), key="rejected")
+                gone = carry_over_runs(recent, payload["rejected"] + payload["candidates"], seen, datetime.now(), key="rejected")
                 payload["rejected"].extend(gone)
             # 오늘 새 공고가 0건이어도(자동 수집) 앞 목록은 이어 붙인다 — 조회가 실패하면 위에서 예외로 끝남
             if seen is not None and (seen or job.params.get("auto")):
-                kept = carry_over(prev, payload["candidates"], seen, datetime.now())
+                kept = carry_over_runs(recent, payload["candidates"], seen, datetime.now())
                 if kept:
                     payload["candidates"].extend(kept)
                     # 마감 임박 순(서버 순서)을 지킴 — 같은 날짜 안의 순서는 그대로

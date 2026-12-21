@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime
 
-from webapp.collect import RESULT_FORMAT, carry_over
+from webapp.collect import RESULT_FORMAT, carry_over, carry_over_runs
 
 
 def card(no, deadline=None, reg=None):
@@ -36,6 +36,12 @@ class CarryOverTest(unittest.TestCase):
     def test_old_format_not_carried(self):
         prev = self.prev(card("R1", "2026-12-05T18:00:00"), fmt=RESULT_FORMAT - 1)
         self.assertEqual(carry_over(prev, [], set(), NOW), [])
+
+    def test_runs_lookback_finds_notice_missing_from_latest(self):
+        old = card("R1", "2026-12-05T18:00:00")
+        runs = [self.prev(card("R2", "2026-12-05T18:00:00")), self.prev(old, card("R2", "2026-12-05T18:00:00"))]
+        got = carry_over_runs(runs, [], set(), NOW)
+        self.assertEqual(sorted(c["notice_no"] for c in got), ["R1", "R2"])
 
 
 if __name__ == "__main__":

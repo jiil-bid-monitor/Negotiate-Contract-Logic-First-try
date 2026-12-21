@@ -131,6 +131,11 @@ class Store:
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
         return self._run_row(rows[0]) if rows else None
 
+    def recent_runs(self, limit: int = 10) -> list[dict[str, Any]]:
+        """최근 결과 여러 회(최신부터) — 마감 전 공고 이어 붙이기가 한 회라도 빠진 공고를 놓치지 않게(12/21)."""
+        rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))
+        return [self._run_row(r) for r in rows]
+
     def latest_raw(self) -> sqlite3.Row | None:
         """최신 결과 — payload는 저장된 JSON 글 그대로(NAS가 서버 PC로 보낼 때 다시 풀지 않게, 메모리 아낌)."""
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")

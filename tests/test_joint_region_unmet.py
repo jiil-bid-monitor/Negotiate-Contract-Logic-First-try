@@ -59,7 +59,9 @@ class D2bJointFromNoticeTest(unittest.TestCase):
 
     def test_joint_line_forms(self):
         for line, allowed in [("5. 공동계약 : 미허용", False), ("4. 공동도급: 미허용", False), ("자. 공동계약허용범위 : 미허용", False),
-                              ("다. 공동계약 및 하도급 : 미허용", False), ("4. 공동계약 : 허용", True)]:
+                              ("다. 공동계약 및 하도급 : 미허용", False), ("4. 공동계약 : 허용", True),
+                              ("4. 「국가계약법」 제25조(공동계약) : 허용.", True), ("  다. 공동도급계약에 관한 사항 : 해당없음", False),
+                              (" 마. 공동도급계약에 관한 사항 : 해당사항 없음", False), ("※ 공동도급에 관한 사항 : 공동도급 불가", False)]:
             with self.subTest(line=line):
                 self.assertEqual(qualify.joint_from_text(f"1. 개요\n{line}\n").allowed, allowed)
         # 본문 문장 속 '공동계약'은 안 읽음

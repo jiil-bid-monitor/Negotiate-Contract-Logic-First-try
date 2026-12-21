@@ -6046,3 +6046,46 @@ def test_one_line_signer_affiliation_rank_name(tmp_path: Path):
     x = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     got = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<hp:t\b[^>]*>(.*?)</hp:t>", x, re.S)))
     assert re.search(r"소속:\s*\(주\)가상\s+직위:\s*대표이사\s+성명\(대표자\)\s*홍길동\s+\(인\)", got), got
+
+
+def test_track_table_totals_split_and_merged_label_first_row(tmp_path: Path):
+    """12/21 전남도청 조형물 서식 10 — ① '누계금액'/'누계건수' 줄에 같은 값이 둘 다 들어감 ② 세로로 합친 '수행실적' 칸의 첫 줄이 비어 있음
+    ③ 표가 한 쪽을 넘으면 합친 칸이 줄을 통째로 밀어 표가 세 쪽으로 나뉨 → 합친 칸을 줄마다 칸으로 나눔."""
+    import datetime as _dt
+    from quantdocs.fill import fill_hwpx
+
+    header = ('<hh:head xmlns:hh="h"><hh:refList><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"><hh:ratio hangul="100"/>'
+              '</hh:charPr></hh:charProperties><hh:paraProperties itemCnt="1"><hh:paraPr id="0"><hh:align horizontal="LEFT"/>'
+              '<hh:lineSpacing type="PERCENT" value="160"/></hh:paraPr></hh:paraProperties></hh:refList></hh:head>')
+    page = ('<hp:p><hp:run><hp:secPr><hp:pagePr width="59528" height="84188"><hp:margin header="2834" footer="2834" left="5669" '
+            'right="5669" top="5669" bottom="5669"/></hp:pagePr></hp:secPr></hp:run></hp:p>')
+
+    def cell(c, r, t, w, h=3000, rs=1):
+        return (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                f'<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="1" rowSpan="{rs}"/>'
+                f'<hp:cellSz width="{w}" height="{h}"/></hp:tc>')
+
+    n_rows, W = 14, [3000, 6000, 4000, 5000]
+    rows = [[cell(i, 0, h, W[i]) for i, h in enumerate(["연번", "사업명", "사업기간", "계약금액(천원)"])],
+            [cell(0, 1, "누계금액", W[0])] + [cell(i, 1, "", W[i]) for i in range(1, 4)],
+            [cell(0, 2, "누계건수", W[0])] + [cell(i, 2, "", W[i]) for i in range(1, 4)],
+            [cell(0, 3, "수행실적", W[0], 3000 * n_rows, n_rows)] + [cell(i, 3, "", W[i]) for i in range(1, 4)]]
+    rows += [[cell(i, r, "", W[i]) for i in range(1, 4)] for r in range(4, 3 + n_rows)]
+    body = page + ('<hp:p><hp:run><hp:tbl pageBreak="NONE" repeatHeader="1"><hp:sz width="18000" height="60000"/>'
+                   '<hp:pos treatAsChar="1" affectLSpacing="0"/>'
+                   + "".join("<hp:tr>" + "".join(x) + "</hp:tr>" for x in rows)
+                   + '</hp:tbl></hp:run><hp:linesegarray><hp:lineseg/></hp:linesegarray></hp:p>')
+    src = _mini_hwpx(tmp_path / "t.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", header)
+    tracks = [{"사업명": f"가상 전시관 전시물 제작 설치 사업 {i}", "준공일": _dt.date(2025, 1, i), "계약금액(원)": 100_000_000} for i in range(1, n_rows + 1)]
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    trs = re.findall(r"<hp:tr>.*?</hp:tr>", sec, re.S)
+    txt = lambda tr: [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<hp:tc>.*?</hp:tc>", tr, re.S)]
+    amount_row, count_row = txt(trs[1]), txt(trs[2])
+    assert "14건" not in "".join(amount_row) and "1,400,000" in "".join(amount_row), amount_row
+    assert "14건" in "".join(count_row) and "1,400,000" not in "".join(count_row), count_row
+    assert "사업 1" in "".join(txt(trs[3])) and "사업 14" in "".join(txt(trs[16])), [txt(t)[1:2] for t in trs[3:5]]  # 합친 칸의 첫 줄도 실적
+    assert 'rowSpan="14"' not in sec  # 줄마다 나눔
+    assert all(len(re.findall(r"<hp:tc>", t)) == 4 for t in trs[3:]), [len(re.findall(r"<hp:tc>", t)) for t in trs]

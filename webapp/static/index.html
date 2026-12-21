@@ -1963,6 +1963,7 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .notice.live.compact .card-score .score-bar { display: none; }
 .card-score .task-flag { position: absolute; top: 100%; right: 0; margin-top: 6px; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--warn); }
 @media (max-width: 760px) { .card-score .task-flag { position: static; margin: 0; align-self: center; } }
+.notice.live:not(.compact) .card-score .task-flag { position: static; margin: 6px 0 0; }
 .notice.live.compact .facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 9px; font-size: 13.5px; }
 .notice.live.compact .facts { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 0; border: 0; }
 .notice.live.compact .facts div { padding: 0 14px; border-left: 1px solid var(--line); }

@@ -394,10 +394,12 @@ def save_attachment_texts(
     held_raw: dict | None = None,
     client: "DataGoKrClient | None" = None,
     progress: "Callable[[int, int], None] | None" = None,
+    cache: dict | None = None,
 ) -> dict[str, Any]:
     """후보 공고의 첨부파일을 내려받아 텍스트를 `output_dir/attachment_text/`에 저장한다.
 
     `progress(done, total)`을 주면 공고 하나를 끝낼 때마다 부른다(웹앱 수집 진행률 표시용).
+    `cache`(dict)를 주면 공고마다 읽은 첨부를 담고, 이미 담긴 공고는 다시 받지 않는다(지일·그리다 자동 수집이 같이 씀).
 
     지역제한/면허제한/공동수급을 원문과 대조해볼 수 있도록 평문만 남기는
     용도다. 첨부파일 하나가 실패해도 나머지 처리는 계속한다.
@@ -462,7 +464,13 @@ def save_attachment_texts(
         read_files: list[tuple[str, str]] = []  # (파일명, 원문) — 칩 원문의 출처 파일을 찾을 때 쓴다
         deadline = None
 
-        for result in collect_notice_attachment_texts(session, notice, timeout=timeout, client=client):
+        key = (notice.source, notice.kind, notice.notice_no, notice.notice_ord)
+        results = cache.get(key) if cache is not None else None
+        if results is None:
+            results = collect_notice_attachment_texts(session, notice, timeout=timeout, client=client)
+            if cache is not None:
+                cache[key] = results
+        for result in results:
             if result.skipped:  # xlsx 내역서 등 — 읽을 대상이 아니라 시도·실패로 세지 않는다
                 log.debug("첨부파일 건너뜀 [%s] %s: %s", notice.notice_no, result.file_name, result.error)
                 continue

@@ -358,9 +358,12 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
     return None
 
 
-def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: str, now: datetime) -> None:
-    """1분마다 한 번 — 회사 차례대로 돌 회차를 시작한다. 수집은 회사를 통틀어 한 번에 하나라 뒤 회사는
-    앞 회사가 끝난 뒤 다음 분에 다시 본다(그 시각부터 1시간까지)."""
+def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: str, now: datetime,
+              shared: dict[str, dict] | None = None) -> None:
+    """15초마다 한 번 — 회사 차례대로 돌 회차를 시작한다. 수집은 회사를 통틀어 한 번에 하나라 뒤 회사는
+    앞 회사가 끝난 뒤 다시 본다(그 시각부터 1시간까지). 같은 회차의 회사들은 같은 기간을 보고, 앞 회사가 받은
+    공고·첨부(`shared[회차]`)를 뒤 회사가 그대로 써 판정만 한다(12/21 사용자 — 예전엔 회사마다 처음부터 받음)."""
+    shared = {} if shared is None else shared
     for i, collector in enumerate(collectors):
         key = auto_due(now, {k for j, k in done if j == i})
         if not key or key < since:
@@ -368,10 +371,14 @@ def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: 
         if collector.store.auto_ran(key[:10], key[-5:]):  # 다시 켜지기 전에 이미 돈 회차
             done.add((i, key))
             continue
-        begin = auto_begin(collector.store.last_auto_start(), now)
+        if key not in shared:  # 새 회차 — 지난 회차 자료는 버림
+            shared.clear()
+            # 어느 회사의 지난 자동 수집 뒤도 빠지지 않게 가장 이른 시작
+            shared[key] = {"since": min(auto_begin(c.store.last_auto_start(), now) for c in collectors)}
+        begin = shared[key]["since"]
         try:
             collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
-                            since=begin, auto=key[-5:])
+                            since=begin, auto=key[-5:], shared=shared[key])
             log.info("자동 수집 시작 (%s %s, %s부터 게시분)", collector.company_name, key, f"{begin:%m/%d %H:%M}")
         except RuntimeError:  # 이미 수집 중(버튼·다른 회사) — 끝난 뒤 이 시간대 안에서 다시
             continue
@@ -385,12 +392,14 @@ def start_auto(collectors: list["Collector"], since: str = "") -> None:
     12/17 사용자: 자동 수집은 그날 올라온 공고만). `since`("2026-12-18 11:00")가 있으면 그 회차부터.
     AUTO_COLLECT 설정이 있는 곳에서만 켠다(server.main — 12/17부터 NAS)."""
     done: set[tuple[int, str]] = set()
+    shared: dict[str, dict] = {}
 
     def loop() -> None:
         while True:
-            time.sleep(60)
+            # 15초 — 앞 회사가 끝나면 뒤 회사가 바로 이어 받게(NAS는 60초 조용하면 웹앱을 다시 켜 같이 쓰는 자료가 사라짐)
+            time.sleep(15)
             try:
-                auto_step(collectors, done, since, datetime.now())
+                auto_step(collectors, done, since, datetime.now(), shared)
             except Exception:  # noqa: BLE001 — 한 번 실패해도 다음 분에 다시(12/21: 스레드가 죽어 회차가 통째로 빠질 뻔함)
                 log.exception("자동 수집 확인 실패")
 
@@ -417,12 +426,14 @@ class Collector:
         self.company_name = ""
         # NAS(보기 전용)는 오늘 게시분만 — 7일치는 NAS 메모리 한도를 넘음(12/17 실측 2.12GB, 12/18 사용자: 무조건 당일)
         self.today_only = False
+        # 자동 수집 회차에서 회사끼리 같이 쓰는 조회 결과·첨부({"fetched", "attachments"}) — 버튼 수집은 None
+        self._shared: dict | None = None
 
     def start(self, days: int | None, attachments: bool, ai: bool, categories: list[str] | None,
               prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None,
-              since: datetime | None = None) -> Job:
+              since: datetime | None = None, shared: dict | None = None) -> Job:
         """`begin`·`end`("YYYY-MM-DD")를 주면 그 구간, `since`면 그 시각~지금(자동 수집), 아니면 최근 `days`일.
-        `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨')."""
+        `auto`("17:00") = 자동 수집 회차(화면 'N시 자동 수집됨'). `shared`에 앞 회사가 받은 공고·첨부가 있으면 다시 받지 않는다."""
         period = None
         now = datetime.now()
         today = now.strftime("%Y-%m-%d")
@@ -449,13 +460,14 @@ class Collector:
                                    "begin": since.isoformat(timespec="minutes") if since else (begin if period else None),
                                    "attachments": attachments, "ai": ai, "prespec": prespec,
                                    "categories": sorted(cats) if cats else None, "auto": auto})
+            self._shared = shared
         threading.Thread(target=self._work, args=(self.job, days, attachments, ai, cats, prespec, period),
                          daemon=True).start()
         return self.job
 
     def _run_nego(self, config: AppConfig, days: int | None, attachments: bool, cats, prespec: bool = True,
                   period: tuple[datetime, datetime] | None = None):
-        from nego.pipeline import drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet, drop_region_unmet, run
+        from nego.pipeline import drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet, drop_region_unmet, fetch, run
 
         if days:
             config.lookback_days = days
@@ -463,13 +475,22 @@ class Collector:
         config.screen.review_conflicts = True
         config.screen.arch_design = True  # 설계 용역 → '설계 용역' 탭 (웹앱만, 2026-11-30 · 12/01 설계 용역 전체)
         now = datetime.now()
-        candidates, stats, fetched = run(config, now, cats, include_prespec=prespec, period=period, include_external=True)
-        try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림
-            from nego import title_watch
+        shared = self._shared
+        fetched = shared.get("fetched") if shared is not None else None
+        if fetched is not None:
+            log.info("앞 회사가 받은 공고 %d건으로 판정 (다시 받지 않음)", len(fetched.notices))
+        else:
+            fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True)
+            if shared is not None:
+                shared["fetched"] = fetched
+            try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림
+                from nego import title_watch
 
-            title_watch.check(fetched, "data")
-        except Exception:  # noqa: BLE001
-            log.exception("공고 감시 실패")
+                title_watch.check(fetched.notices, "data")
+            except Exception:  # noqa: BLE001
+                log.exception("공고 감시 실패")
+        candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period, include_external=True,
+                                   fetched=fetched)
         if attachments:
             from nego.attachments import save_attachment_texts
             from nego.http_client import DataGoKrClient
@@ -487,6 +508,7 @@ class Collector:
                 now=now, code_names=config.code_names, held_raw=config.held_raw,
                 client=DataGoKrClient(config.api) if config.api.service_key else None,
                 progress=att_progress,
+                cache=shared.setdefault("attachments", {}) if shared is not None else None,
             )
             log.info("첨부파일: 시도 %d → 성공 %d / 실패 %d · 자격판정 반영 %d건",
                      att["attempted"], att["ok"], att["failed"], att["qualification_determined"])

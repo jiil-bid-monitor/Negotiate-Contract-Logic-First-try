@@ -6161,19 +6161,22 @@ def test_colon_value_that_overflows_label_cell_goes_right(tmp_path: Path):
         assert got[1:] == (["직     위 :", "대표이사"] if moved else ["직     위 : 대표이사", ""]), got
 
 
-def test_participant_pledge_left_blank(tmp_path: Path):
-    """12/22 사용자 결정(고려대 세종 서식 12): '보안서약서(참여자)' 서명 칸 '(업체참여자)'는 모두 비움, 다음 서식의 서약자 칸은 그대로 채움."""
+def test_participant_pledge_table_filled(tmp_path: Path):
+    """12/22 사용자(고려대 세종 서식 12 보안서약서(참여자)): 서명 표 '(업체참여자)'의 업체명·직위·성명·생년월일을 채움.
+    빈 칸·'(서명)' 칸이 사이에 있어도 생년월일까지, '(참여인력용)' 서약서는 그대로 비움."""
     from quantdocs.fill import fill_hwpx
 
     p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
-    body = (p("【서식 12】보안서약서 (참여자)") + p("서   약   자") + p("직     위 :") + p("성     명 :")
-            + p("서   약   자") + p("(업체참여자)") + p("직     위 :")
-            + p("【서식 13】청렴서약서") + p("서   약   자") + p("직     위 :"))
+    table = (p("서   약   자") + p("업 체 명 :") + p("") + p("") + p("(업체참여자)") + p("직     위 :") + p("") + p("") + p("")
+             + p("성     명 :") + p("") + p("(서명)") + p("") + p("생년월일 :"))
+    body = (p("【서식 12】보안서약서 (참여자)") + table + p("보안서약서(참여인력용)") + p("서   약   자") + p("직     위 :"))
     src = _mini_hwpx(tmp_path / "s.hwpx", body)
-    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), sign_only=True)
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "대표자 주민등록번호": "700101-1******"}
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info=info), sign_only=True)
     sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     lines = [re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", sec, re.S)]
-    assert lines[2:4] == ["직위:", "성명:"] and lines[6] == "직위:" and lines[9] == "직위:대표이사", lines
+    got = [x for x in lines if x.startswith(("업체명", "직위", "성명", "생년월일"))]
+    assert got == ["업체명:(주)가상", "직위:대표이사", "성명:홍길동", "생년월일:1970.01.01.", "직위:"], got
 
 
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):

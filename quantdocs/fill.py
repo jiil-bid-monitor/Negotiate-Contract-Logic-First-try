@@ -1458,7 +1458,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     """보안 서약서 서약자 칸(11/13 사용자 요청 — 한국산업단지공단 별첨 보안 서류):
     ① 표 칸 '서 약 자 (업체 대표) | 소 속 : / 직 위 : / 성 명 :' ② 서명 줄 '서약자  소속 ……  직급/직위 ……  성 명 …… (인)'
     → 소속 = 회사명, 직위 = 대표이사(회사정보 '대표자 직위'가 있으면 그 값), 성명 = 대표자. 이미 적힌 값('직급/직위 대표이사')은 그대로.
-    '(참여인력용)'·'(참여자)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
+    '(참여인력용)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
     info = vault.info
     vals = {"회사명": str(info.get("회사명") or ""), "대표자": str(info.get("대표자") or ""),
             "_rank": str(info.get("대표자 직위") or "대표이사"),
@@ -1466,7 +1466,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     paras = list(_LEAF_P.finditer(xml))
     edits: list[tuple[int, int, str]] = []
     mode, left, done = "", 0, set()
-    for m in paras:
+    for i, m in enumerate(paras):
         seg = m.group(0)
         text = _text(seg)
         sq = _sq(text)
@@ -1475,11 +1475,6 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
         f = _PLEDGE_FOR.search(text)
         if f:
             mode = _sq(f.group(1))
-        if re.search(r"(?:서약서|확약서|각서)\((?:업체)?참여자\)", sq):
-            mode = "참여인력"  # '보안서약서(참여자)'는 참여하는 사람이 각자 씀(12/22 사용자 — 고려대 세종 서식 12 모두 비움)
-        if sq == "(업체참여자)":
-            left = 0
-            continue
         if sq.startswith(("확인자", "서약집행자", "집행자")) or "공무원" in sq[:14] or sq == "접수자":
             # 접수증 '접 수 자'·보안 서약서 '서약 집행자 (담당 공무원)' 줄은 발주기관이 적음(11/30)
             left = 0
@@ -1492,14 +1487,18 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             left, done = 6, set()  # '년 월 일' 줄이 끼어도 마지막 '생년월일' 줄까지(11/26)
         elif re.fullmatch(r"소속[:：]직위[:：]성명\(대표자\)(?:\(인\))?", sq):
             left, done, mode = 1, set(), ""  # 앞에 '서약자'가 없는 한 줄 서명 '소속:   직위:   성명(대표자)   (인)'(12/21 전남도청 조형물 서식)
-        if left <= 0:
+        if left <= 0 or re.fullmatch(r"(?:\([^()]*\))?", sq):  # 표의 빈 칸·'(서명)' 칸은 줄 수에 안 셈(12/22 고려대 세종 서식 12 — 생년월일까지 못 감)
             continue
         left -= 1
         if re.search(r"인력|직원|개인", mode):
             continue
         new = seg
-        colon = re.fullmatch(r"\s*(소\s*속|직\s*위|직급\s*/\s*직위|성\s*명|생\s*년\s*월\s*일)\s*[:：]\s*", text)
-        if colon:  # ① 칸 안 '소 속 :' 문단
+        colon = re.fullmatch(r"\s*(업\s*체\s*명|소\s*속|직\s*위|직급\s*/\s*직위|성\s*명|생\s*년\s*월\s*일)\s*[:：]\s*", text)
+        if colon and _sq(colon.group(1)) == "업체명":  # 서명 표의 '업 체 명 :'(12/22) — 옆 칸에 이미 넣었으면 그대로
+            after = next((t for t in (_sq(_text(n.group(0))) for n in paras[i + 1:i + 4]) if t), "")
+            if vals["회사명"] and after != _sq(vals["회사명"]):
+                new = _after_colon(seg, vals["회사명"], False) or seg
+        elif colon:  # ① 칸 안 '소 속 :' 문단
             key = next(k for rx, k in _SIGNER_INLINE if re.fullmatch(rx, colon.group(1).strip()))
             if key not in done and vals[key]:
                 new = _after_colon(seg, vals[key], False) or seg

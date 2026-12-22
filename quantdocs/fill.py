@@ -2322,6 +2322,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
 
 # 줄 끝이 '대표(자·이사) [성명] [:] 빈칸 (인)·(서명)' 또는 '대표자 :'인 서명 줄 — 앞말은 따지지 않음(12/22 사용자 '서명 줄 규칙 하나로' —
 # 앞말·모양마다 규칙을 따로 적어 '입찰자 : …  대표이사  (인)'이 빠짐)
+# 줄에 ':'가 있을 때만(12/22 사용자)
 _REP_SIGN = rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:{_SEAL_TAIL}|[(（]\s*서\s*명\s*또\s*는\s*날\s*인\s*[)）])(?:\s*[(（][^()（）]{{0,8}}[)）])*\s*$)"
 _REP_OPEN = r"(?<![가-힣])(대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?)(\s*[:：])( *)(?=$)"
 _NOT_OUR_LINE = re.compile(r"확\s*인|발\s*급|발\s*행|대\s*리|담\s*당|공\s*동|구\s*성\s*원|발\s*주|소\s*속|제\s*조|감\s*리|수\s*탁|위\s*탁|감\s*독|검\s*사|접\s*수")
@@ -2341,7 +2342,8 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
         # 증명서 발급기관 서명란 — '위 사실을 증명함' 아래, '증명기관', (각서가 아닌 서식의) '기관명'
         issuer = any(re.search(r"증\s*명\s*(?:함|합니다)", t) for _s, _e, t in lines[max(0, i - 3):i + 1]) \
             or re.search(r"증\s*명\s*기\s*관", text) or (not pledge and re.search(r"기\s*관\s*명", text))
-        if _NOT_OUR_LINE.search(text) or issuer:
+        # 줄에 ':'가 하나도 없으면 이 규칙은 안 넣음(12/22 사용자 "':' 유무는 따져야지" — '입찰자 : …  대표이사 (인)'은 넣음)
+        if not re.search(r"[:：]", _text(xml[s:e])) or _NOT_OUR_LINE.search(text) or issuer:
             continue
         # 도장 글 없이 '대표자 :'로 끝나는 줄은 앞에 다른 항목(':')이 있을 때만 — '3. 대 표 자 성 명 :' 한 줄(공동수급 협정 조문)은 그대로
         om = re.search(_REP_OPEN, text)
@@ -2360,7 +2362,8 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
 
         seg = _sub_t(cur, rx, put)
         if seg == cur and rx == _REP_SIGN:  # '대표이사<탭>(인)' — 도장 글이 탭 너머 다른 조각이면 이름표 끝(탭 앞)에
-            seg = _sub_t(cur, r"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)$",
+            # 탭 태그는 같은 글 조각 안에 있음
+            seg = _sub_t(cur, rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:<[^<>]*>| )*(?:{_SEAL_TAIL})|$)",
                          lambda m: m.group(1) + (m.group(2) or "") + (" " if m.group(2) else "  ") + _mark(name) + " ")
         if seg != cur and company:  # '업체명          대표이사 (인)' — 회사명 자리도 비었으면 같이
             seg = _sub_t(seg, r"^(\s*(?:업\s*체\s*명|회\s*사\s*명|상\s*호)(?:\s*[:：])?)( {2,})(?=대\s*표)",

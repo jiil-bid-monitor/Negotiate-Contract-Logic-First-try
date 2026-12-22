@@ -1411,7 +1411,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     """보안 서약서 서약자 칸(11/13 사용자 요청 — 한국산업단지공단 별첨 보안 서류):
     ① 표 칸 '서 약 자 (업체 대표) | 소 속 : / 직 위 : / 성 명 :' ② 서명 줄 '서약자  소속 ……  직급/직위 ……  성 명 …… (인)'
     → 소속 = 회사명, 직위 = 대표이사(회사정보 '대표자 직위'가 있으면 그 값), 성명 = 대표자. 이미 적힌 값('직급/직위 대표이사')은 그대로.
-    '(참여인력용)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
+    '(참여인력용)'·'(참여자)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
     info = vault.info
     vals = {"회사명": str(info.get("회사명") or ""), "대표자": str(info.get("대표자") or ""),
             "_rank": str(info.get("대표자 직위") or "대표이사"),
@@ -1423,9 +1423,16 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
         seg = m.group(0)
         text = _text(seg)
         sq = _sq(text)
+        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
+            mode = ""  # 다음 서식으로 넘어가면 앞 서식의 '누구용'은 끝
         f = _PLEDGE_FOR.search(text)
         if f:
             mode = _sq(f.group(1))
+        if re.search(r"(?:서약서|확약서|각서)\((?:업체)?참여자\)", sq):
+            mode = "참여인력"  # '보안서약서(참여자)'는 참여하는 사람이 각자 씀(12/22 사용자 — 고려대 세종 서식 12 모두 비움)
+        if sq == "(업체참여자)":
+            left = 0
+            continue
         if sq.startswith(("확인자", "서약집행자", "집행자")) or "공무원" in sq[:14] or sq == "접수자":
             # 접수증 '접 수 자'·보안 서약서 '서약 집행자 (담당 공무원)' 줄은 발주기관이 적음(11/30)
             left = 0
@@ -2624,6 +2631,49 @@ def _fit_char(cell_xml: str, line: str, chars: "_Chars", one_line: bool = False)
     if not fits(new_h):
         note += "(7pt로도 넘쳐 글이 겹칠 수 있음 — 확인)"
     return chars.smaller(cid, new_h), note
+
+
+def _move_overflow_values(xml: str, chars: "_Chars | None", rep: FillReport) -> str:
+    """':' 뒤에 넣은 값은 늘 ': ' 바로 옆(12/22 사용자 규칙 — 고려대 세종 서식 12 '직 위 : | (빈 칸)'에서 '대표이사'가 좁은 이름표 칸 안 다음 줄로 밀림).
+    이름표 칸에 '이름표: 값'이 한 줄에 안 들어가고 바로 오른쪽 칸이 비어 있으면, 이름표는 그대로 두고 값을 그 칸 왼쪽에 넣음."""
+    if chars is None:
+        return xml
+    edits: dict[tuple[int, int], str] = {}
+    for tbl in _all_tables(xml):
+        cells = _cells(xml, tbl)
+        for c in cells:
+            seg = xml[c.start:c.end]
+            if seg.count(_VS) != 1 or _spans(seg, "tbl") or len([1 for a, b in _spans(seg, "p") if _text(seg[a:b]).strip()]) != 1:
+                continue
+            m = re.search(f"[ ]?{_VS}(.*?){_VE}", seg, re.S)
+            before, _, after = _text(seg).partition(_VS)
+            if not m or not before.rstrip().endswith((":", "：")) or after.partition(_VE)[2].strip():
+                continue
+            right = next((o for o in cells if o.row == c.row and o.col == c.col + c.colspan and not o.text.strip()), None)
+            run = re.search(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', seg)
+            room = _inner_width(xml, c, chars)
+            if right is None or not run or room is None:
+                continue
+            value = html.unescape(m.group(1))
+            rseg = xml[right.start:right.end]
+            rrun = re.search(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', rseg)
+            # 값은 채운 글자 모양(_apply_marks와 같은 것)으로 셈, 어림이라 5% 여유
+            width = lambda text, cid: sum(chars.char_width(cid, ch) for ch in text) * 1.05
+            need = width(f"{before.rstrip()} ", run.group(1)) + width(value, _label_variant(chars, run.group(1)))
+            vw = width(value, _label_variant(chars, rrun.group(1) if rrun else run.group(1)))
+            if need <= room or vw > (_inner_width(xml, right, chars) or 0):
+                continue
+            pm = re.search(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', rseg)
+            new = _set_cell(rseg, [value], para_id=chars.left_any(pm.group(1)) if pm else None)
+            new = new.replace(escape(value), _mark(value), 1)
+            if new == rseg:
+                continue
+            edits[(right.start, right.end)] = new
+            edits[(c.start, c.end)] = seg[:m.start()] + seg[m.end():]
+            rep.filled.append(f"{_sq(before)[:20]} → 오른쪽 칸")
+    for (a, b), new in sorted(edits.items(), reverse=True):
+        xml = xml[:a] + new + xml[b:]
+    return xml
 
 
 def _apply_marks(xml: str, chars: "_Chars | None") -> str:
@@ -4541,6 +4591,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
             xml = _plain_title(xml, title)
             xml = _fill_label_paragraphs(xml, vault, rep, chars, sign_only)
             xml = _fill_pledge_signer(xml, vault, rep)
+            xml = _move_overflow_values(xml, chars, rep)
             xml = _apply_marks(xml, chars)
             if chars is not None:
                 if vault.history:

@@ -6324,3 +6324,41 @@ def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
         left = int(re.search(r'<hc:left value="(\d+)"', re.search(rf'<hh:paraPr id="{pid}".*?</hh:paraPr>', head, re.S).group(0)).group(1))
         xs.append(left + _cjk_width(text[:text.index(":") + 1], 1300))
     assert len(xs) == 3 and max(xs) - min(xs) < 700, xs
+
+
+def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch):
+    """12/22 당인리 입찰보증금 납부확약서 — 큰 칸 하나짜리 표(나눌 수도 줄일 수도 없음)가 주소 한 줄만큼 길어져 '[서식3]'만 남음 →
+    표 칸 안 잇단 빈 줄을 맞을 때까지 하나씩, 끝까지 안 맞으면 원래대로."""
+    import zipfile
+    from types import SimpleNamespace as L
+
+    from quantdocs import pagefit as pf
+
+    def p(t="", inner="", brk="0"):
+        return f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t>{inner}</hp:run></hp:p>'
+
+    cell = "".join(p(t) for t in ["날짜", "", "", "업 체 명 :", "", "대 표 자 :"])
+    tbl = ('<hp:tbl rowCnt="1" colCnt="1" textWrap="TOP_AND_BOTTOM" pageBreak="NONE"><hp:sz width="40000" height="1000"/>'
+           f'<hp:pos treatAsChar="1"/><hp:tr><hp:tc><hp:subList>{cell}</hp:subList><hp:cellSz width="40000" height="1000"/></hp:tc></hp:tr></hp:tbl>')
+    section = "<hs:sec>" + p("[서식3]", brk="1") + p("", tbl) + "</hs:sec>"
+    path = tmp_path / "a.hwpx"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1000"></hh:charPr></hh:head>')
+        z.writestr("Contents/section0.xml", section)
+
+    def estimate(fits):
+        def fake(files, secs):
+            paras = [x for s in secs for f in s.forms for x in f.paras]
+            ok = fits and paras[1].count("<hp:t></hp:t>") < section.count("<hp:t></hp:t>")  # 빈 줄 하나를 빼면 들어감
+            return [[L(page=0, vertpos=0)], [L(page=0 if ok else 1, vertpos=2000 if ok else 0)]]
+        return fake
+
+    read = lambda: zipfile.ZipFile(path).read("Contents/section0.xml").decode()
+    monkeypatch.setattr(pf, "_estimate", estimate(False))
+    assert pf.fit(path) == [] and read() == section  # 끝까지 안 맞으면 그대로
+    calls = iter([estimate(False), lambda files, secs: None])  # 빼고 난 뒤 가늠을 못 하면 되돌림
+    monkeypatch.setattr(pf, "_estimate", lambda files, secs: next(calls)(files, secs))
+    assert pf.fit(path) == [] and read() == section
+    monkeypatch.setattr(pf, "_estimate", estimate(True))
+    assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
+    assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1

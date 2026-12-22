@@ -1411,7 +1411,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     """보안 서약서 서약자 칸(11/13 사용자 요청 — 한국산업단지공단 별첨 보안 서류):
     ① 표 칸 '서 약 자 (업체 대표) | 소 속 : / 직 위 : / 성 명 :' ② 서명 줄 '서약자  소속 ……  직급/직위 ……  성 명 …… (인)'
     → 소속 = 회사명, 직위 = 대표이사(회사정보 '대표자 직위'가 있으면 그 값), 성명 = 대표자. 이미 적힌 값('직급/직위 대표이사')은 그대로.
-    '(참여인력용)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
+    '(참여인력용)'·'(참여자)' 서약서는 사람마다 쓰는 것이라, '확인자'(발주기관) 줄은 남의 것이라 비움."""
     info = vault.info
     vals = {"회사명": str(info.get("회사명") or ""), "대표자": str(info.get("대표자") or ""),
             "_rank": str(info.get("대표자 직위") or "대표이사"),
@@ -1423,9 +1423,16 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
         seg = m.group(0)
         text = _text(seg)
         sq = _sq(text)
+        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
+            mode = ""  # 다음 서식으로 넘어가면 앞 서식의 '누구용'은 끝
         f = _PLEDGE_FOR.search(text)
         if f:
             mode = _sq(f.group(1))
+        if re.search(r"(?:서약서|확약서|각서)\((?:업체)?참여자\)", sq):
+            mode = "참여인력"  # '보안서약서(참여자)'는 참여하는 사람이 각자 씀(12/22 사용자 — 고려대 세종 서식 12 모두 비움)
+        if sq == "(업체참여자)":
+            left = 0
+            continue
         if sq.startswith(("확인자", "서약집행자", "집행자")) or "공무원" in sq[:14] or sq == "접수자":
             # 접수증 '접 수 자'·보안 서약서 '서약 집행자 (담당 공무원)' 줄은 발주기관이 적음(11/30)
             left = 0

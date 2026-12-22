@@ -6124,3 +6124,18 @@ def test_colon_value_that_overflows_label_cell_goes_right(tmp_path: Path):
         sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
         got = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<hp:tc>.*?</hp:tc>", sec, re.S)]
         assert got[1:] == (["직     위 :", "대표이사"] if moved else ["직     위 : 대표이사", ""]), got
+
+
+def test_participant_pledge_left_blank(tmp_path: Path):
+    """12/22 사용자 결정(고려대 세종 서식 12): '보안서약서(참여자)' 서명 칸 '(업체참여자)'는 모두 비움, 다음 서식의 서약자 칸은 그대로 채움."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (p("【서식 12】보안서약서 (참여자)") + p("서   약   자") + p("직     위 :") + p("성     명 :")
+            + p("서   약   자") + p("(업체참여자)") + p("직     위 :")
+            + p("【서식 13】청렴서약서") + p("서   약   자") + p("직     위 :"))
+    src = _mini_hwpx(tmp_path / "s.hwpx", body)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), sign_only=True)
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", sec, re.S)]
+    assert lines[2:4] == ["직위:", "성명:"] and lines[6] == "직위:" and lines[9] == "직위:대표이사", lines

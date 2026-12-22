@@ -535,11 +535,12 @@ def save_attachment_texts(
 
         # 실적·기술인력·건축사사무소 요건, 이름 사전에 없는 업종 요건 — 판정 없이 "확인 필요" 칩으로 (2026-09-30·10-19 사용자 요청)
         if hasattr(candidate, "text_flags"):
-            from .text_requirements import attach_sources, flag_requirements
+            from .text_requirements import attach_sources, flag_requirements, supplement_joint_region
 
             candidate.text_flags = attach_sources(
                 flag_requirements(all_items, held_code_names or {}, code_names or {}), read_files
             )
+            supplement_joint_region(candidate.text_flags, [text for _, text in read_files])
 
         if not needs_check or not all_items:
             continue

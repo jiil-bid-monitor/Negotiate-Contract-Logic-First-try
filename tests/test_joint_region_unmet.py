@@ -1,5 +1,6 @@
 """2026-12-18 사용자 결정 — 지역의무공동도급(강원이 아니면 제외)과 공동수급 불허 + 자격 미달(첨부 판정 포함) 제외."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from nego import qualify, region  # noqa: E402
 from nego.pipeline import Candidate, RunStats, drop_joint_forbidden_unmet, drop_region_unmet  # noqa: E402
+from nego.text_requirements import supplement_joint_region  # noqa: E402
+from webapp.collect import drop_joint_region_cards  # noqa: E402
 
 COMPANY = "강원특별자치도 정선군"
 SEOUL = ("본 공사는 지역의무공동도급이 적용되는 공사로서 서울특별시에 주된 영업소(본점) 소재지를 둔 지역업체의 시공참여비율이 "
@@ -42,6 +45,40 @@ class JointRegionTest(unittest.TestCase):
         self.assertEqual(drop_joint_forbidden_unmet([forbidden, allowed, unknown, ok], stats), [allowed, unknown, ok])
         self.assertTrue(forbidden.excluded_reason.startswith("공동수급불가 자격미달 (요구 자격 "))
         self.assertEqual(stats.screened_out["공동수급불가 자격미달"], 1)
+
+
+# R26BK01866090 — 참가자격 칩 문장엔 지역이 없고 "2. 입찰 및 계약방법"에만 적힘(2026-12-22)
+CUT = "지역의무공동도급 대상공사이며, 상세내용은 아래 '4."
+BODY = "2. 입찰 및 계약방법\n다. 인천광역시 지역의무공동도급 대상공사입니다.\n라. 적격심사 대상공사입니다."
+
+
+class RegionOutsideFlagTest(unittest.TestCase):
+    def test_region_read_from_notice_body(self):
+        for body in (BODY, "인 천 광 역 시  지역의무\n공동도급 대상", "인천 지역의무공동도급 대상공사"):
+            c = cand(CUT)
+            self.assertTrue(supplement_joint_region(c.text_flags, [body]), body)
+            self.assertEqual(drop_region_unmet([c], RunStats(screened_in=1, candidates=1)), [], body)
+            self.assertIn("인천광역시", c.excluded_reason)
+            self.assertIn(["지역", "인천광역시"], c.text_flags[0]["summary"])
+
+    def test_address_negation_and_gangwon_kept(self):
+        for body in ("발주기관 주소: 인천광역시 중구 공항로 272", "인천광역시 지역의무공동도급 대상 아님",
+                     BODY.replace("인천광역시", "강원특별자치도")):
+            c = cand(CUT)
+            supplement_joint_region(c.text_flags, [body])
+            self.assertEqual(drop_region_unmet([c], RunStats(screened_in=1, candidates=1)), [c], body)
+
+    def test_carried_cards(self):
+        card = lambda no, text: {"notice_no": no, "region_check": {"company": COMPANY},
+                                 "text_flags": [{"kind": "지역공동도급", "text": text}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "attachment_text").mkdir()
+            (Path(tmp) / "attachment_text" / "R1_000_1_공고문.txt").write_text(BODY, encoding="utf-8")
+            kept, dropped = drop_joint_region_cards(
+                [card("R1", CUT), card("R2", CUT), card("R3", SEOUL), card("R4", GANGWON)], tmp)
+        self.assertEqual([c["notice_no"] for c in kept], ["R2", "R4"])
+        self.assertEqual([c["notice_no"] for c in dropped], ["R1", "R3"])
+        self.assertTrue(dropped[0]["excluded_reason"].startswith("지역제한 (지역의무공동도급 — 인천광역시"))
 
 
 if __name__ == "__main__":

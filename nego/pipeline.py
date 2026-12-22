@@ -393,8 +393,8 @@ def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) ->
     return kept
 
 
-def _joint_region_unmet(c: Candidate) -> tuple[list[str], str | None, str] | None:
-    """첨부 공고문의 '지역의무공동도급' 요건 지역이 지일 소재지(시·도)와 다르면 (요구 시·도, 지일 소재지, 지역업체 비율)을 돌려준다.
+def joint_region_unmet(text_flags: list | None, company: str | None) -> str | None:
+    """첨부 공고문의 '지역의무공동도급' 요건 지역이 지일 소재지(시·도)와 다르면 제외 사유를 돌려준다(아니면 None).
 
     2026-12-18 사용자 결정 — 지역의무공동도급(해당 시·도 본점 업체가 공사금액의 일정 비율 이상 참여)은 그 지역 사업이 아니면
     지일이 사업을 진행하기 어려워 **강원 지역이 아니면 제외**. 문장에서 시·도를 읽지 못하면(지역 불명) 남기고 칩만 보인다.
@@ -402,11 +402,10 @@ def _joint_region_unmet(c: Candidate) -> tuple[list[str], str | None, str] | Non
     """
     from .region import _SIDO_RE, SIDO_ALIASES, sido_of
 
-    company = getattr(getattr(c, "region_check", None), "company", None)
     own = sido_of(company)
     if not own:
         return None
-    for flag in getattr(c, "text_flags", None) or []:
+    for flag in text_flags or []:
         if flag.get("kind") != "지역공동도급":
             continue
         flat = re.sub(r"\s+", "", flag.get("text") or "")
@@ -415,7 +414,9 @@ def _joint_region_unmet(c: Candidate) -> tuple[list[str], str | None, str] | Non
             continue
         names = {k: v[0] for k, v in SIDO_ALIASES.items()}
         ratio = re.search(r"(\d+(?:\.\d+)?)%", flat)
-        return [names.get(x, x) for x in sidos], company, f"{ratio.group(1)}% 이상" if ratio else ""
+        need = f"지역업체 {ratio.group(1)}% 이상 참여 필요" if ratio else "지역업체 참여 필요"
+        areas = "·".join(names.get(x, x) for x in sidos)
+        return f"지역제한 (지역의무공동도급 — {areas} {need}, 지일 {company}, 근거: 첨부 공고문)"
     return None
 
 
@@ -431,14 +432,13 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
     """
     kept = []
     for c in candidates:
-        unmet = _joint_region_unmet(c)
-        if unmet is not None:
-            sidos, company, ratio = unmet
+        reason = joint_region_unmet(getattr(c, "text_flags", None),
+                                    getattr(getattr(c, "region_check", None), "company", None))
+        if reason:
             stats.screened_out["지역제한"] = stats.screened_out.get("지역제한", 0) + 1
             stats.screened_in -= 1
             c.is_candidate = False
-            need = f"지역업체 {ratio} 참여 필요" if ratio else "지역업체 참여 필요"
-            c.excluded_reason = f"지역제한 (지역의무공동도급 — {'·'.join(sidos)} {need}, 지일 {company}, 근거: 첨부 공고문)"
+            c.excluded_reason = reason
             stats.rejected.append(c)
             continue
         check = c.region_check

@@ -3565,6 +3565,8 @@ _BOND_AMOUNT = r"입\s*찰\s*보\s*증\s*금\s*액"
 _BID_AMOUNT = r"입\s*찰\s*금\s*액"
 _BID_NAME = r"입\s*찰\s*건\s*명"
 _BID_PRICE = r"입\s*찰\s*가\s*격"
+# '• 보    증    액:        원'(12/22 고려대 세종 입찰참가 신청서) — 줄 머리(글머리 기호)에서만: '하자 보증액' 등 다른 보증은 안 건드림
+_BOND_SHORT = re.compile(r"^(\s*[^\w\s]{0,3}\s*(?:입\s*찰\s*)?보\s*증\s*액\s*[:：]?)\s+(원)(?!\s*\(\s*금)")
 
 
 _P_END = re.compile(r"</(?:[\w.-]+:)?p>")
@@ -3706,6 +3708,9 @@ def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") ->
             if value not in done and rx.search(body):
                 body = rx.sub(lambda mm: f"{mm.group(1)} {_mark(f'{value:,}')} {mm.group(3)}", body, count=1)
                 done.append(value)
+        if bond not in done and "입찰보증" in flat and _BOND_SHORT.match(body) and not _para_before(xml, m.start()):
+            body = _BOND_SHORT.sub(lambda mm: f"{mm.group(1)} {_mark(f'{bond:,}')} {mm.group(2)}", body, count=1)
+            done.append(bond)
         # '○ 보증금율 :'(빈칸, 11/13 제천 입찰참가 신청서) — 서식에 적힌 '100분의 N'(없으면 5)을 'N%'로
         if "rate" not in done and re.search(r"보\s*증\s*금\s*율\s*[:：]\s*$", body) and not _rest_of_para(xml, m.end()):
             body = re.sub(r"(보\s*증\s*금\s*율\s*[:：])\s*$",

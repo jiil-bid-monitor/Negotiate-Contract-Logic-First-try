@@ -6158,3 +6158,17 @@ def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
     lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
     assert lines[0] == "□ 입찰가격 : _____________원 (부가가치세 포함)", lines
     assert lines[3] == "□ 입찰가격 : 50,000,000원" and lines[5] == "□ 입찰보증금액 : 2,500,000원(입찰가격의 5%)", lines
+
+
+def test_bond_short_amount_label(tmp_path: Path):
+    """12/22 사용자 제보(고려대 세종 입찰참가 신청서): '• 보    증    액:        원' = 입찰보증금. 다른 보증('하자 보증액')은 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = p("입찰보증금 지급 확약") + p(" • 보 증 율: 입찰가격의 5%") + p(" • 보    증    액:        원") + p(" • 하자 보증액:        원")
+    src = _mini_hwpx(tmp_path / "b.hwpx", body)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), basis=50_000_000)
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+    assert lines[2] == " • 보    증    액: 2,500,000 원", lines
+    assert lines[3] == " • 하자 보증액:        원", lines

@@ -6734,3 +6734,18 @@ def test_eval_page_sign_line_paren_slots_and_empty_total(tmp_path: Path):
     ts = [re.sub("[\ue000-\uf8ff]", "", x) for x in re.findall(r"<hp:t>(.*?)</hp:t>", out)]
     assert "( BB+ ) 등급" in ts and "( 2 ) 명" in ts and "(     ) 건" in ts and "0" not in ts and "0 점" not in ts, ts
     assert re.fullmatch(r"회사명: \(주\)가상 +대표이사  홍길동 +\(인\)", ts[-1]), ts[-1]
+
+
+def test_history_table_with_note_row_first(tmp_path: Path):
+    """12/22 '연월일 | 내 용 | 비 고' 첫 줄에 '※ 작성 시 업체 식별정보 표기 금지 유의' — 빈 줄이 아니라며 연혁 표로 못 봄. 안내는 두고 다음 줄부터."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    rows = [["연월일", "내          용", "비  고"], ["", "※ 작성 시 업체 식별정보 표기 금지 유의", ""]] + [["", "", ""]] * 4
+    body = p("2. 회사 연혁") + _tbl([[_c(c, r, t) for c, t in enumerate(row)] for r, row in enumerate(rows)])
+    v = vault.Vault({}, info={"회사명": "(주)가상"})
+    v.history = [{"연월일": "2009.09", "내용": "법인 설립"}, {"연월일": "2012.08", "내용": "공장 등록"}]
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", v)
+    text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    text = re.sub(r"\|+", "|", re.sub("[\ue000-\uf8ff]", "", text))
+    assert "※ 작성 시 업체 식별정보 표기 금지 유의|2009.09|법인 설립|2012.08|공장 등록|" in text, text

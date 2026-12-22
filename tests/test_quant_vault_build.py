@@ -6228,6 +6228,15 @@ def test_every_bidder_pledge_filled_once(tmp_path: Path):
             want = 0 if sign_only and value.startswith("033") else 1  # 직접 기입 서식은 서명 줄만(전화번호 안 넣음)
             assert sec.count(value) == want, (value, sign_only, re.sub(r"<[^>]+>", " ", sec))
 
+    from quantdocs.fill import unfilled_slots
+
+    long = dict(info, 주소="강원특별자치도 정선군 남면 무릉2로 64(공장1층) 길고 긴 주소 덧붙임 두 번째 줄로 넘어가는 주소")
+    for vals, expect in ((long, False), ({}, True)):
+        out = tmp_path / "u.hwpx"
+        fill_hwpx(src, out, vault.Vault({}, info=vals))
+        got = unfilled_slots(zipfile.ZipFile(out).read("Contents/section0.xml").decode())
+        assert bool(got) == expect, got
+
 
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
     """12/22 사용자 제보(고려대 세종 입찰보증금 지급 확약서): '(용역예산) 금50,000,000원'을 기초금액으로 읽고 '입찰가격 : ______원'·'입찰보증금액 : ______원'을 채움.

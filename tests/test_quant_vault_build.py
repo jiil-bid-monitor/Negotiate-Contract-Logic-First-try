@@ -6172,3 +6172,15 @@ def test_bond_short_amount_label(tmp_path: Path):
     lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
     assert lines[2] == " • 보    증    액: 2,500,000 원", lines
     assert lines[3] == " • 하자 보증액:        원", lines
+
+
+def test_applicant_org_name(tmp_path: Path):
+    """12/22 사용자 요청(고려대 세종 서식 8 가격제안 산출내역): '□ 신청기관명 :        (인)' = 회사명."""
+    from quantdocs.fill import fill_hwpx
+
+    body = '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>□ 신청기관명 :                    (인)</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    rep = fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}))
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    assert "(주)가상" in re.sub(r"<[^>]+>", "", sec), sec
+    assert sec.count("<hp:p ") == 1 and not rep.seal_moved, (sec, rep.seal_moved)  # 문단은 안 늘고 '(인)'은 원래 자리

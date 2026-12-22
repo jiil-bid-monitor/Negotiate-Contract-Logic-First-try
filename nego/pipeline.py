@@ -552,6 +552,29 @@ def run(
     return candidates, stats, fetched.notices
 
 
+def _recheck_external(api, recheck: dict[str, str], begin: datetime, have: set[str]) -> list[Notice]:
+    """지난 수집에서 '자격 미확인'으로 남은 나라장터 밖 공고를 다시 받는다 — 자동 수집은 오늘 게시분만 새로 판정해
+    예전 규칙으로 판정한 카드가 마감까지 그대로 남았음(12/22 사용자). 실패하면 그 카드는 예전 판정대로 이어 붙는다."""
+    from . import extsites
+
+    want = {no for no in recheck if no not in have}
+    days = []
+    for no in want:
+        try:
+            days.append(datetime.fromisoformat((recheck[no] or "")[:10]))
+        except ValueError:
+            pass
+    start = max(min(days, default=begin - timedelta(days=14)), begin - timedelta(days=60))
+    if not want or start >= begin:
+        return []
+    got, _, errors = extsites.collect(api, start, begin)
+    if errors:
+        log.warning("자격 미확인 공고 다시 받기 중 조회 실패: %s", errors)
+    found = [n for n in got if n.notice_no in want]
+    log.info("자격 미확인으로 남은 나라장터 밖 공고 %d건 중 %d건을 다시 받아 판정", len(want), len(found))
+    return found
+
+
 def fetch(
     config: AppConfig,
     now: datetime | None = None,
@@ -559,8 +582,11 @@ def fetch(
     include_prespec: bool = False,
     period: tuple[datetime, datetime] | None = None,
     include_external: bool = False,
+    recheck: dict[str, str] | None = None,
 ) -> Fetched:
-    """공고·면허제한·참가가능지역 조회(기간 잡는 법은 `run`과 같음)."""
+    """공고·면허제한·참가가능지역 조회(기간 잡는 법은 `run`과 같음).
+
+    `recheck`: 기간 전에 올라온 나라장터 밖 공고 중 다시 받아 판정할 것 {공고번호: 게시일} — `_recheck_external`."""
     now = now or datetime.now()
     stats = RunStats()
     client = DataGoKrClient(config.api)
@@ -589,8 +615,11 @@ def fetch(
     if include_external:
         from . import extsites
 
+        ext_begin = stats.period_begin or window_begin(now, config.lookback_days)
         external, stats.external_fetched, stats.external_errors = extsites.collect(
-            config.api, stats.period_begin or window_begin(now, config.lookback_days), stats.period_end or now)
+            config.api, ext_begin, stats.period_end or now)
+        if recheck:
+            external += _recheck_external(config.api, recheck, ext_begin, {n.notice_no for n in external})
         notices = notices + external
         linked = extsites.link_prespecs(notices)
         if linked:

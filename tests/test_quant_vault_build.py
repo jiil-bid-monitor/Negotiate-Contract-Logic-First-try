@@ -6362,3 +6362,119 @@ def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch
     monkeypatch.setattr(pf, "_estimate", estimate(True))
     assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
     assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1
+
+
+def test_split_run_signer_and_phone_email_line(tmp_path: Path):
+    """12/22 사용자 제보(당인리 청렴계약 이행서약서): '대표자' + 밑줄 '      (서명)'처럼 글자 조각이 나뉜 서명 줄,
+    '연락처(일반전화) : … 법인 E-mail :' 줄(글 안에 <hp:fwSpace/>)."""
+    from quantdocs.fill import fill_hwpx
+
+    r = lambda t: f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>'
+    p = lambda *t: f'<hp:p paraPrIDRef="0">{"".join(r(x) for x in t)}</hp:p>'
+    body = (p("대표자", "                      (서명)")
+            + p("           <hp:fwSpace/>연락처", "(일반전화)", " :            <hp:fwSpace/>      법인 E-mail : "))
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "이메일": "a@b.co", "전화번호": "033-000-0000"}
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info=info))
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+    assert re.fullmatch(r"대표자  홍길동 +\(서명\)", lines[0]), lines
+    assert re.fullmatch(r" +연락처\(일반전화\) : 033-000-0000 +법인 E-mail : a@b\.co *", lines[1]), lines
+    # 값이 빈칸보다 넓어도 다음 이름표 자리는 그대로
+    before = re.sub(r"<[^>]+>", "", re.findall(r"<hp:p\b.*?</hp:p>", body, re.S)[1])
+    assert lines[1].index("법인") == before.index("법인"), (lines[1], before)
+
+
+def test_filling_same_however_text_is_split(tmp_path: Path):
+    """12/22 근본 원인: 밑줄·글꼴이 바뀌는 곳마다 글 조각이 나뉘어도 채운 결과가 같아야 함 — 서명·연락처 줄 모양을 모든 글자 경계에서 둘로 나눠 확인.
+    **서명·이름표 규칙을 고치거나 더할 때 그 줄 모양을 여기에 넣을 것.**"""
+    from quantdocs.fill import fill_hwpx
+
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "이메일": "a@b.co", "전화번호": "033-000-0000", "팩스번호": "033-000-0001",
+            "주소": "강원특별자치도 정선군"}
+    lines = ["업 체 명 :", "대 표 자 :            (인)", "주    소 :           전화번호 :", "서 약 자            (인)",
+             "대표자                      (서명)", "서약자 :          대    표 :          (서명 또는 날인)", "업체명 :          대표자 :          (인)",
+             "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
+             "○○○업체 대표자 :      ○○○ (인)"]
+
+    def filled(parts):
+        body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
+        fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info=info))
+        sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        return re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)[0]))
+
+    for line in lines:
+        whole = filled([line])
+        assert whole != re.sub(r"\s+", "", line), line  # 채워지는 줄이어야 비교가 뜻이 있음
+        for i in range(1, len(line)):
+            if line[i] != line[i - 1]:
+                assert filled([line[:i], line[i:]]) == whole, (line[:i], line[i:])
+
+
+def test_edit_t_keeps_pieces_and_tabs():
+    """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
+    from quantdocs.fill import _edit_t, _sub_t
+
+    seg = '<hp:p><hp:run charPrIDRef="0"><hp:t>대표자</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t>      (서명)</hp:t></hp:run></hp:p>'
+    out = _sub_t(seg, r"(대표자)( {3,})", lambda m: m.group(1) + "  홍길동   ")
+    assert "<hp:t>대표자</hp:t>" in out and "<hp:t>  홍길동   (서명)</hp:t>" in out
+    tab = '<hp:p><hp:run><hp:t>상호</hp:t><hp:tab/><hp:t>대표자</hp:t></hp:run></hp:p>'
+    seen = []
+    assert _edit_t(tab, lambda m: seen.append(m.group(2)) or m.group(2)) == tab and seen == ["상호", "대표자"]
+
+
+def test_unfilled_check_reports_blanks_rules_missed():
+    """12/22 근본 원인: 채우기 규칙이 몰라 빈 줄도 알려야 함 — 채우기와 따로 보는 검사. 채운 줄·개인(작성자 성명) 줄은 알리지 않음."""
+    from quantdocs.fill import unfilled_slots
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    blank = {"대표자                      (서명)": ["대표자"], "서 약 자            (인)": ["서약자"],
+             "연락처(일반전화) :                  법인 E-mail : ": ["연락처", "E-mail"], "주    소 :           전화번호 :": ["주소", "전화번호"],
+             "작성자            업체명 :               대표자 :               (인)": ["업체명", "대표자"]}
+    for line, names in blank.items():
+        assert unfilled_slots(p(line)) == [f"문단: {n}" for n in names], (line, unfilled_slots(p(line)))
+    for line in ["대표자  홍길동             (서명)", "연락처(일반전화) : 033-000-0000     법인 E-mail : a@b.co", "주  소 : 강원도 정선군      (서명)",
+                 "대 표 자 : 홍길동  (인)", "청주시장 귀하", "   - 작성자 성명:            연락처:                 E-mail: a@b.co"]:
+        assert unfilled_slots(p(line)) == [], (line, unfilled_slots(p(line)))
+
+
+def test_underline_kept_only_on_split_signature_blank():
+    """12/22: 밑줄 빈칸('대표자' + '      (서명)')에 넣은 이름만 밑줄 유지 — 같은 글자 모양을 쓰는 다른 값(이름표 없는 칸)은 밑줄 없이."""
+    from quantdocs.fill import _Chars, _apply_marks, _mark
+
+    head = ('<hh:head><hh:fontfaces><hh:fontface lang="HANGUL"><hh:font id="0" face="휴먼명조"/></hh:fontface></hh:fontfaces><hh:charProperties itemCnt="2">'
+            + "".join(f'<hh:charPr id="{i}" height="1200" textColor="#000000"><hh:fontRef hangul="0"/><hh:underline type="{u}"/></hh:charPr>'
+                      for i, u in ((0, "NONE"), (1, "BOTTOM"))) + "</hh:charProperties></hh:head>")
+    chars = _Chars(head)
+    run = lambda c, t: f'<hp:run charPrIDRef="{c}"><hp:t>{t}</hp:t></hp:run>'
+    sign = f'<hp:p paraPrIDRef="0">{run(0, "대표자")}{run(1, "  " + _mark("홍길동") + "   (서명)")}</hp:p>'
+    cell = f'<hp:p paraPrIDRef="0">{run(1, _mark("(주)가상"))}</hp:p>'
+    out = _apply_marks(sign + cell, chars)
+    done = chars.finish()
+    ids = dict((t, c) for c, t in re.findall(r'<hp:run charPrIDRef="(\d+)"><hp:t>(홍길동|\(주\)가상)</hp:t>', out))
+    under = lambda c: re.search(rf'<hh:charPr id="{c}".*?<hh:underline type="(\w+)"', done, re.S).group(1)
+    assert under(ids["홍길동"]) == "BOTTOM" and under(ids["(주)가상"]) == "NONE", (ids, done)
+
+
+def test_unfilled_check_skips_personnel_pledge():
+    """'(참여인력용)' 서약서의 서명 줄은 일부러 비움 — 알리지 않음. 다음 서식부터는 다시 알림."""
+    from quantdocs.fill import unfilled_slots
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    xml = p("보안서약서(참여인력용)") + p("서 약 자            (인)") + p("대표자 :        (인)") + p("[서식 3]") + p("서 약 자            (인)")
+    assert unfilled_slots(xml) == ["문단: 서약자"], unfilled_slots(xml)
+
+
+def test_vault_info_shows_source_folder(tmp_path: Path, monkeypatch):
+    """12/22 사용자: 지일 화면도 그리다처럼 근거 폴더를 표시."""
+    from quantdocs import web
+
+    sealed = tmp_path / "company.enc"
+    sealed.write_bytes(b"x")
+    (tmp_path / "jiil-quant-docs").mkdir()
+    monkeypatch.setattr(vault, "sealed_path", lambda: sealed)
+    monkeypatch.setattr(vault, "read_passphrase", lambda: "pw")
+    monkeypatch.setattr(vault, "loose_dir", lambda: tmp_path / "jiil-quant-docs")
+    assert re.fullmatch(r"지일 자료 폴더: jiil-quant-docs · 회사 자료 최근 갱신 \d{4}-\d\d-\d\d", web._vault_info()["msg"])
+    monkeypatch.setattr(vault, "loose_dir", lambda: None)
+    assert web._vault_info()["msg"].startswith("회사 자료 최근 갱신 ")

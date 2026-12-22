@@ -123,6 +123,32 @@ def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: s
     return out
 
 
+def drop_joint_region_cards(cards: list[dict[str, Any]], output_dir) -> tuple[list, list]:
+    """이어 붙이는 카드에도 지역의무공동도급(강원 아님) 제외를 적용한다 — 규칙을 넣기 전에 모은 카드는 다시 판정되지
+    않아 남았음(2026-12-22 R26BK01866090). 지역을 못 읽은 카드는 이 PC에 저장된 첨부 원문에서 다시 찾는다.
+    돌려주는 값: (남길 카드, 제외로 보낼 카드)."""
+    from pathlib import Path
+
+    from nego.pipeline import joint_region_unmet
+    from nego.text_requirements import supplement_joint_region
+
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    for card in cards:
+        flags = card.get("text_flags") or []
+        no = str(card.get("notice_no") or "")
+        if any(f.get("kind") == "지역공동도급" for f in flags) and no and re.fullmatch(r"[\w-]+", no):
+            texts = [p.read_text(encoding="utf-8", errors="ignore")
+                     for p in (Path(output_dir) / "attachment_text").glob(f"{no}_*.txt")]
+            supplement_joint_region(flags, texts)
+        reason = joint_region_unmet(flags, (card.get("region_check") or {}).get("company"))
+        if reason:
+            dropped.append({**card, "is_candidate": False, "excluded_reason": reason})
+        else:
+            kept.append(card)
+    return kept, dropped
+
+
 def serialize(candidate, past: PastIndex, held: tuple[set[str], set[str]] = (set(), set()),
               interest: Callable[[Any], list[str]] | None = None) -> dict[str, Any]:
     """Candidate 1건 → 카드 1장. 후보/제외 공고 모두 같은 모양.
@@ -651,6 +677,13 @@ class Collector:
                 self.store.pool_drop({n for n in seen if n not in here})
                 kept = [c for c in self.store.pool_cards(RESULT_FORMAT)
                         if c.get("notice_no") not in seen and c.get("notice_no") not in here]
+                kept, dropped = drop_joint_region_cards(kept, config.output_dir)
+                if dropped:
+                    self.store.pool_drop({c.get("notice_no") for c in dropped})
+                    payload["rejected"].extend(dropped)
+                    out = payload["stats"]["screened_out"] = dict(payload["stats"]["screened_out"])
+                    out["지역제한"] = out.get("지역제한", 0) + len(dropped)
+                    log.info("이어 받은 공고 중 지역의무공동도급으로 제외 %d건", len(dropped))
                 if kept:
                     payload["candidates"].extend(kept)
                     # 마감 임박 순(서버 순서)을 지킴 — 같은 날짜 안의 순서는 그대로

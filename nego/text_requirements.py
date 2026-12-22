@@ -290,10 +290,55 @@ def _joint_region_text(sent: str, items: list[str]) -> str:
             tail = re.search(r"다\s*만[^.]*\.", seg[end.end():])
             stop = end.end() + tail.end() if tail else end.end()
         else:
-            first = re.search(r"\.(?:\s|$)", seg)
+            first = re.search(r"(?<!\d)\.(?:\s|$)", seg)  # "아래 '4." 같은 조항 번호에서 안 끊음
             stop = first.end() if first else len(seg)
         return seg[:stop].strip()
     return head[:_MAX_FLAG_TEXT]
+
+
+def joint_region_statements(text: str) -> list[str]:
+    """공고문 전체에서 '지역의무공동도급'에 붙어 적힌 시·도 — "인천광역시 지역의무공동도급"처럼 정식 이름으로 돌려준다.
+
+    참가자격 절 밖("2. 입찰 및 계약방법 / 다. …")에만 지역을 적는 공고가 있어서(2026-12-22 R26BK01866090).
+    발주기관 주소·현장 위치의 시·도는 안 보고, 요건 말에 바로 붙은 것(또는 같은 문장의 '본점 소재 … 지역업체 참여비율')만 본다.
+    글자 띄움·줄바꿈은 빈칸을 모두 지워서 맞춘다."""
+    from .region import _ALIAS_TO_SIDO, SIDO_ALIASES
+
+    flat = re.sub(r"\s+", "", text or "")
+    names = "|".join(re.escape(re.sub(r"\s+", "", a)) for a, _ in _ALIAS_TO_SIDO)
+    sido = dict((re.sub(r"\s+", "", a), s) for a, s in _ALIAS_TO_SIDO)
+    term = "지역의무공동(?:도급|계약|수급)"
+    patterns = (
+        rf"(?P<s>{names})(?:의|지역|관내)?[「『(\[]?{term}",
+        rf"{term}[」』]?(?:지역)?[:(\[（](?P<s>{names})",
+        rf"(?P<s>{names})(?:에|내에?)[^.。]{{0,30}}?(?:본점|주된영업소|소재)[^.。]{{0,80}}?지역업체[^.。]{{0,40}}?참여비율",
+    )
+    found: list[str] = []
+    for pattern in patterns:
+        for m in re.finditer(pattern, flat):
+            if re.match(r"[^.。]{0,15}?(?:아니|아님|아닙|해당없|해당되지|미적용|적용하지|제외)", flat[m.end():]):
+                continue
+            name = SIDO_ALIASES[sido[m.group("s")]][0]
+            if name not in found:
+                found.append(name)
+    return found
+
+
+def supplement_joint_region(flags: list[dict], texts: list[str]) -> bool:
+    """지역을 못 읽은 지역의무공동도급 칩에 공고문 다른 곳의 지역을 덧붙인다(칩 원문 앞줄·요약·제외 판정이 같이 봄)."""
+    from .region import _SIDO_RE
+
+    changed = False
+    for flag in flags or []:
+        if flag.get("kind") != "지역공동도급" or _SIDO_RE.search(re.sub(r"\s+", "", flag.get("text") or "")):
+            continue
+        names = list(dict.fromkeys(n for t in texts for n in joint_region_statements(t)))
+        if not names:
+            continue
+        flag["text"] = f"{' · '.join(names)} 지역의무공동도급\n{flag.get('text', '')}"
+        flag["summary"] = summarize_flag(flag)
+        changed = True
+    return changed
 
 
 def flag_requirements(

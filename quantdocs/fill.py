@@ -21,6 +21,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from xml.sax.saxutils import escape, unescape
 
+from .forms_cut import _blank_para
+
 
 @dataclass
 class FillReport:
@@ -3335,7 +3337,7 @@ def _row_info(tbl_xml: str, chars: "_Chars") -> list[tuple[int, int]] | None:
 def _page_slack(xml: str, tbl_end: int) -> int | None:
     """표가 든 문단의 원본 줄 배치(linesegarray)로 본 그 쪽에 남는 높이(HWPUNIT) — 쪽 본문 높이 − (줄 위치 + 줄 높이). 모르면 None."""
     page = re.search(r'<(?:[\w.-]+:)?pagePr\b[^>]*\bheight="(\d+)".*?<(?:[\w.-]+:)?margin\b([^>]*)>', xml, re.S)
-    seg = re.match(r'(?:<(?:[\w.-]+:)?t\s*/>|</(?:[\w.-]+:)?run>|\s)*<(?:[\w.-]+:)?linesegarray>(.*?)</(?:[\w.-]+:)?linesegarray>',
+    seg = re.match(r'(?:<(?:[\w.-]+:)?t\s*/>|</?(?:[\w.-]+:)?run\b[^>]*>|\s)*<(?:[\w.-]+:)?linesegarray>(.*?)</(?:[\w.-]+:)?linesegarray>',
                    xml[tbl_end:tbl_end + 2000], re.S)
     if not page or not seg:
         return None
@@ -3573,6 +3575,36 @@ def _split_long_tables(xml: str, chars: "_Chars", rep: FillReport, marker: str) 
     return xml
 
 
+def _drop_blank_lines(tbl: str, rows: list[int], amount: int, chars: "_Chars") -> tuple[str, int]:
+    """길어진 줄의 칸에서 잇단 빈 문단(앞도 빈 문단인 것)을 뒤에서부터 amount 높이만큼 뺌 — 빈 줄 한 칸은 늘 남아 서명 줄 사이 모양은 유지.
+    모자라면 하나도 안 뺌. (고친 표, 뺀 수)"""
+    spots: list[tuple[int, int, int]] = []  # (시작, 끝, 높이)
+    parts = _row_parts(tbl)
+    for i in rows:
+        for cs, ce in parts[i]:
+            paras = [(cs + a, cs + b) for a, b in _spans(tbl[cs:ce], "p")]
+            blank = [_blank_para(tbl[a:b]) for a, b in paras]
+            for k in range(1, len(paras)):
+                if blank[k] and blank[k - 1]:
+                    a, b = paras[k]
+                    pm = re.search(r'paraPrIDRef="(\d+)"', tbl[a:b])
+                    cm = re.search(r'charPrIDRef="(\d+)"', tbl[a:b])
+                    spacing = chars.spacing(pm.group(1)) if pm else 1.6
+                    high = int((chars.height(cm.group(1)) if cm else 0) or 1000) * (spacing or 1.0)
+                    spots.append((a, b, int(high) + (chars.para_gap(pm.group(1)) if pm else 0)))
+    picked = []
+    for spot in sorted(spots, reverse=True):
+        if amount <= 0:
+            break
+        picked.append(spot)
+        amount -= spot[2]
+    if amount > 0:
+        return tbl, 0
+    for a, b, _ in picked:  # 뒤에서부터라 앞 자리는 그대로
+        tbl = tbl[:a] + tbl[b:]
+    return tbl, len(picked)
+
+
 def _keep_table_heights(before: str, after: str, chars: "_Chars", rep: FillReport) -> str:
     """채운 글 때문에 줄이 높아지면 같은 표에서 여유가 가장 많은 줄(연혁 빈 칸 등)을 그만큼 줄여 표 전체 높이를 원래대로(11/05 사용자 요청).
     계기: 필암서원 서식 12 — 원본도 쪽 끝까지 0.2mm만 남는 표인데 업태·종목이 두 줄이 되며 '글자처럼 취급' 표가 통째로 다음 쪽으로 넘어가
@@ -3608,6 +3640,14 @@ def _keep_table_heights(before: str, after: str, chars: "_Chars", rep: FillRepor
             cuts[i] = min(room, extra)
             extra -= cuts[i]
         if not cuts:
+            # 줄일 여유 칸이 없으면 길어진 칸 안의 잇단 빈 줄을 늘어난 만큼만(12/22 사용자 — 당인리 입찰보증금 납부확약서: 큰 칸 하나짜리
+            # 표가 주소 한 줄만큼 길어져 통째로 다음 쪽). 원본에서 남는 높이를 알고 '글자처럼 취급' 표일 때만.
+            if slack is not None and re.search(r'<(?:[\w.-]+:)?pos\b[^>]*\btreatAsChar="1"', new):
+                new, dropped = _drop_blank_lines(new, [i for i, g in enumerate(grow) if g > 0], extra - 300, chars)
+                if dropped:
+                    after = after[:ns] + new + after[ne:]
+                    rep.filled.append(f"채운 글로 표가 길어져 쪽을 넘지 않게 표 안 빈 줄 {dropped}개를 뺌")
+                    continue
             rep.filled.append("⚠ 채운 글로 표가 길어졌는데 줄일 여유 칸이 없음 — 제목과 표가 다른 쪽이면 확인")
             continue
         for i in sorted(cuts, reverse=True):

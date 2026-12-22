@@ -6324,3 +6324,29 @@ def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
         left = int(re.search(r'<hc:left value="(\d+)"', re.search(rf'<hh:paraPr id="{pid}".*?</hh:paraPr>', head, re.S).group(0)).group(1))
         xs.append(left + _cjk_width(text[:text.index(":") + 1], 1300))
     assert len(xs) == 3 and max(xs) - min(xs) < 700, xs
+
+
+def test_tall_single_cell_table_drops_blank_line_when_value_wraps():
+    """12/22 당인리 입찰보증금 납부확약서 — 큰 칸 하나짜리 표(줄일 여유 칸 없음)에서 주소가 두 줄이 되면 표가 통째로 다음 쪽 → 잇단 빈 줄 하나를 뺌."""
+    from quantdocs.fill import FillReport, _Chars, _keep_table_heights
+
+    def para(text):
+        return f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{text}</hp:t></hp:run></hp:p>'
+
+    def doc(lines):
+        return ('<hp:pagePr width="59528" height="30000"><hp:margin header="1000" footer="1000" top="1000" bottom="1000"/></hp:pagePr>'
+                '<hp:p><hp:run><hp:tbl rowCnt="1" colCnt="1"><hp:sz width="40000" height="23000"/><hp:pos treatAsChar="1"/><hp:tr><hp:tc><hp:subList>'
+                + "".join(map(para, lines)) + '</hp:subList><hp:cellSz width="40000" height="1000"/></hp:tc></hp:tr></hp:tbl></hp:run>'
+                '<hp:run charPrIDRef="0"><hp:t/></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="2000" vertsize="23000"/></hp:linesegarray></hp:p>')
+
+    chars = _Chars('<hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"><hh:ratio hangul="100"/></hh:charPr></hh:charProperties>')
+    lines = ["본 문", "", "", "업 체 명 :", "주 소 :", "", "대 표 자 :"]
+    rep = FillReport("x")
+    out = _keep_table_heights(doc(lines), doc(lines[:5] + ["64(공장1층)"] + lines[5:]), chars, rep)
+    assert "64(공장1층)" in out and out.count("<hp:t></hp:t>") == 2  # 잇단 빈 줄 둘 중 하나만 빠지고 서명 줄 사이 빈 줄은 그대로
+    assert any("빈 줄 1개" in f for f in rep.filled)
+    # 빈 줄이 잇달아 있지 않으면 빼지 않고 알림
+    lines = ["본 문", "", "업 체 명 :", "", "대 표 자 :"]
+    rep = FillReport("x")
+    after = doc(lines + ["64(공장1층)"])
+    assert _keep_table_heights(doc(lines), after, chars, rep) == after and rep.filled[0].startswith("⚠")

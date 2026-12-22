@@ -2324,7 +2324,7 @@ def _party_head(text: str) -> tuple[str | None, str] | None:
     hm = re.fullmatch(r"\s*[○●◦□■▪·\-]\s*(\S(?:.{0,14}?\S)?)(?:\s{3,}(.*))?", text, re.S) or re.fullmatch(
         r"\s*(대\s*표\s*(?:회\s*사|업\s*체)|공\s*동\s*(?:참\s*여|참\s*가|수\s*급|이\s*행|도\s*급)\s*(?:회\s*사|업\s*체)|"
         r"(?:공\s*동\s*수\s*급\s*체\s*)?(?:대\s*표(?!\s*(?:자|이\s*사))|구\s*성\s*원)|서\s*약\s*자|제\s*출\s*자|신\s*청\s*(?:자|인)(?:\s*\([^)]{0,20}\))?|"
-        r"입\s*찰\s*자|제\s*안\s*자|확\s*약\s*자|대\s*표\s*자)\s{2,}(\S.*[:：].*)", text, re.S)
+        r"입\s*찰\s*자|제\s*안\s*자|확\s*약\s*자|대\s*표\s*자|작\s*성\s*자)\s{2,}(\S.*[:：].*)", text, re.S)  # '작성자   업체명 : … 대표자 : (인)'(12/22 당인리 서식 15)
     if not hm or re.search(r"[:：]", hm.group(1)):
         return None
     head = _sq(hm.group(1))

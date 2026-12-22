@@ -6395,7 +6395,8 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
     lines = ["업 체 명 :", "대 표 자 :            (인)", "주    소 :           전화번호 :", "서 약 자            (인)",
              "대표자                      (서명)", "서약자 :          대    표 :          (서명 또는 날인)", "업체명 :          대표자 :          (인)",
              "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
-             "○○○업체 대표자 :      ○○○ (인)"]
+             "○○○업체 대표자 :      ○○○ (인)",
+             "작성자            업체명 :               대표자 :               (인)"]
 
     def filled(parts):
         body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
@@ -6478,3 +6479,17 @@ def test_vault_info_shows_source_folder(tmp_path: Path, monkeypatch):
     assert re.fullmatch(r"지일 자료 폴더: jiil-quant-docs · 회사 자료 최근 갱신 \d{4}-\d\d-\d\d", web._vault_info()["msg"])
     monkeypatch.setattr(vault, "loose_dir", lambda: None)
     assert web._vault_info()["msg"].startswith("회사 자료 최근 갱신 ")
+
+
+def test_writer_head_signer_line(tmp_path: Path):
+    """12/22 당인리 서식 15: '작성자   업체명 : … 대표자 : (인)'은 회사명·대표자, '작성자 성명: 연락처:' 개인 줄의 성명·연락처는 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = p("작성자            업체명 :               대표자 :               (인)") + p("   - 작성자 성명:            연락처:            ")
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "전화번호": "033-000-0000"}))
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+    assert re.fullmatch(r"작성자 +업체명 : \(주\)가상 +대표자 : 홍길동 +\(인\)", lines[0]), lines
+    assert lines[1] == "   - 작성자 성명:            연락처:            ", lines

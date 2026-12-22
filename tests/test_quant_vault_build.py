@@ -6139,3 +6139,22 @@ def test_participant_pledge_left_blank(tmp_path: Path):
     sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     lines = [re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", sec, re.S)]
     assert lines[2:4] == ["직위:", "성명:"] and lines[6] == "직위:" and lines[9] == "직위:대표이사", lines
+
+
+def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
+    """12/22 사용자 제보(고려대 세종 입찰보증금 지급 확약서): '(용역예산) 금50,000,000원'을 기초금액으로 읽고 '입찰가격 : ______원'·'입찰보증금액 : ______원'을 채움.
+    다음 줄이 보증금이 아닌 '입찰가격'(가격제안서)은 비움."""
+    from quantdocs.fill import basis_amount, fill_hwpx
+
+    assert basis_amount({"제안요청서": "라. (용역예산) 금50,000,000원(금오천만원), VAT 포함"})[0] == 50_000_000
+    run = lambda t: f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>'
+    p = lambda *t: f'<hp:p paraPrIDRef="0">{"".join(run(x) for x in t)}</hp:p>'
+    body = (p("□ ", "입찰가격 :", " _____________원 (부가가치세 포함)") + p("금 액")
+            + p("입찰보증금 지급 확약서") + p("□ ", "입찰가격 :", " ______________원") + p("")
+            + p("□ ", "입찰보증금액 :", " _________________원", "(입찰가격의 5%)"))
+    src = _mini_hwpx(tmp_path / "b.hwpx", body)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), basis=50_000_000)
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+    assert lines[0] == "□ 입찰가격 : _____________원 (부가가치세 포함)", lines
+    assert lines[3] == "□ 입찰가격 : 50,000,000원" and lines[5] == "□ 입찰보증금액 : 2,500,000원(입찰가격의 5%)", lines

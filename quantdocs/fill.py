@@ -2386,6 +2386,8 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
                 if re.search(r"[:：]\s*[(（]?\d{2,4}[-)）]", c.text):  # '(주)지일 (전화번호 : 031-…)'처럼 번호가 든 값 칸은 이름표가 아님(12/22)
                     continue
                 right = by_pos.get((c.row, c.col + c.colspan))
+                if right is not None and _sq(right.text) in (":", "："):  # '이름표 | : | 값' — 값 칸은 그 다음(12/22 접수증)
+                    right = by_pos.get((right.row, right.col + right.colspan)) or right
                 if right is not None and right.blank and _label_key(right.text) is None:
                     out.append(f"표: {_sq(c.text)[:14]}")
     single = [(cs, ce) for cs, ce in _spans(xml, "tc") if len(_spans(xml, "p", cs, ce)) <= 1]

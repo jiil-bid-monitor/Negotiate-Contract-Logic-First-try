@@ -6648,3 +6648,8 @@ def test_receipt_company_rep_slot_notice_guide_and_business_name(tmp_path: Path)
     assert any(re.fullmatch(r"○ 사    업    명 : 가상 사업\s*", x) for x in ts), ts
     assert ":" in ts and any(re.fullmatch(r"\(주\)가상 +\(대표자 홍길동 +\)", x) for x in ts), ts
     assert "○ 사 업 명 : " in ts, ts
+    from quantdocs.fill import unfilled_slots
+
+    assert not [x for x in unfilled_slots(out) if "회사명" in x], unfilled_slots(out)  # ':' 칸 다음에 값이 있으면 알리지 않음
+    empty = _tbl([[_c(0, 0, "회  사  명"), _c(1, 0, ":"), _c(2, 0, "")]])
+    assert unfilled_slots("<hs:sec>" + empty + "</hs:sec>") == ["표: 회사명"]  # 정말 비면 알림

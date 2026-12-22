@@ -6762,3 +6762,37 @@ def test_trailing_rep_label_filled_beside_unknown_item(tmp_path: Path):
         fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
         out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
         assert bool(re.search(r"대표자: 홍길동 +\(인\)", out)) == want, (line, out)
+
+
+@pytest.mark.parametrize("head", ["", "업체명 :", "업체명", "회사명 :", "상호", "입찰자 :", "입찰자", "신청인 :", "제안자", "서약자 :", "확약자",
+                                  "각서인 :", "작성자 :", "응모자", "참가자 :", "제출자", "계약상대자 :", "아무개 :"])
+def test_every_rep_signature_line_shape(tmp_path: Path, head):
+    """12/22 '입찰자 : (주)…    대표이사    (인)' 누락 — 앞말·'대표/대표자/대표이사'·':' 유무·(인)/(서명)과 상관없이 대표자 이름."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    lines = [f"{head} {co}                    {lab}{colon}                    {seal}"
+             for co in ("(주)가상", "") for lab in ("대표", "대표자", "대표이사", "대 표 이 사") for colon in ("", " :")
+             for seal in ("(인)", "(서명)", "(서명 또는 날인)")]
+    body = "".join(p(x) + p("본문 " + str(i)) * 7 for i, x in enumerate(lines))
+    missed = []
+    for i, line in enumerate(lines):
+        fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
+        out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
+        if "홍길동" not in out:
+            missed.append(line)
+    assert not missed, (len(missed), missed[:5])
+
+
+def test_other_persons_rep_line_stays_blank(tmp_path: Path):
+    """확인자·발급기관·대리인·담당자·공동수급 줄, 봉투 예시, '주민대표'는 대표 (인) 줄이어도 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    for line in ("확인자 : ○○협회      대표자            (인)", "발급기관              대표이사            (인)", "대리인                대표            (인)",
+                 "공동수급체 구성원      대표자            (인)", "대표이사 ○○○     (인)", "주민대표            (인)"):
+        fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        assert "홍길동" not in out, (line, out)

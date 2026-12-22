@@ -2314,32 +2314,51 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             seg = _break_value(seg, chars, _line_width(xml, s, cells))
         edits.append((s, e, seg))
         rep.filled.append(f"{_sq(label)} → {value[:40]}")
-    edits += _trailing_rep(xml, open_lines, {x[0] for x in edits}, vault, rep) if "대표자" not in multi_done else []
+    edits = _trailing_rep(xml, open_lines, edits, vault, rep)
     for s, e, seg in sorted(edits, key=lambda x: x[0], reverse=True):  # 뒤에서부터 — 문단 순서대로 모이지 않은 고침도 있어 정렬(11/05 서식 3 줄 겹침)
         xml = xml[:s] + seg + xml[e:]
     return xml
 
 
-_REP_TAIL = rf"(대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?\s*[:：])( *)(?=(?:{_SEAL_TAIL}(?:\s*[(（][^()（）]{{0,8}}[)）])*)?\s*$)"
+# 줄 끝이 '대표(자·이사) [성명] [:] 빈칸 (인)·(서명)' 또는 '대표자 :'인 서명 줄 — 앞말은 따지지 않음(12/22 사용자 '서명 줄 규칙 하나로' —
+# 앞말·모양마다 규칙을 따로 적어 '입찰자 : …  대표이사  (인)'이 빠짐)
+_REP_SIGN = rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:{_SEAL_TAIL}|[(（]\s*서\s*명\s*또\s*는\s*날\s*인\s*[)）])(?:\s*[(（][^()（）]{{0,8}}[)）])*\s*$)"
+_REP_OPEN = r"(?<![가-힣])(대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?)(\s*[:：])( *)(?=$)"
 _NOT_OUR_LINE = re.compile(r"확\s*인|발\s*급|발\s*행|대\s*리|담\s*당|공\s*동|구\s*성\s*원|발\s*주|소\s*속|제\s*조|감\s*리|수\s*탁|위\s*탁|감\s*독|검\s*사|접\s*수")
 
 
-def _trailing_rep(xml: str, lines: list, done: set[int], vault, rep: FillReport) -> list[tuple[int, int, str]]:
-    """'작성자 : …      대표자:        (인)'처럼 모르는 항목과 한 줄이어도 끝의 '대표자 :' 빈칸은 채움(12/22 사용자 '대표자 칸 항상 채우기').
-    확인자·발급기관·대리인·담당자 등 다른 사람이 적는 줄은 그대로, 같은 줄이 되풀이되면 첫 줄만."""
+def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) -> list:
+    """서명 줄의 대표자 빈칸을 마지막에 한 번 더 채움 — 앞 규칙이 그 줄을 이미 고쳤으면(회사명만 넣음 등) 그 결과에 이어서.
+    확인자·발급기관·대리인·담당자 등 다른 사람이 적는 줄은 그대로, 같은 줄이 되풀이되면 첫 줄만. 고친 목록을 돌려줌."""
     name = _value("대표자", vault)
-    out, seen = [], set()
+    if not name:
+        return edits
+    out = {x[0]: x for x in edits}
+    seen: set[str] = set()
     for s, e, text in lines:
-        m = re.search(_REP_TAIL, text)
-        if not name or s in done or not m or not re.search(r"[:：]", text[:m.start()]) or _NOT_OUR_LINE.search(text) or _sq(text) in seen:
+        if _NOT_OUR_LINE.search(text):
+            continue
+        # 도장 글 없이 '대표자 :'로 끝나는 줄은 앞에 다른 항목(':')이 있을 때만 — '3. 대 표 자 성 명 :' 한 줄(공동수급 협정 조문)은 그대로
+        om = re.search(_REP_OPEN, text)
+        rx = _REP_SIGN if re.search(_REP_SIGN, text) else _REP_OPEN if om and re.search(r"[:：]", text[:om.start()]) else None
+        cur = out[s][2] if s in out else xml[s:e]
+        now = _text(cur).replace(_VS, "").replace(_VE, "")
+        if rx is None or _sq(name) in _sq(now) or _sq(text) in seen:
             continue
         seen.add(_sq(text))
-        seg = _sub_t(xml[s:e], _REP_TAIL, lambda mm: f"{mm.group(1)} {_mark(name)}" + " " * (max(1, len(mm.group(2)) - _seal_need(name) - 1) if mm.group(2) else 0))
-        if seg != xml[s:e]:
+
+        def put(m):
+            colon = m.group(2) or ""
+            left = len(m.group(3)) - _seal_need(name) - 1
+            tail = " " * max(1, left) if m.group(3) or rx == _REP_SIGN else ""
+            return m.group(1) + colon + (" " if colon else "  ") + _mark(name) + tail
+
+        seg = _sub_t(cur, rx, put)
+        if seg != cur:
             seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
-            out.append((s, e, seg))
-            rep.filled.append(f"대표자 : → {name}")
-    return out
+            out[s] = (s, out[s][1] if s in out else e, seg)
+            rep.filled.append(f"서명 줄 대표자 → {name}")
+    return list(out.values())
 
 
 # ── 못 채운 칸 찾기(11/06 사용자 결정: 규칙 + 검사 묶음 + 남은 빈칸 알림) ────────────────────────

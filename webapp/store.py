@@ -183,6 +183,11 @@ class Store:
         rows = self._query("SELECT params FROM runs WHERE started_at >= ? ORDER BY id DESC LIMIT 20", (f"{day}T00:00",))
         return any(json.loads(r["params"] or "{}").get("auto") == at for r in rows)
 
+    def older_done(self, day: str) -> bool:
+        """그날 지난 게시분 확인(collect.OLDER_DAYS)을 이미 마친 결과가 있나."""
+        rows = self._query("SELECT params FROM runs WHERE started_at >= ? AND payload IS NOT NULL", (f"{day}T00:00",))
+        return any(json.loads(r["params"] or "{}").get("older") for r in rows)
+
     def last_auto_start(self) -> str | None:
         """마지막 자동 수집이 시작한 시각 — 다음 회차는 그때부터 게시분을 받는다(collect.auto_begin, 12/21)."""
         rows = self._query("SELECT started_at, params FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 50")

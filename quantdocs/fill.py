@@ -3457,10 +3457,11 @@ def seal_wraps(before: str, after: str, chars: "_Chars | None") -> list[str]:
     return [y[1] or x[1] for x, y in zip(b, a) if x[0] is not None and y[0] is None]
 
 
-def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0) -> tuple[str, int] | None:
+def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0, colon: bool = False) -> tuple[str, int] | None:
     """'(인)'만 있던 표 칸에 이름을 넣을 때 '(인)'을 원래 자리에 두는 (문단 모양 id, 이름 뒤 빈칸 수) — 왼쪽 정렬 + 왼쪽 여백 사본으로
     이름이 (인) 바로 앞 두 칸에서 끝나게(11/27 사용자 '원래 자리로' — 11/11 '(인)은 칸 오른쪽 끝'·11/04 '가운데 정렬'을 대체).
     **'(인)'은 절대 줄바꿈 안 됨(11/25)이 원래 자리보다 먼저** — 원래 자리에 두면 칸을 넘을 땐 왼쪽으로 당김(12/22).
+    colon(이름표가 ':'로 끝남)이면 이름은 ':' 옆(칸 왼쪽 끝)에, '(인)'만 원래 자리에(12/22 사용자 — '대 표 자 :' 옆 이름만 밀려 보임).
     이름·빈칸·도장 글은 실제로 쓰는 모양(좁은 자간은 0)으로 잼. 칸 너비·글자 모양을 모르면 None."""
     spots = _seal_spots(cell, chars)
     pm = re.search(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', cell)
@@ -3484,6 +3485,8 @@ def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0) -> tuple
         seal = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<(?:[\w.-]+:)?t\b[^>/]*>(.*?)</(?:[\w.-]+:)?t>", cell, re.S))).strip()
         right = chars.geom(pm.group(1))[3]
         margin = min(margin, area - right - width(name + seal) - (gap + 0.5) * space)  # 어림 오차 몫 빈칸 반 칸
+    if colon:
+        return chars.left_at(pm.group(1), 0), gap + max(0, int(margin // space))
     return chars.left_at(pm.group(1), max(0, int(round(margin)))), gap
 
 
@@ -4762,7 +4765,8 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         seal_text = target.text.strip()
                         # (11/27 사용자 '원래 자리로') '(인)'은 원래 서식 자리 그대로 — 이름은 그 바로 앞에(11/11 '(인)은 칸 오른쪽 끝'·
                         # 11/04 '가운데 정렬'을 대체). 칸 너비를 모르면 예전처럼 이름 뒤 빈칸 셋.
-                        keep = _seal_keep(xml[target.start:target.end], value, chars, _label_face(xml, target, chars)[1]) if chars is not None else None
+                        keep = _seal_keep(xml[target.start:target.end], value, chars, _label_face(xml, target, chars)[1],
+                                          colon=bool(re.search(r"[:：]\s*$", c.text))) if chars is not None else None
                         gap = keep[1] if keep else None
                         value = f"{value}{' ' * (gap or 3)}{seal_text}"
                         if keep:

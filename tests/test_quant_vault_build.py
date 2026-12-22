@@ -6573,3 +6573,18 @@ def test_company_before_rep_label_uses_leading_spaces(tmp_path: Path):
                       '<hp:cellSz width="5600" height="2000"/></hp:tc>')
     assert not seal_wraps(cell("(인)"), cell("가나  (인)" + " " * 6), chars)  # 끝 빈칸만 넘침
     assert seal_wraps(cell("(인)"), cell("가나다  (인)"), chars)
+
+
+def test_corp_and_bizno_label_any_order(tmp_path: Path):
+    """12/22 입찰 참가신청서 '법인(사업자)등록번호'가 빔 — 낱말 순서·괄호·가운뎃점과 상관없이 두 번호 모두. 한쪽만 묻는 이름표와 주민번호 칸은 그대로."""
+    from quantdocs.fill import _label_key, fill_hwpx
+
+    for t in ("법인(사업자)등록번호", "법인(사업자)등록 번호", "사업자(법인)등록번호", "사업자등록(법인)번호", "법인(사업자)번호", "사업자(법인)번호",
+              "법인·사업자등록번호", "법인/사업자등록번호", "법인 또는 사업자등록번호", "법인번호(사업자번호)", "사업자등록번호(법인등록번호)"):
+        assert _label_key(t) == "_corp_biz", t
+    assert _label_key("법인등록번호") == "법인등록번호" and _label_key("사업자등록번호") == "사업자등록번호"
+    assert _label_key("주민(법인)등록번호") is None and _label_key("법인명(사업자)") != "_corp_biz"
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", _tbl([[_c(0, 0, "법인(사업자)등록번호"), _c(1, 0, "")]])), tmp_path / "o.hwpx",
+              vault.Vault({}, info={"법인등록번호": "000000-0000000", "사업자등록번호": "000-00-00000"}))
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    assert "000000-0000000" in out and "000-00-00000" in out, out

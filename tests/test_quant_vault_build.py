@@ -6476,9 +6476,9 @@ def test_vault_info_shows_source_folder(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(vault, "sealed_path", lambda: sealed)
     monkeypatch.setattr(vault, "read_passphrase", lambda: "pw")
     monkeypatch.setattr(vault, "loose_dir", lambda: tmp_path / "jiil-quant-docs")
-    assert re.fullmatch(r"지일 자료 폴더: jiil-quant-docs · 회사 자료 최근 갱신 \d{4}-\d\d-\d\d", web._vault_info()["msg"])
+    assert web._vault_info()["msg"] == "지일 자료 폴더: jiil-quant-docs"
     monkeypatch.setattr(vault, "loose_dir", lambda: None)
-    assert web._vault_info()["msg"].startswith("회사 자료 최근 갱신 ")
+    assert web._vault_info()["msg"] == ""
 
 
 def test_writer_head_signer_line(tmp_path: Path):

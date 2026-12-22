@@ -537,7 +537,9 @@ class Collector:
             log.info("앞 회사가 받은 공고 %d건으로 판정 (다시 받지 않음)", len(fetched.notices))
         else:
             fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True,
-                            recheck=shared.get("recheck") if shared is not None else None)
+                            # 버튼 수집(7일치)도 그 기간 전에 올라온 '자격 미확인' 공고를 다시 판정(12/22 — 12/15 게시 공고가 남았음)
+                            recheck=shared.get("recheck") if shared is not None
+                            else unknown_external(self.store.pool_cards(RESULT_FORMAT)))
             if shared is not None:
                 shared["fetched"] = fetched
             try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림
@@ -660,16 +662,16 @@ class Collector:
             }
             seen = getattr(stats, "seen_numbers", None)
             prev = self.store.latest_run()
-            recent = self.store.recent_runs(10)
             if job.params.get("auto") and seen is not None:
                 # 자동 수집(오늘 게시분)은 제외된 공고 탭도 이어 붙인다 — 버튼 수집은 그 기간 것으로 새로(크기가 끝없이 늘지 않게)
-                gone = carry_over_runs(recent, payload["rejected"] + payload["candidates"], seen, datetime.now(), key="rejected")
+                gone = carry_over_runs(self.store.iter_runs(10), payload["rejected"] + payload["candidates"], seen,
+                                       datetime.now(), key="rejected")
                 payload["rejected"].extend(gone)
             # 오늘 새 공고가 0건이어도(자동 수집) 앞 목록은 이어 붙인다 — 조회가 실패하면 위에서 예외로 끝남
             if seen is not None and (seen or job.params.get("auto")):
                 # 마감 전 공고 보관함(store.open_pool)에서 — 처음엔 최근 결과로 채움. 이번에 보고 후보가 아니게 된 공고는 뺌
                 if not self.store.pool_cards(RESULT_FORMAT):
-                    for run in reversed(recent):
+                    for run in reversed(list(self.store.iter_runs(10))):
                         if run.get("format") == RESULT_FORMAT:
                             self.store.pool_add(run)
                 now_ = datetime.now()

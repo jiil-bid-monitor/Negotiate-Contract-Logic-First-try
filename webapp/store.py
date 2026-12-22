@@ -83,6 +83,7 @@ class Store:
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
+        self._import_lock = threading.Lock()  # 서버 PC가 같은 결과를 겹쳐 보내도 한 번만(12/22 — 136·137번 두 번 저장)
         with self._lock:
             self._db.executescript(_SCHEMA)
             # 제외된 공고를 담당자가 실제 공고로 올린 표시(2026-10-13 요청) — 예전 DB 파일엔 칸이 없어 여기서 더한다
@@ -146,10 +147,11 @@ class Store:
     def import_run(self, started_at: str, finished_at: str, params: dict[str, Any], payload: dict[str, Any]) -> int | None:
         """서버 PC가 보낸 수집 결과를 넣는다(webapp/resultpush.py). 지금 최신 결과보다 나중에 끝난 수집일 때만 — 다시 보내도 겹치지 않게.
         넣었으면 결과 번호, 건너뛰었으면 None."""
-        rows = self._query("SELECT finished_at FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
-        if rows and (rows[0]["finished_at"] or "") >= finished_at:
-            return None
-        return self.save_run(started_at, params, payload, finished_at=finished_at)
+        with self._import_lock:
+            rows = self._query("SELECT finished_at FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
+            if rows and (rows[0]["finished_at"] or "") >= finished_at:
+                return None
+            return self.save_run(started_at, params, payload, finished_at=finished_at)
 
     def _run_row(self, row: sqlite3.Row) -> dict[str, Any]:
         return {
@@ -168,6 +170,13 @@ class Store:
         """최근 결과 여러 회(최신부터) — 마감 전 공고 이어 붙이기가 한 회라도 빠진 공고를 놓치지 않게(12/21)."""
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))
         return [self._run_row(r) for r in rows]
+
+    def iter_runs(self, limit: int = 10):
+        """recent_runs와 같은 순서로 한 회씩 읽어 넘김 — 7일치 결과 여러 회를 한꺼번에 풀면 NAS 메모리(2GB)를 넘음(12/22)."""
+        for r in self._query("SELECT id FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,)):
+            rows = self._query("SELECT * FROM runs WHERE id = ?", (r["id"],))
+            if rows:
+                yield self._run_row(rows[0])
 
     def latest_raw(self) -> sqlite3.Row | None:
         """최신 결과 — payload는 저장된 JSON 글 그대로(NAS가 서버 PC로 보낼 때 다시 풀지 않게, 메모리 아낌)."""

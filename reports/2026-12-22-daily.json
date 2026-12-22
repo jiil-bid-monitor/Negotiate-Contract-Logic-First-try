@@ -1,0 +1,248 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-22",
+ "reportedAt": "2026-12-21T23:59:47+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01918250",
+   "title": "과천다운 도시공간계획 기본구상 수립 용역(협상)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경기도 과천시",
+    "budgetAmount": 272727273.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 66,
+    "deadline": "2026-12-22T17:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01918250&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01917942",
+   "title": "본사 외부사무실 사무환경 개선공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국에너지공단",
+    "budgetAmount": 40000000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 46,
+    "deadline": "2026-12-22T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01917942&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01914842",
+   "title": "상용SW 제3자단가(커스터마이징)(홍익인간 CMS Light v1.0_윤커뮤니케이션즈)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 2775981818.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "패키지소프트웨어개발및도입서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 55,
+    "deadline": "2026-12-22T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01914842&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01915907",
+   "title": "청담초 본관 및 신관동 내진 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "서울특별시교육청 서울특별시강남서초교육지원청",
+    "budgetAmount": 49225455.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 44,
+    "deadline": "2026-12-22T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01915907&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01911825",
+   "title": "상용SW 제3자단가(유지관리)(robo-a v1.0_주식회사 스토리안트)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "각 수요기관",
+    "budgetAmount": 507500000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 47,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01911825&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01917132",
+   "title": "만초천(욱천)고가차도 보수·보강공사 실시설계 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 도로사업소 서부도로사업소",
+    "budgetAmount": 409090909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 50,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01917132&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01917650",
+   "title": "한림대학교 인문․사회융합클러스터 통합행정실 구축 공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 42,
+    "deadline": "2027-01-05T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01917650&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01917696",
+   "title": "한림대학교 커뮤니티교육원(앵커사업 4-1. 평생교육) 환경개선 공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 44,
+    "deadline": "2027-01-05T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01917696&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01917723",
+   "title": "한림대학교 스마트헬스케어 공동실습실(8420호 외) 환경개선공사 소액 수의 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 47,
+    "deadline": "2027-01-06T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01917723&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01916545",
+   "title": "명신관 계단강의실 및 제2창학 B142호 노후환경개선공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "숙명여자대학교",
+    "budgetAmount": 84400000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 41,
+    "deadline": null,
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01916545&bidPbancOrd=000"
+   }
+  }
+ ]
+}

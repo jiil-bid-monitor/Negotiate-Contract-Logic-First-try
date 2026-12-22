@@ -669,13 +669,21 @@ def _note_only(text: str) -> bool:
     return t.startswith("※") and len(t) <= 30
 
 
+def _bare_head(h: str) -> str:
+    """머리글에서 괄호 덧붙임을 뺀 글 — '①사업(공사)명' → '①사업명'(12/22 서식 5호)."""
+    return re.sub(r"\([^()]*\)", "", h)
+
+
+_TOP_NOTE = re.compile(r"최대실적")  # 금액이 가장 큰 실적 줄에 서식이 미리 적어 둔 비고
+
+
 def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillReport) -> list[tuple[Cell, list[str], bool]]:
     rows: dict[int, list[Cell]] = {}
     for c in cells:
         rows.setdefault(c.row, []).append(c)
     edits = []
     for r in sorted(rows):
-        heads = [_sq(c.text) for c in rows[r]]
+        heads = [_bare_head(_sq(c.text)) for c in rows[r]]
         if not (any(re.search(r"사업명|용역명|공사명|계약명", h) for h in heads)  # '①계약명'(11/13 별지서식 3 유사사업실적)
                 and any(re.search(r"금액|도급\)?액|납품액|실적액", h) for h in heads)):
             continue
@@ -684,7 +692,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             h = _sq(c.text)
             headtext[c.col] = h
             for words, fn in _TRACK_COLS:
-                if any(w in h for w in words):
+                if any(w in h or w in _bare_head(h) for w in words):
                     if fn is None:
                         no_col = c.col
                     elif fn not in colmap.values() and not (words[0] == "발주기관" and _co_other()):
@@ -695,7 +703,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         amount_head = next((headtext[k] for k, fn in colmap.items() if fn is _amount), "")
 
         def empty(line):  # 빈 줄 — 연번 칸에 번호만 미리 적힌 줄도 빈 줄(11/04 당진 '1'), '※ 간략하게 기재' 안내만 있는 칸도(11/18 봉평 서식 16)
-            return all(c.blank or _note_only(c.text) or c.rowspan > 1  # 세로로 합친 머리 칸('수행실적')은 첫 줄에도 실적을 넣음(12/21)
+            return all(c.blank or _note_only(c.text) or c.rowspan > 1 or _TOP_NOTE.fullmatch(_sq(c.text))  # 세로로 합친 머리 칸('수행실적')은 첫 줄에도 실적을 넣음(12/21)
                        or (c.col in (no_col, line[0].col) and re.fullmatch(r"\d+\.?", _sq(c.text))) for c in line)
 
         def is_total(line):
@@ -711,7 +719,15 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             rep.overflow_names = [str(t.get("사업명") or "") for t in queue if id(t) not in keep]
             rep.overflow += len(queue) - slots
             queue = [t for t in queue if id(t) in keep]
-        tracks = list(queue)
+        # 비고에 '최대실적'이 미리 적힌 줄이 있으면 그 줄엔 금액이 가장 큰 실적, 나머지는 원래 순서(연도순) — 12/22 서식 5호
+        amt = lambda t: float(t.get("인정 금액(원)") or t.get("계약금액(원)") or 0)
+        top_row = next((k for k in later if not is_total(rows[k]) and empty(rows[k])
+                        and any(_TOP_NOTE.fullmatch(_sq(c.text)) for c in rows[k])), None)
+        top = None
+        if top_row is not None and queue:
+            top = max(queue, key=amt)
+            queue = [t for t in queue if t is not top]
+        tracks = ([top] if top else []) + queue
         n = 0
         totals = []
         for rr in later:
@@ -719,11 +735,16 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             if is_total(line):  # 실적누계·계 줄 — 실적을 다 넣은 뒤 채움(표 위쪽에 있어도)
                 totals.append(line)
                 continue
-            if not queue or not empty(line):
+            if rr == top_row and top is not None:
+                t = top
+            elif not queue or not empty(line) or (top is not None and rr == top_row):
                 continue
-            t = queue.pop(0)
+            else:
+                t = queue.pop(0)
             n += 1
             for c in line:
+                if _TOP_NOTE.fullmatch(_sq(c.text)):
+                    continue
                 if c.col == no_col and c.blank:
                     edits.append((c, [str(n)], False))
                 elif c.col in colmap and (v := colmap[c.col](t, headtext.get(c.col, ""))):
@@ -738,8 +759,21 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         labels = [_sq(line[0].text) for line in totals]
         # '누계금액' / '누계건수' 줄이 따로 있으면 줄마다 제 값만 — 건수 줄엔 건수, 금액 줄엔 금액(12/21 사용자: 둘 다 같은 값이 중복 기재됐음)
         split = any("건수" in x for x in labels) and any("금액" in x for x in labels)
+        amount_col = next((k for k, fn in colmap.items() if fn is _amount), None)
+        span = next((c.colspan for c in rows[r] if c.col == amount_col), 1)
         for line in totals if n else []:
             label = _sq(line[0].text)
+            # '소계 | 금액' / '누계 | 금액' — 금액 머리 칸 아래에 줄 이름과 값 칸이 나란한 모양(12/22 서식 5호). 소계는 최대실적을 뺀 합
+            sub = next((c for c in line if _sq(c.text) in ("소계", "누계")
+                        and amount_col is not None and amount_col <= c.col < amount_col + span - 1), None)
+            if sub is not None:
+                value = next((c for c in line if c.col == sub.col + sub.colspan and c.col < amount_col + span), None)
+                kind = _sq(sub.text)
+                if value is not None and value.blank and (kind == "누계" or top is not None):
+                    part = total - (amt(top) if kind == "소계" else 0)
+                    edits.append((value, [_in_unit(part, amount_head)], False))
+                    rep.one_line.add(value.start)
+                continue
             for c in line:
                 h = headtext.get(c.col, "")
                 if _sq(c.text).startswith("총실적금액"):  # '총 실적 금액 :   백만원' 한 칸(11/04 당진)
@@ -2898,7 +2932,7 @@ def _split_tall_rows(xml: str, tbl: tuple[int, int], need: int) -> str:
     rows: dict[int, list[Cell]] = {}
     for c in cells:
         rows.setdefault(c.row, []).append(c)
-    head = next((r for r in sorted(rows) if any("사업명" in _sq(c.text) or "용역명" in _sq(c.text) or "공사명" in _sq(c.text) for c in rows[r])
+    head = next((r for r in sorted(rows) if any(re.search(r"사업명|용역명|공사명", _bare_head(_sq(c.text))) for c in rows[r])
                  and any("금액" in _sq(c.text) for c in rows[r])), None)
     if head is None or len(trs) != len(rows):
         return xml

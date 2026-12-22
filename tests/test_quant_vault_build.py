@@ -4816,6 +4816,27 @@ def test_track_total_count_and_amount_one_cell(tmp_path: Path):
     fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
     text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
     assert "|계|2건 / 1,250,000,000|" in text, text
+def test_track_table_paren_head_top_row_and_subtotals(tmp_path: Path):
+    """12/22 고려대 세종 서식 5호: '①사업(공사)명' 머리를 못 알아봐 표가 통째로 빔. '최대실적' 줄엔 가장 큰 실적, 소계는 그것을 뺀 합."""
+    from quantdocs.fill import fill_hwpx
+
+    c = lambda col, row, t, span=1, rows=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                                             f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rows}"/></hp:tc>')
+    rows = [[c(0, 0, "연번"), c(1, 0, "①사업(공사)명"), c(2, 0, "②계약금액(단위: 백만원)", 2), c(4, 0, "비 고")]]
+    rows.append([c(0, 1, "1"), c(1, 1, ""), c(2, 1, ""), c(3, 1, ""), c(4, 1, "최대실적")])
+    rows += [[c(0, r, "")] + [c(i, r, "") for i in range(1, 5)] for r in (2, 3)]
+    rows.append([c(0, 4, "계", 2, 2), c(2, 4, "소계"), c(3, 4, ""), c(4, 4, "")])
+    rows.append([c(2, 5, "누계"), c(3, 5, ""), c(4, 5, "")])
+    body = "<hp:p><hp:run><hp:tbl>" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl></hp:run></hp:p>"
+    tracks = [{"사업명": "가 사업", "계약금액(원)": 100000000, "준공일": "2024-01-01"},
+              {"사업명": "나 사업", "계약금액(원)": 500000000, "준공일": "2024-06-01"},
+              {"사업명": "다 사업", "계약금액(원)": 30000000, "준공일": "2025-01-01"}]
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
+    text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
+    assert "|1|나 사업|500,000,000|최대실적|2|가 사업|100,000,000|3|다 사업|30,000,000|" in text, text
+    assert "|소계|130,000,000|누계|630,000,000|" in text, text
+
+
 def test_history_blank_area_keeps_cells(tmp_path: Path):
     """11/23 사용자: '칸 자체를 없애면 안 되지' — 선 없는 빈 여백 연혁 영역도 칸은 그대로 두고 줄마다 연월 칸·내용 칸에(①).
     칸을 합치면(rowSpan·한 줄로 줄이기) 한글에서 표가 깨졌음. 줄이 모자라면 가운데 줄을 복사 — 아래 테두리가 있는 마지막 줄은 끝에 그대로."""

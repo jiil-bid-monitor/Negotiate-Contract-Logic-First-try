@@ -2400,7 +2400,13 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
         elif stack:
             paras.append((stack.pop(), m.end()))
     repeated = _repeat_of_filled(xml, sorted(paras))
+    person = False  # '(참여인력용)' 서약서 — 사람마다 쓰는 것이라 일부러 비움
     for s, e in sorted(paras):
+        sq = _sq(_text(xml[s:e]))
+        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
+            person = False
+        for who in _PLEDGE_FOR.findall(sq):
+            person = bool(re.search(r"인력|직원|개인", who))
         if s in repeated or any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single):
             continue
         text = _text(xml[s:e])
@@ -2415,7 +2421,7 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
             continue
         if party == "other" or re.search(r"대\s*리\s*인|발\s*행\s*자|제\s*조\s*사|수\s*입\s*원", text):
             continue
-        if any(cs <= s and e <= ce for cs, ce in beside) or re.search(r"담\s*당\s*자|확\s*인\s*자|접\s*수\s*자|작\s*성\s*자\s*성\s*명", text):
+        if any(cs <= s and e <= ce for cs, ce in beside) or re.search(r"담\s*당\s*자|확\s*인\s*자|접\s*수\s*자|작\s*성\s*자\s*성\s*명", text) or person:
             continue
         m = _PARA_SLOT.fullmatch(text)
         names = _blank_labels(text)
@@ -2462,8 +2468,7 @@ class _Chars:
                        re.finditer(r'<(?:[\w.-]+:)?charPr\b[^>]*\bid="(\d+)".*?</(?:[\w.-]+:)?charPr>', header, re.S)}
         self.paras = {m.group(1): m.group(0) for m in
                       re.finditer(r'<(?:[\w.-]+:)?paraPr\b[^>]*\bid="(\d+)".*?</(?:[\w.-]+:)?paraPr>', header, re.S)}
-        self.keep_under: set[str] = set()  # 밑줄을 남길 원래 글자 모양(_UL)
-        self.added: dict[tuple[str, int | None, str], str] = {}  # (원래 모양, 크기, 글꼴) → 사본 id
+        self.added: dict[tuple[str, int | None, str, bool], str] = {}  # (원래 모양, 크기, 글꼴, 밑줄 남김) → 사본 id
         self.added_para: dict[str, str] = {}  # 문단 모양 id → 가운데 정렬로 바꾼 사본 id
         self.added_left: dict[str, str] = {}  # 문단 모양 id → 왼쪽 정렬로 바꾼 사본 id(양쪽·배분 정렬 칸)
         self.added_hang: dict[tuple[str, int], str] = {}  # (문단 모양 id, 내어쓰기 너비) → 사본 id
@@ -2477,7 +2482,7 @@ class _Chars:
         """글자 모양 정의 — 채우면서 더한 사본(11pt·줄인 크기)이면 원래 모양에 그 크기를 넣은 것."""
         if cid in self.blocks:
             return self.blocks[cid]
-        for (orig, h, _f), new in self.added.items():
+        for (orig, h, _f, _u), new in self.added.items():
             if new == cid and orig in self.blocks:
                 b = self.blocks[orig]
                 return re.sub(r'\bheight="\d+"', f'height="{h}"', b, count=1) if h is not None else b
@@ -2697,13 +2702,13 @@ class _Chars:
             return f'{lang}="{ids[0] if ids else cur}"'
         return re.sub(r'\b(hangul|latin|hanja|japanese|other|symbol|user)="(\d+)"', swap, ref)
 
-    def variant(self, cid: str, height: int | None = None) -> str:
+    def variant(self, cid: str, height: int | None = None, keep_under: bool = False) -> str:
         """채운 글에 쓸 글자 모양: 숫자·영문도 한글 글꼴로, height를 주면 그 크기로. 바꿀 게 없으면 cid 그대로."""
         if cid in self.blocks and not self.used_face:
             self.used_face = self._target_face(cid)
         if cid not in self.blocks or (height is None and self._unified_ref(cid) == self._font_ref(cid) and not self._grey(cid)):
             return cid
-        key = (cid, height, self._target_face(cid))
+        key = (cid, height, self._target_face(cid), keep_under)
         if key not in self.added:
             ids = [int(x) for x in self.blocks] + [int(x) for x in self.added.values()]
             self.added[key] = str(max(ids) + 1)
@@ -2749,20 +2754,20 @@ class _Chars:
         if not self.added:
             return header
 
-        def block(cid: str, h: int | None, new: str, face: str) -> str:
+        def block(cid: str, h: int | None, new: str, face: str, keep_under: bool) -> str:
             b = re.sub(r'\bid="\d+"', f'id="{new}"', self.blocks[cid], count=1)
             if h is not None:
                 b = re.sub(r'\bheight="\d+"', f'height="{h}"', b, count=1)
             b = re.sub(r'\btextColor="#[0-9A-Fa-f]{6}"', 'textColor="#000000"', b, count=1)  # 채운 값은 검은 글씨
             b = re.sub(r"<(?:[\w.-]+:)?(?:bold|italic)\s*/>", "", b)  # 굵게·기울임 없이(11/06)
-            if cid not in self.keep_under:
+            if not keep_under:
                 b = re.sub(r'(<(?:[\w.-]+:)?underline\b[^>]*\btype=")\w+(")', r"\g<1>NONE\2", b, count=1)
             # 취소선도 없이(11/13 사용자 지적: 부산 업사이클센터 일반현황 '주소' 빈 칸 글자 모양에 취소선이 걸려 있어 — 빈 칸이라 안 보였음 — 주소에 줄이 그어짐)
             b = re.sub(r'(<(?:[\w.-]+:)?strikeout\b[^>]*\bshape=")\w+(")', r"\g<1>NONE\2", b, count=1)
             b = _untighten(b)
             ref = self._font_ref(cid)
             return b.replace(ref, self._unified_ref(cid, face), 1) if ref else b
-        extra = "".join(block(cid, h, new, face) for (cid, h, face), new in self.added.items())
+        extra = "".join(block(cid, h, new, face, under) for (cid, h, face, under), new in self.added.items())
         h = re.sub(r"(</(?:[\w.-]+:)?charProperties>)", lambda m: extra + m.group(1), header, count=1)
         return re.sub(r'(<(?:[\w.-]+:)?charProperties\b[^>]*\bitemCnt=")(\d+)"',
                       lambda m: f'{m.group(1)}{int(m.group(2)) + len(self.added)}"', h, count=1)
@@ -2853,11 +2858,11 @@ def _fill_variant(chars: "_Chars", cid: str) -> str:
     return chars.variant(cid, None if chars.height(cid) == want else want)
 
 
-def _label_variant(chars: "_Chars", cid: str) -> str:
+def _label_variant(chars: "_Chars", cid: str, keep_under: bool = False) -> str:
     """이름표 뒤에 끼워 넣은 값의 글자 모양 — 11pt, 다만 이름표가 11pt보다 크면 이름표 크기(11/10 사용자 결정 '나':
     '서 약 자 :'처럼 큰 서명 줄에서 값만 작아 보였음). 굵게·기울임·색은 늘 뺌."""
     h = chars.height(cid)
-    return chars.variant(cid, None if h >= FILL_HEIGHT else FILL_HEIGHT)
+    return chars.variant(cid, None if h >= FILL_HEIGHT else FILL_HEIGHT, keep_under)
 
 
 def _fit_char(cell_xml: str, line: str, chars: "_Chars", one_line: bool = False) -> tuple[str | None, str]:
@@ -2943,11 +2948,12 @@ def _apply_marks(xml: str, chars: "_Chars | None") -> str:
         value = m.group(1)
         if chars is not None and runs and ts:
             r, t = runs[-1], ts[-1]
-            # 밑줄 그은 빈칸 조각('      (서명)')에 넣은 값은 밑줄을 그대로 — 그 조각에서 값 앞은 빈칸뿐이고 앞이나 뒤에 빈칸이 있을 때
-            head = xml[m.start() - len(before) + t.end():m.start()]
-            if not head.strip() and (head or xml[m.end():m.end() + 1] == " ") and chars.underlined(r.group(2)):
-                chars.keep_under.add(r.group(2))
-            new = _label_variant(chars, r.group(2))
+            # 밑줄 그은 빈칸 조각('      (서명)')에 넣은 값은 밑줄을 그대로 — 이름표가 앞 조각에 있고 이 조각의 값 앞은 빈칸뿐일 때만
+            head = before[t.end():]
+            para = before[max([pm.start() for pm in re.finditer(r"<(?:[\w.-]+:)?p\b", before)] or [0]):r.start()]
+            under = (not head.strip() and bool(head or xml[m.end():m.end() + 1] == " ") and bool(_sq(_text(para)))
+                     and chars.underlined(r.group(2)))
+            new = _label_variant(chars, r.group(2), under)
             if new != r.group(2):
                 p = r.group(1) or ""
                 value = (f'</{p}t></{p}run><{p}run charPrIDRef="{new}"><{p}t>{value}</{p}t></{p}run>'
@@ -3283,7 +3289,7 @@ def _shrink_seal_values(before: str, after: str, chars: "_Chars | None") -> str:
     if chars is None:
         return after
     for _round in range(3):
-        base = {new: (cid, face) for (cid, _h, face), new in chars.added.items()}
+        base = {new: (cid, face) for (cid, _h, face, _u), new in chars.added.items()}
         b, a = _seal_spots_at(before, chars), _seal_spots_at(after, chars)
         if len(a) != len(b):
             return after

@@ -6436,3 +6436,30 @@ def test_unfilled_check_reports_blanks_rules_missed():
     for line in ["대표자  홍길동             (서명)", "연락처(일반전화) : 033-000-0000     법인 E-mail : a@b.co", "주  소 : 강원도 정선군      (서명)",
                  "대 표 자 : 홍길동  (인)", "청주시장 귀하", "   - 작성자 성명:            연락처:                 E-mail: a@b.co"]:
         assert unfilled_slots(p(line)) == [], (line, unfilled_slots(p(line)))
+
+
+def test_underline_kept_only_on_split_signature_blank():
+    """12/22: 밑줄 빈칸('대표자' + '      (서명)')에 넣은 이름만 밑줄 유지 — 같은 글자 모양을 쓰는 다른 값(이름표 없는 칸)은 밑줄 없이."""
+    from quantdocs.fill import _Chars, _apply_marks, _mark
+
+    head = ('<hh:head><hh:fontfaces><hh:fontface lang="HANGUL"><hh:font id="0" face="휴먼명조"/></hh:fontface></hh:fontfaces><hh:charProperties itemCnt="2">'
+            + "".join(f'<hh:charPr id="{i}" height="1200" textColor="#000000"><hh:fontRef hangul="0"/><hh:underline type="{u}"/></hh:charPr>'
+                      for i, u in ((0, "NONE"), (1, "BOTTOM"))) + "</hh:charProperties></hh:head>")
+    chars = _Chars(head)
+    run = lambda c, t: f'<hp:run charPrIDRef="{c}"><hp:t>{t}</hp:t></hp:run>'
+    sign = f'<hp:p paraPrIDRef="0">{run(0, "대표자")}{run(1, "  " + _mark("홍길동") + "   (서명)")}</hp:p>'
+    cell = f'<hp:p paraPrIDRef="0">{run(1, _mark("(주)가상"))}</hp:p>'
+    out = _apply_marks(sign + cell, chars)
+    done = chars.finish()
+    ids = dict((t, c) for c, t in re.findall(r'<hp:run charPrIDRef="(\d+)"><hp:t>(홍길동|\(주\)가상)</hp:t>', out))
+    under = lambda c: re.search(rf'<hh:charPr id="{c}".*?<hh:underline type="(\w+)"', done, re.S).group(1)
+    assert under(ids["홍길동"]) == "BOTTOM" and under(ids["(주)가상"]) == "NONE", (ids, done)
+
+
+def test_unfilled_check_skips_personnel_pledge():
+    """'(참여인력용)' 서약서의 서명 줄은 일부러 비움 — 알리지 않음. 다음 서식부터는 다시 알림."""
+    from quantdocs.fill import unfilled_slots
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    xml = p("보안서약서(참여인력용)") + p("서 약 자            (인)") + p("대표자 :        (인)") + p("[서식 3]") + p("서 약 자            (인)")
+    assert unfilled_slots(xml) == ["문단: 서약자"], unfilled_slots(xml)

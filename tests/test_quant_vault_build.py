@@ -6238,6 +6238,19 @@ def test_every_bidder_pledge_filled_once(tmp_path: Path):
         assert bool(got) == expect, got
 
 
+def test_toc_rows_with_page_numbers_are_not_forms():
+    """12/22 사용자(국립경주박물관): 목차 줄 '[서식 17호] 질의서    45'는 서식이 아님 — 본문이 통합서식에 붙지 않음. 앞 서식은 목차 줄에서 끝."""
+    from quantdocs.forms_cut import find_forms
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    toc = p("    [서식 17호] 질의서    45") + p('[서식 18호] 동의서<hp:tab width="100"/>46')
+    body = p("Ⅰ. 제안공모 개요") + p("사업명")
+    real = p("[서식 16호] ") + p("개인정보 동의서") + p("국립경주박물관장 귀하")
+    for xml in (real + toc + body, toc + body + real):
+        forms = find_forms({"Contents/section0.xml": f"<hs:sec>{xml}</hs:sec>"})
+        assert [f.no for f in forms] == ["16"] and len(forms[0].paras) == 3, [(f.no, [x.text for x in f.paras]) for f in forms]
+
+
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
     """12/22 사용자 제보(고려대 세종 입찰보증금 지급 확약서): '(용역예산) 금50,000,000원'을 기초금액으로 읽고 '입찰가격 : ______원'·'입찰보증금액 : ______원'을 채움.
     다음 줄이 보증금이 아닌 '입찰가격'(가격제안서)은 비움."""

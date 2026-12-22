@@ -294,18 +294,31 @@ def split_inline_heads(sections: dict[str, str]) -> None:
             sections[name] = "".join(out)
 
 
+def _toc_row(xml: str, p: Para) -> bool:
+    """목차 줄 '[서식 17호] 질의서    45' — 끝에 쪽 번호가 붙은 짧은 한 줄(12/22 사용자 — 국립경주박물관: 본문에 없는 번호의 목차 줄을
+    서식 시작으로 읽어 제안요청서 본문 전체가 통합서식에 붙음). 번호 앞은 빈칸 둘 이상 또는 탭."""
+    seg = xml[p.start:p.end]
+    if "tbl " in seg or len(_squash(p.text)) > 60:
+        return False
+    gap = r"\s*" if re.search(r"<(?:[\w.-]+:)?tab\b", seg) else r"\s{2,}"
+    return bool(re.search(rf"[가-힣)\]」』]{gap}\d{{1,3}}\s*$", p.text))
+
+
 def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, source: str = "") -> list[CutForm]:
     found: dict[str, CutForm] = {}
     order: list[str] = []
     for name, xml in sections.items():
         paras = _top_paragraphs(xml)
-        heads = []
+        heads, toc = [], []
         for idx, p in enumerate(paras):
             sq = _squash(p.text)
             m = _HEAD.match(sq)
             if not m:
                 continue
             if len(re.findall(r"[^\w\s](?:별지)?서식\d+", sq)) >= 2:  # 서식 목차 표 — 본문 아님
+                continue
+            if _toc_row(xml, p):  # 서식으로 시작하지 않되 앞 서식은 여기서 끝
+                toc.append(idx)
                 continue
             no, sub_no = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5) if m.group(i))
             heads.append((idx, no + (f"-{sub_no}" if sub_no else "")))
@@ -315,6 +328,7 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             heads = _butim_heads(paras, xml)
         for k, (idx, no) in enumerate(heads):
             end = heads[k + 1][0] if k + 1 < len(heads) else len(paras)
+            end = next((t for t in toc if idx < t < end), end)
             body = paras[idx:end]
             title = (page_title(xml[body[0].start:body[-1].end], heights, source) if heights else "") or _guess_title(body)
             title = re.sub(r"^[^\w\s]\s*붙\s*임\s*\d+\s*[^\w\s]\s*", "", title)  # '[붙임 5] 참여 인력 총괄표' → 제목만(11/23)

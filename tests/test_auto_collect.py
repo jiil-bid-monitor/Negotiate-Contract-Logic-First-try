@@ -293,3 +293,33 @@ def test_unknown_external_notices_rechecked(tmp_path, monkeypatch):
     assert [n.notice_no for n in got] == ["E1"]  # 찾는 공고만, 이미 받은 공고는 다시 안 찾음
     assert asked == [(datetime(2026, 12, 15), datetime(2026, 12, 21))]  # 가장 이른 게시일부터 이번 기간 앞까지
     assert pipeline._recheck_external(ApiConfig(service_key="k"), {"E1": "2026-12-15"}, datetime(2026, 12, 21), {"E1"}) == []
+
+
+def test_button_collect_also_rechecks_unknown_external(tmp_path, monkeypatch):
+    """버튼 수집(7일치)도 그 기간 전에 올라온 '자격 미확인' 나라장터 밖 공고를 다시 판정(12/22 — 12/15 게시 공고가 남았음)."""
+    import time
+
+    from nego import pipeline, qualify
+    from tests.test_company_pick import loader
+    from tests.test_webapp import FakePast
+    from webapp.collect import RESULT_FORMAT, Collector
+    from webapp.store import Store
+
+    got = {}
+
+    def fake_fetch(config, now=None, *a, **kw):
+        got.setdefault("recheck", kw.get("recheck"))  # 첫 호출 = 본 수집(뒤는 지난 게시분 확인 — 나라장터만)
+        return pipeline.Fetched([], {}, {}, pipeline.RunStats())
+
+    monkeypatch.setenv("TITLE_WATCH", "")
+    monkeypatch.setattr(pipeline, "fetch", fake_fetch)
+    store = Store(tmp_path / "s.sqlite3")
+    store.pool_add({"format": RESULT_FORMAT, "candidates": [
+        {"notice_no": "E1", "source": "한국전력공사", "posted_at": "2026-12-15 00:00:00", "deadline": "2099-01-01T00:00:00",
+         "qualification": {"missing": [], "parts": []}}]})
+    col = Collector(store, FakePast(), config_loader=loader("jiil"))
+    col.start(days=7, attachments=False, ai=False, categories=None)
+    while col.job.running:
+        time.sleep(0.05)
+    assert col.job.error is None, col.job.error
+    assert got["recheck"] == {"E1": "2026-12-15 00:00:00"}

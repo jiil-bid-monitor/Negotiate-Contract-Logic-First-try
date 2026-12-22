@@ -537,7 +537,9 @@ class Collector:
             log.info("앞 회사가 받은 공고 %d건으로 판정 (다시 받지 않음)", len(fetched.notices))
         else:
             fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True,
-                            recheck=shared.get("recheck") if shared is not None else None)
+                            # 버튼 수집(7일치)도 그 기간 전에 올라온 '자격 미확인' 공고를 다시 판정(12/22 — 12/15 게시 공고가 남았음)
+                            recheck=shared.get("recheck") if shared is not None
+                            else unknown_external(self.store.pool_cards(RESULT_FORMAT)))
             if shared is not None:
                 shared["fetched"] = fetched
             try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림

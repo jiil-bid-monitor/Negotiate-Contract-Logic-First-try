@@ -6711,3 +6711,26 @@ def test_seal_cell_name_next_to_colon_label(tmp_path: Path):
         (x0, _l, _h), = [s for s in _seal_spots("<hs:sec>" + body + "</hs:sec>", _Chars(header)) if s[0] is not None]
         (x1, _l, _h), = [s for s in _seal_spots(out, chars) if s[0] is not None]
         assert abs(x1 - x0) < 600, (label, x0, x1)
+
+
+def test_eval_page_sign_line_paren_slots_and_empty_total(tmp_path: Path):
+    """12/22 자체평가표 쪽: '회사명:    대표이사    (인)'(대표이사 뒤 ':'이 없어 줄 전체를 건너뜀) · '( )등급'·'( )명' · 점수를 하나도
+    못 넣었는데 합계 '0'. '( )건'은 비움."""
+    import datetime as _dt
+    from quantdocs.fill import fill_hwpx
+    from quantdocs.selfscore import SelfScore
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    rows = [["평가항목", "내용", "배점(20점)", "자체평가점수"], ["기업 신용평가 등급", "(     ) 등급", "3", ""],
+            ["사업 운영 인력 수", "(     ) 명", "7", ""], ["최근 5년간 사업수행 실적", "(     ) 건", "10", ""]]
+    total = [["합 계", "20점", ""]]
+    body = (_tbl([[_c(c, r, t) for c, t in enumerate(row)] for r, row in enumerate(rows)])
+            + _tbl([[_c(c, 0, t) for c, t in enumerate(total[0])]])
+            + p("회사명:                              대표이사                        (인)"))
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "신용평가등급": "BB+"}, staff=[{"이름": "가"}, {"이름": "나"}])
+    v.staff_pick_from_screen = True
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", v, self_scores=SelfScore([], v, _dt.date(2026, 12, 22)))
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    ts = [re.sub("[\ue000-\uf8ff]", "", x) for x in re.findall(r"<hp:t>(.*?)</hp:t>", out)]
+    assert "( BB+ ) 등급" in ts and "( 2 ) 명" in ts and "(     ) 건" in ts and "0" not in ts and "0 점" not in ts, ts
+    assert re.fullmatch(r"회사명: \(주\)가상 +대표이사  홍길동 +\(인\)", ts[-1]), ts[-1]

@@ -1637,7 +1637,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     return xml
 
 
-_PH = r"[○ｏoOㅇ◯0０](?: ?[○ｏoOㅇ◯0０]){1,}"  # 서명 줄 자리표시 '○○○'·'o o o'·'00회사 대표 000'(숫자 0 — 11/13)
+_PH = r"[○ｏoOㅇ◯0０](?:[ \u3000]*[○ｏoOㅇ◯0０]){1,}"  # 서명 줄 자리표시 '○○○'·'o o o'·'00회사 대표 000'(숫자 0 — 11/13), 사이 빈칸은 몇 개든(12/22 '○  ○  ○')
 
 
 def _block_colons(xml: str, cands: list, chars: "_Chars | None", cells: list[tuple[int, int]]) -> dict[int, float]:

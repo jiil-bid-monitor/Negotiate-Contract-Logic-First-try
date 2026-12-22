@@ -2335,8 +2335,13 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
         return edits
     out = {x[0]: x for x in edits}
     seen: set[str] = set()
-    for s, e, text in lines:
-        if _NOT_OUR_LINE.search(text):
+    pledge = bool(re.search(r"각\s*서|확\s*약\s*서|서\s*약\s*서", _text(xml)))  # 각서·확약서의 '기관명'은 입찰자(11/05)
+    company = _value("회사명", vault)
+    for i, (s, e, text) in enumerate(lines):
+        # 증명서 발급기관 서명란 — '위 사실을 증명함' 아래, '증명기관', (각서가 아닌 서식의) '기관명'
+        issuer = any(re.search(r"증\s*명\s*(?:함|합니다)", t) for _s, _e, t in lines[max(0, i - 3):i + 1]) \
+            or re.search(r"증\s*명\s*기\s*관", text) or (not pledge and re.search(r"기\s*관\s*명", text))
+        if _NOT_OUR_LINE.search(text) or issuer:
             continue
         # 도장 글 없이 '대표자 :'로 끝나는 줄은 앞에 다른 항목(':')이 있을 때만 — '3. 대 표 자 성 명 :' 한 줄(공동수급 협정 조문)은 그대로
         om = re.search(_REP_OPEN, text)
@@ -2354,6 +2359,12 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
             return m.group(1) + colon + (" " if colon else "  ") + _mark(name) + tail
 
         seg = _sub_t(cur, rx, put)
+        if seg == cur and rx == _REP_SIGN:  # '대표이사<탭>(인)' — 도장 글이 탭 너머 다른 조각이면 이름표 끝(탭 앞)에
+            seg = _sub_t(cur, r"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)$",
+                         lambda m: m.group(1) + (m.group(2) or "") + (" " if m.group(2) else "  ") + _mark(name) + " ")
+        if seg != cur and company:  # '업체명          대표이사 (인)' — 회사명 자리도 비었으면 같이
+            seg = _sub_t(seg, r"^(\s*(?:업\s*체\s*명|회\s*사\s*명|상\s*호)(?:\s*[:：])?)( {2,})(?=대\s*표)",
+                         lambda m: m.group(1) + " " + _mark(company) + " " * max(2, len(m.group(2)) - _seal_need(company) - 1))
         if seg != cur:
             seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
             out[s] = (s, out[s][1] if s in out else e, seg)

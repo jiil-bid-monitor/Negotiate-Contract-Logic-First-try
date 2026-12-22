@@ -6775,13 +6775,16 @@ def test_every_rep_signature_line_shape(tmp_path: Path, head):
     lines = [f"{head} {co}                    {lab}{colon}                    {seal}"
              for co in ("(주)가상", "") for lab in ("대표", "대표자", "대표이사", "대 표 이 사") for colon in ("", " :")
              for seal in ("(인)", "(서명)", "(서명 또는 날인)")]
-    body = "".join(p(x) + p("본문 " + str(i)) * 7 for i, x in enumerate(lines))
     missed = []
-    for i, line in enumerate(lines):
+    for line in lines:
         fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
-        out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
-        if "홍길동" not in out:
-            missed.append(line)
+        out = re.sub("[\\ue000-\\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
+        # 이름은 한 번, '대표' 뒤·도장 글 앞. 도장 글은 남고, 업체명·회사명·상호 자리가 비었으면 회사명도
+        ok = out.count("홍길동") == 1 and re.search(r"대\s*표[^()]*홍길동\s*\((?:인|서명)", out)
+        if head.replace(" :", "") in ("업체명", "회사명", "상호"):
+            ok = ok and "(주)가상" in out
+        if not ok:
+            missed.append((line, out))
     assert not missed, (len(missed), missed[:5])
 
 
@@ -6792,7 +6795,36 @@ def test_other_persons_rep_line_stays_blank(tmp_path: Path):
     p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
     v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
     for line in ("확인자 : ○○협회      대표자            (인)", "발급기관              대표이사            (인)", "대리인                대표            (인)",
-                 "공동수급체 구성원      대표자            (인)", "대표이사 ○○○     (인)", "주민대표            (인)"):
+                 "공동수급체 구성원      대표자            (인)", "대표이사 ○○○     (인)", "주민대표            (인)", "발주처              대표자            (인)",
+                 "증명기관            대표            (인)", "기관명 :            대표자            (인)"):
         fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
         out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
         assert "홍길동" not in out, (line, out)
+
+
+def test_rep_sign_line_with_tabs_cell_and_issuer(tmp_path: Path):
+    """12/22 서명 줄 규칙 — 탭으로 나뉜 '대표이사<탭>(인)', 테두리 표 칸 안 여러 문단(header 있음), '위 사실을 증명함' 아래는 비움."""
+    from quantdocs.fill import _Chars, _seal_spots, fill_hwpx, seal_wraps
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    plain = lambda x: re.sub("[\ue000-\uf8ff]", "", re.sub(r"<[^>]+>", "", x))
+    tab = '<hp:tab width="4000" leader="0" type="1"/>'
+    cell = ('<hp:p><hp:run><hp:tbl><hp:tr><hp:tc><hp:subList>' + p("붙임 : 산출내역서 1부") + p("      입찰자 : (주)가상                    대표이사                    (인)")
+            + p("조합 이사장 귀하") + '</hp:subList><hp:cellSz width="48000" height="9000"/></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>')
+    header = '<hh:head><hh:charPr id="0" height="1100"></hh:charPr><hh:paraPr id="0"><hh:align horizontal="LEFT"/></hh:paraPr></hh:head>'
+    for body, want in ((p(f"입찰자 : (주)가상{tab}대표이사{tab}(인)"), True), (cell, True),
+                       (p("위 사실을 증명함") + p("기 관 명              대표            (인)"), False)):
+        src = _mini_hwpx(tmp_path / "a.hwpx", body)
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", header)
+        fill_hwpx(src, tmp_path / "o.hwpx", v)
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        assert ("홍길동" in plain(out)) == want, plain(out)
+        if body == cell:
+            chars = _Chars(header)
+            before = "<hs:sec>" + cell + "</hs:sec>"
+            assert not seal_wraps(before, out, chars)
+            (x0, _l, _h), = _seal_spots(before, chars)
+            (x1, _l, _h), = _seal_spots(out, chars)
+            assert abs(x1 - x0) < 600, (x0, x1)

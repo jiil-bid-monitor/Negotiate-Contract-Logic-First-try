@@ -35,6 +35,7 @@ class FillReport:
     word_cells: set[int] = field(default_factory=set)  # 실적 표 글 칸 — 내어쓰기 없는 문단 모양으로(11/12 당진: 넘친 줄이 1.9cm 안쪽에서 시작)
     one_line: set[int] = field(default_factory=set)  # 한 줄에 맞춰 글자를 줄일 칸(cell.start) — 실적 금액(11/12 사용자 요청)
     seal_moved: list[str] = field(default_factory=list)  # 채운 뒤 '(인)' 자리가 원래 서식과 달라진 줄(그 앞 글) — 11/27 공통 검사
+    seal_wrapped: list[str] = field(default_factory=list)  # 그중 '(인)'이 다음 줄로 넘어간 줄(12/22 — 화면에 알림)
 
 
 def _spans(xml: str, tag: str, start: int = 0, end: int | None = None) -> list[tuple[int, int]]:
@@ -2479,12 +2480,13 @@ class _Chars:
                       for m in re.finditer(r'<(?:[\w.-]+:)?fontface\b[^>]*\blang="(\w+)"[^>]*>(.*?)</(?:[\w.-]+:)?fontface>', header, re.S)}
 
     def _block(self, cid: str) -> str:
-        """글자 모양 정의 — 채우면서 더한 사본(11pt·줄인 크기)이면 원래 모양에 그 크기를 넣은 것."""
+        """글자 모양 정의 — 채우면서 더한 사본(11pt·줄인 크기)이면 원래 모양에 그 크기를 넣고, 저장할 때처럼 좁은 자간은 푼 것
+        (12/22 — 원본 자간 -11로 재고 0으로 써서 '이운봉 (인)'의 (인)이 다음 줄로)."""
         if cid in self.blocks:
             return self.blocks[cid]
         for (orig, h, _f, _u), new in self.added.items():
             if new == cid and orig in self.blocks:
-                b = self.blocks[orig]
+                b = _untighten(self.blocks[orig])
                 return re.sub(r'\bheight="\d+"', f'height="{h}"', b, count=1) if h is not None else b
         return ""
 
@@ -3236,8 +3238,9 @@ def _seal_spots(xml: str, chars: "_Chars") -> list[tuple[float | None, str, int]
     return [(x, lab, h) for x, lab, h, _at, _al, _cid in _seal_spots_at(xml, chars)]
 
 
-def _seal_spots_at(xml: str, chars: "_Chars") -> list[tuple]:
-    """`_seal_spots`와 같고, 끝에 (도장 글이 시작하는 글자 자리, 문단 정렬, 그 글 조각 글자 모양 id)도."""
+def _seal_spots_at(xml: str, chars: "_Chars", tail: bool = True) -> list[tuple]:
+    """`_seal_spots`와 같고, 끝에 (도장 글이 시작하는 글자 자리, 문단 정렬, 그 글 조각 글자 모양 id)도.
+    tail=False면 줄 끝 빈칸은 너비에 안 셈(넘침 판정 — 끝 빈칸은 줄을 안 넘김)."""
     cells = _all_spans(xml, "tc")
     out = []
     for ps, pe in _all_spans(xml, "p"):
@@ -3270,7 +3273,12 @@ def _seal_spots_at(xml: str, chars: "_Chars") -> list[tuple]:
         if line_w is None:
             out.append((None, label, h, ps + hit, align0, seal_cid))
             continue
-        tw, _c = _prefix_width(lead + para[line_s:line_e], chars)
+        line = para[line_s:line_e]
+        while not tail:
+            line, cut = re.subn(r" +((?:<[^>]*>)*)$", r"\1", line)
+            if not cut:
+                break
+        tw, _c = _prefix_width(lead + line, chars)
         align, left, intent, right = chars.geom(pm.group(1)) if pm else ("LEFT", 0, 0, 0)
         ind = max(intent, 0) if line_s == open_end else max(-intent, 0)  # 첫 줄은 들여쓰기, 다음 줄은 내어쓰기
         start = left + ind
@@ -3340,13 +3348,20 @@ def restore_seals(before: str, after: str, chars: "_Chars | None") -> str:
         a = _seal_spots_at(after, chars)
         if len(a) != len(b):
             return after
-        fixes = []
+        fixes, room = [], {}
         for (xb, _lb, _hb, _pb, _ab, _cb), (xa, _la, _ha, at, align, cid) in zip(b, a):
             if xb is None or xa is None or align not in ("LEFT", "JUSTIFY", "DISTRIBUTE", "CENTER"):
                 continue
             sp = chars.char_width(cid, " ")
             if sp <= 0 or abs(xa - xb) <= sp * 0.6:
                 continue
+            line_w = _line_width(after, at, _all_spans(after, "tc"))
+            if line_w is not None:
+                seal = _SEAL_RX.match(after[at:after.find("<", at)])
+                pm = re.match(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', after[max(after.rfind("<hp:p ", 0, at), 0):])
+                right = chars.geom(pm.group(1))[3] if pm else 0
+                seal_w = sum(chars.char_width(cid, ch) for ch in (seal.group(0) if seal else ""))
+                room[at] = max(0, int((line_w - right - xa - seal_w - sp * 0.5) // sp))  # 어림 오차 몫 빈칸 반 칸
             fixes.append((at, int(round((xa - xb) / sp)), align == "CENTER"))
         if not fixes:
             return after
@@ -3368,6 +3383,10 @@ def restore_seals(before: str, after: str, chars: "_Chars | None") -> str:
                     tail = tail[:seal_end] + " " * k + tail[seal_end:] if seal_end else tail + " " * k
             else:  # 왼쪽으로 갔음 — 앞 빈칸을 늘림
                 k = -k
+                if not center:  # 늘려서 (인)이 줄을 넘지 않게(12/22 — 줄바꿈 금지가 원래 자리보다 먼저)
+                    k = min(k, room.get(at, k))
+                    if k <= 0:
+                        continue
                 head = head + " " * k
                 if center:
                     cut = min(k, trail)
@@ -3390,22 +3409,44 @@ def seal_moves(before: str, after: str, chars: "_Chars | None") -> list[str]:
             if xb is not None and xa is not None and abs(xa - xb) > max(hb, ha) * 1.2]
 
 
-def _seal_keep(cell: str, name: str, chars: "_Chars") -> tuple[str, int] | None:
+def seal_wraps(before: str, after: str, chars: "_Chars | None") -> list[str]:
+    """원래는 한 줄이던 '(인)' 줄이 채운 뒤 줄을 넘는 것(그 앞 글) — '(인)'은 절대 줄바꿈 안 됨(11/25). 자리 비교(`seal_moves`)는
+    넘친 줄을 건너뛰므로 따로 봄(12/22)."""
+    if chars is None:
+        return []
+    b, a = _seal_spots_at(before, chars, tail=False), _seal_spots_at(after, chars, tail=False)
+    if len(a) != len(b):
+        return []
+    return [y[1] or x[1] for x, y in zip(b, a) if x[0] is not None and y[0] is None]
+
+
+def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0) -> tuple[str, int] | None:
     """'(인)'만 있던 표 칸에 이름을 넣을 때 '(인)'을 원래 자리에 두는 (문단 모양 id, 이름 뒤 빈칸 수) — 왼쪽 정렬 + 왼쪽 여백 사본으로
     이름이 (인) 바로 앞 두 칸에서 끝나게(11/27 사용자 '원래 자리로' — 11/11 '(인)은 칸 오른쪽 끝'·11/04 '가운데 정렬'을 대체).
-    이름이 들어갈 자리가 모자라면 왼쪽 끝에서 시작(그때는 (인)이 조금 밀리고 공통 검사가 알림). 칸 너비·글자 모양을 모르면 None."""
+    **'(인)'은 절대 줄바꿈 안 됨(11/25)이 원래 자리보다 먼저** — 원래 자리에 두면 칸을 넘을 땐 왼쪽으로 당김(12/22).
+    이름·빈칸·도장 글은 실제로 쓰는 모양(좁은 자간은 0)으로 잼. 칸 너비·글자 모양을 모르면 None."""
     spots = _seal_spots(cell, chars)
     pm = re.search(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', cell)
     run = re.search(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', cell)
     if not spots or spots[0][0] is None or not pm or not run:
         return None
     cid = run.group(1)
-    scale = max(1.0, FILL_HEIGHT / max(1, chars.height(cid)))  # 채운 글은 11pt
-    space = chars.char_width(cid, " ") * scale
+    scale = max(FILL_HEIGHT, label_h) / max(1, chars.height(cid))  # 채운 글은 11pt, 이름표가 크면 이름표 크기(_fill_variant)
+    tag = _spacing_tag(chars._block(cid))
+    hangul = re.search(r'hangul="(-?\d+)"', tag.group(0)) if tag else None
+    if hangul and int(hangul.group(1)) < TIGHT_SPACING:  # 채운 글은 좁은 자간을 풀어 씀
+        scale /= 1 + int(hangul.group(1)) / 100
+    width = lambda text: sum(chars.char_width(cid, ch) for ch in text) * scale
+    space = width(" ")
     if space <= 0:
         return None
     gap = 2
-    margin = spots[0][0] - sum(chars.char_width(cid, ch) for ch in name) * scale - gap * space
+    margin = spots[0][0] - width(name) - gap * space
+    area = _line_width(cell, pm.start(), [(0, len(cell))])
+    if area is not None:
+        seal = re.sub(r"<[^>]+>", "", "".join(re.findall(r"<(?:[\w.-]+:)?t\b[^>/]*>(.*?)</(?:[\w.-]+:)?t>", cell, re.S))).strip()
+        right = chars.geom(pm.group(1))[3]
+        margin = min(margin, area - right - width(name + seal) - (gap + 0.5) * space)  # 어림 오차 몫 빈칸 반 칸
     return chars.left_at(pm.group(1), max(0, int(round(margin)))), gap
 
 
@@ -4497,7 +4538,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             first = rep_nm
                             if not target.blank:
                                 seal_text = target.text.strip()
-                                keep = _seal_keep(xml[target.start:target.end], rep_nm, chars) if chars is not None else None
+                                keep = _seal_keep(xml[target.start:target.end], rep_nm, chars, _label_face(xml, target, chars)[1]) if chars is not None else None
                                 first = f"{rep_nm}{' ' * (keep[1] if keep else 3)}{seal_text}"
                                 if keep:  # '(인)'은 원래 자리(11/27)
                                     para_override[target.start] = keep[0]
@@ -4647,7 +4688,11 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             edits.append((target, None, seg))
                             rep.filled.append(f"{_sq(c.text)} {value} · 대표자 {_value('대표자', vault)}")
                         elif seg is not None:
-                            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>/]*>)", lambda m: m.group(1) + _mark(value) + "   ", seg, count=1)
+                            # 끼운 회사명만큼 앞 빈칸을 빼 '대표자 :'와 '(인)'은 제자리(12/22 — 빈칸 35개 앞에 회사명을 더해 '(인)'이 넘침)
+                            need = _seal_need(value)
+                            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>/]*>)( *)",
+                                         lambda m: m.group(1) + _mark(value) + " " * (max(1, len(m.group(2)) - need) if len(m.group(2)) > 3 else 3),
+                                         seg, count=1)
                             edits.append((target, None, seg))
                             rep.filled.append(f"{_sq(c.text)} → {value} · 대표자 {_value('대표자', vault)}")
                         continue
@@ -4657,7 +4702,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         seal_text = target.text.strip()
                         # (11/27 사용자 '원래 자리로') '(인)'은 원래 서식 자리 그대로 — 이름은 그 바로 앞에(11/11 '(인)은 칸 오른쪽 끝'·
                         # 11/04 '가운데 정렬'을 대체). 칸 너비를 모르면 예전처럼 이름 뒤 빈칸 셋.
-                        keep = _seal_keep(xml[target.start:target.end], value, chars) if chars is not None else None
+                        keep = _seal_keep(xml[target.start:target.end], value, chars, _label_face(xml, target, chars)[1]) if chars is not None else None
                         gap = keep[1] if keep else None
                         value = f"{value}{' ' * (gap or 3)}{seal_text}"
                         if keep:
@@ -4898,6 +4943,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                 xml = restore_seals(orig_sec, xml, chars)  # 어긋난 '(인)'은 앞 빈칸으로 원래 자리에(11/27)
                 xml = _shrink_seal_values(orig_sec, xml, chars)  # 빈칸이 모자라면 그 줄의 채운 값 글자를 줄여서(11/27)
                 rep.seal_moved += seal_moves(orig_sec, xml, chars)  # 그래도 남은 줄은 알림(11/27 공통 검사)
+                rep.seal_wrapped += seal_wraps(orig_sec, xml, chars)
             data = xml.encode("utf-8")
         out_entries[name] = data
     if chars is not None:

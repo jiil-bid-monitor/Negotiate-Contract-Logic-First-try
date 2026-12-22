@@ -65,6 +65,7 @@
     #quals td:nth-child(4):empty { display:none }
     #quals td[colspan] { grid-column:1 / -1 }
   }
+  #cancel { padding:8px 16px; font-size:inherit }
   button.ghost { background:transparent; color:var(--accent); border:1px solid var(--line); padding:5px 12px; font-size:13px }
   #staff td.chk, #staff th.chk { text-align:center; width:48px } #staff input { width:18px; height:18px; accent-color:var(--accent) }
   #staff tr.off td { color:var(--mute) }
@@ -84,6 +85,7 @@
     <div class="row">
       <input id="no" placeholder="공고번호" autocomplete="off">
       <button id="go">불러오기</button>
+      <button id="cancel" class="ghost" hidden>취소</button>
       <span id="status" class="muted"></span>
     </div>
     <p id="meta" class="muted"></p>
@@ -191,8 +193,16 @@ $("#go").onclick = async () => {
   if (!no) return;
   $("#go").disabled = true; $("#result").classList.add("hide"); $("#dl").classList.add("hide");
   PHASE = "#status"; $("#bstatus").innerHTML = "";
-  try { JOB = (await api("/api/analyze", {no})).id; poll(); }
-  catch (e) { $("#status").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#go").disabled = false; }
+  clearTimeout(timer); const run = ++RUN; $("#cancel").hidden = false;
+  try { const id = (await api("/api/analyze", {no})).id; if (run !== RUN) return; JOB = id; poll(); }
+  catch (e) { if (run !== RUN) return; $("#status").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#go").disabled = false; $("#cancel").hidden = true; }
+};
+// 불러오는 중 '취소'(12/22 사용자 — 공고번호를 잘못 넣었을 때 바로 다시): 늦게 오는 답은 RUN이 달라 버림
+let RUN = 0;
+$("#cancel").onclick = () => {
+  RUN++; clearTimeout(timer);
+  $("#cancel").hidden = true; $("#go").disabled = false; $("#status").innerHTML = "";
+  $("#no").focus(); $("#no").select();
 };
 $("#build").onclick = async () => {
   $("#build").disabled = true; $("#dl").classList.add("hide");
@@ -203,13 +213,16 @@ $("#build").onclick = async () => {
 
 function poll() {
   clearTimeout(timer);
+  const run = RUN;
   timer = setTimeout(async () => {
-    let j; try { j = await api("/api/job/" + JOB); } catch (e) { $("#status").textContent = e.message; return; }
+    let j; try { j = await api("/api/job/" + JOB); }
+    catch (e) { if (run === RUN) { $("#status").textContent = e.message; $("#go").disabled = false; $("#cancel").hidden = true; } return; }
+    if (run !== RUN) return;
     const busy = j.state === "running" || j.state === "building";
     // 상태 글은 누른 단계(불러오기/만들기) 자리에 — 만들기가 끝나면(built) 만들기 옆 돌던 표시를 '완료'로 바꿈(11/04)
     const where = PHASE;
     if (busy) { $(where).innerHTML = `<span class="spin"></span> ${esc(j.step || "진행 중")}`; return poll(); }
-    $("#go").disabled = false; $("#build").disabled = false;
+    $("#go").disabled = false; $("#build").disabled = false; $("#cancel").hidden = true;
     if (j.state === "error") { $(where).innerHTML = `<span class="err">${esc(j.error)}</span>`; if (where === "#status") return; }
     else $(where).innerHTML = j.state === "built"   // 만들기 경고(⚠ 통합서식을 만들지 못함 등)는 '완료' 옆에 붉게(11/13)
       ? `<span class="ok">완료</span>` + (j.warnings || []).map(w => `<div class="err">${esc(w)}</div>`).join("") : "";

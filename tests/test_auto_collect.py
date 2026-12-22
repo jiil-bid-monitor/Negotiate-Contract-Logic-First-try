@@ -323,3 +323,24 @@ def test_button_collect_also_rechecks_unknown_external(tmp_path, monkeypatch):
         time.sleep(0.05)
     assert col.job.error is None, col.job.error
     assert got["recheck"] == {"E1": "2026-12-15 00:00:00"}
+
+
+def test_import_once_and_iter_runs(tmp_path):
+    """서버 PC가 같은 결과를 겹쳐 보내도 한 번만 저장, 지난 결과는 한 회씩 읽음(12/22 — NAS 메모리 2GB 가까이 참)."""
+    import threading
+
+    from webapp.store import Store
+
+    store = Store(tmp_path / "s.sqlite3")
+    store.save_run("2026-12-22T09:00:00", {"auto": "09:00"}, {"candidates": []}, finished_at="2026-12-22T09:03:00")
+    done = []
+    threads = [threading.Thread(target=lambda: done.append(store.import_run(
+        "2026-12-22T10:05:38", "2026-12-22T11:20:19", {"days": 7}, {"candidates": [{"notice_no": "A"}]}))) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(d is None for d in done) == [False, True, True, True]  # 넷 중 하나만 저장
+    runs = store.iter_runs(10)
+    assert next(runs)["params"] == {"days": 7}  # 최신부터
+    assert [r["params"] for r in runs] == [{"auto": "09:00"}]

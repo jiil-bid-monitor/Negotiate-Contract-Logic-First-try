@@ -6383,3 +6383,41 @@ def test_split_run_signer_and_phone_email_line(tmp_path: Path):
     # 값이 빈칸보다 넓어도 다음 이름표 자리는 그대로
     before = re.sub(r"<[^>]+>", "", re.findall(r"<hp:p\b.*?</hp:p>", body, re.S)[1])
     assert lines[1].index("법인") == before.index("법인"), (lines[1], before)
+
+
+def test_filling_same_however_text_is_split(tmp_path: Path):
+    """12/22 근본 원인: 밑줄·글꼴이 바뀌는 곳마다 글 조각이 나뉘어도 채운 결과가 같아야 함 — 서명·연락처 줄 모양을 모든 글자 경계에서 둘로 나눠 확인.
+    **서명·이름표 규칙을 고치거나 더할 때 그 줄 모양을 여기에 넣을 것.**"""
+    from quantdocs.fill import fill_hwpx
+
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "이메일": "a@b.co", "전화번호": "033-000-0000", "팩스번호": "033-000-0001",
+            "주소": "강원특별자치도 정선군"}
+    lines = ["업 체 명 :", "대 표 자 :            (인)", "주    소 :           전화번호 :", "서 약 자            (인)",
+             "대표자                      (서명)", "서약자 :          대    표 :          (서명 또는 날인)", "업체명 :          대표자 :          (인)",
+             "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
+             "○○○업체 대표자 :      ○○○ (인)"]
+
+    def filled(parts):
+        body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
+        fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info=info))
+        sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        return re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)[0]))
+
+    for line in lines:
+        whole = filled([line])
+        assert whole != re.sub(r"\s+", "", line), line  # 채워지는 줄이어야 비교가 뜻이 있음
+        for i in range(1, len(line)):
+            if line[i] != line[i - 1]:
+                assert filled([line[:i], line[i:]]) == whole, (line[:i], line[i:])
+
+
+def test_edit_t_keeps_pieces_and_tabs():
+    """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
+    from quantdocs.fill import _edit_t, _sub_t
+
+    seg = '<hp:p><hp:run charPrIDRef="0"><hp:t>대표자</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t>      (서명)</hp:t></hp:run></hp:p>'
+    out = _sub_t(seg, r"(대표자)( {3,})", lambda m: m.group(1) + "  홍길동   ")
+    assert "<hp:t>대표자</hp:t>" in out and "<hp:t>  홍길동   (서명)</hp:t>" in out
+    tab = '<hp:p><hp:run><hp:t>상호</hp:t><hp:tab/><hp:t>대표자</hp:t></hp:run></hp:p>'
+    seen = []
+    assert _edit_t(tab, lambda m: seen.append(m.group(2)) or m.group(2)) == tab and seen == ["상호", "대표자"]

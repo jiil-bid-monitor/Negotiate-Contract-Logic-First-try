@@ -17,6 +17,7 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from types import SimpleNamespace
 from xml.sax.saxutils import escape, unescape
@@ -73,6 +74,103 @@ def _all_spans(xml: str, tag: str) -> list[tuple[int, int]]:
     return sorted(out)
 
 
+# ── 글 조각(<hp:t>) 고치기 — 값을 써넣는 곳은 모두 이 함수를 씀(12/22 사용자 '근본 원인 고치기') ──────────
+# 한글은 눈에 한 줄이어도 밑줄·글꼴이 바뀌는 곳마다 글 조각이 나뉨. 판단은 문단 전체 글로 하면서 쓰기는 조각 하나 안에서만 해,
+# '대표자' + 밑줄 '      (서명)'처럼 이름표와 빈칸이 나뉘면 못 넣었음 → 문단의 조각을 이어 붙여 규칙에 주고, 바뀐 글자만 원래 조각에 되돌림.
+_T_TOKEN = re.compile(r"<(/?)(?:[\w.-]+:)?(p|t)\b[^>]*?(/?)>")
+_PIECE_TOKEN = re.compile("\ue000.*?\ue001|<[^>]*>|&#?\\w+;|.", re.S)  # 채운 값·태그·문자 참조는 한 덩어리
+
+
+_SAME_LINE = re.compile(r"(?:\s*</?(?:[\w.-]+:)?(?:t|run)\b[^>]*>)*\s*")
+
+
+class _Joined:
+    """문단의 글 조각을 이어 붙인 것 — 정규식 match처럼 group(2) = 글, group(1)·(3) = 빈 글."""
+
+    def __init__(self, body: str, start: int, end: int):
+        self.body, self._start, self._end = body, start, end
+
+    def group(self, i: int = 0) -> str:
+        return self.body if i in (0, 2) else ""
+
+    def start(self, i: int = 0) -> int:
+        return self._start
+
+    def end(self, i: int = 0) -> int:
+        return self._end
+
+
+def _split_back(olds: list[str], new: str) -> list[str]:
+    """이어 붙인 글을 고친 결과 new를 원래 조각 수로 나눔 — 그대로인 글자는 제 조각에, 새 글자는 바꾼 자리의 조각에."""
+    old, owner = [], []
+    for i, piece in enumerate(olds):
+        toks = _PIECE_TOKEN.findall(piece)
+        old += toks
+        owner += [i] * len(toks)
+    toks = _PIECE_TOKEN.findall(new)
+    out: list[list[str]] = [[] for _ in olds]
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, old, toks, autojunk=False).get_opcodes():
+        if op == "equal":
+            for i, j in zip(range(i1, i2), range(j1, j2)):
+                out[owner[i]].append(toks[j])
+        elif j2 > j1:
+            if op == "replace":
+                at = owner[i1]
+            else:  # 끼워 넣기 — 조각 경계면 빈칸 쪽 조각(이름표 끝이 아니라 그 뒤 빈칸·밑줄 조각)
+                left = owner[i1 - 1] if i1 else owner[0]
+                right = owner[i1] if i1 < len(old) else owner[-1]
+                at = right if left != right and old[i1] == " " and old[i1 - 1] != " " else left
+            out[at] += toks[j1:j2]
+    return ["".join(x) for x in out]
+
+
+def _edit_t(seg: str, fn) -> str:
+    """seg 안 문단마다 맞닿은 글 조각을 이어 붙여 fn(match)에 주고(돌려준 글이 새 글), 바뀐 것을 조각에 되돌려 씀."""
+    paras: list[list[tuple[int, int]]] = []
+    stack: list[list[tuple[int, int]]] = [[]]
+    open_t = None
+    for m in _T_TOKEN.finditer(seg):
+        close, tag, selfclose = m.groups()
+        if selfclose:
+            continue
+        if tag == "t":
+            if not close:
+                open_t = m.end()
+            elif open_t is not None:
+                stack[-1].append((open_t, m.start()))
+                open_t = None
+        elif not close:
+            stack.append([])
+        elif len(stack) > 1:
+            paras.append(stack.pop())
+    paras += stack
+    edits: list[tuple[int, int, str]] = []
+    chains: list[list[tuple[int, int]]] = []
+    for spans in paras:
+        for i, span in enumerate(spans):
+            # 탭·그림·조판 부호 너머는 잇지 않음 — 글자 모양만 바뀌어 맞닿은 조각만(눈에 떨어져 있는 글이 붙어 읽히지 않게)
+            if i and _SAME_LINE.fullmatch(seg, spans[i - 1][1], span[0]):
+                chains[-1].append(span)
+            else:
+                chains.append([span])
+    for spans in sorted(chains, key=lambda x: x[0]):
+        olds = [seg[a:b] for a, b in spans]
+        body = "".join(olds)
+        new = fn(_Joined(body, spans[0][0], spans[-1][1]))
+        if new == body:
+            continue
+        parts = [new] if len(olds) == 1 else _split_back(olds, new)
+        edits += [(a, b, part) for (a, b), old, part in zip(spans, olds, parts) if part != old]
+    for a, b, part in sorted(edits, reverse=True):
+        seg = seg[:a] + part + seg[b:]
+    return seg
+
+
+def _sub_t(seg: str, pattern: str, repl) -> str:
+    """문단 글(조각을 이어 붙인 것)에서 처음 한 곳 바꿈."""
+    return _edit_t(seg, lambda m: re.sub(pattern, repl, m.group(2), count=1))
+
+
 def _text(seg: str) -> str:
     """칸·문단의 글. 글 안 태그(<hp:fwSpace/>·<hp:tab/> 등)는 빈칸으로(11/04: '상호<fwSpace/>또는 법인명' 이름표를 못 알아봄)."""
     raw = "".join(re.findall(r"<(?:[\w.-]+:)?t\b[^>]*>(.*?)</(?:[\w.-]+:)?t>", seg, flags=re.S))
@@ -96,7 +194,6 @@ _FILL_HINT = re.compile(r"(?:[가-힣()·/]{2,20}(?:기재|기입|입력|작성|
 
 # 이름표 뒤에 끼워 넣은 값 표시(11/05 사용자 결정: 채운 글은 11pt) — 섹션을 다 채운 뒤 _apply_marks가 그 값만 11pt 글자 모양으로 떼어 냄
 _VS, _VE = "\ue000", "\ue001"
-_UL = "\ue002"  # 값 앞 표시: 밑줄 빈칸에 넣는 값 — 채운 글자 모양에서도 밑줄을 남김
 
 
 def _mark(value: str) -> str:
@@ -244,7 +341,7 @@ def _fill_inline(seg: str, vault, loose: bool = False) -> tuple[str, list[str]]:
                     grow[0] -= int(tw.group(1))
                     out[i] = ""
         return m.group(1) + "".join(out) + m.group(3)
-    new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, seg, flags=re.S)
+    new = _edit_t(seg, fill_t)
     if done:
         new = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new, flags=re.S)
     return new, done
@@ -268,7 +365,7 @@ def _agent_contact(seg: str, tel: str, mob: str) -> str:
             if value:
                 body[i] = x[:mm.start()] + f"{mm.group('lab')}{mm.group('colon')} {_mark(value)}"
         return m.group(1) + "".join(body) + m.group(3)
-    new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, seg, flags=re.S)
+    new = _edit_t(seg, fill_t)
     if new != seg:
         new = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new, flags=re.S)
     return new
@@ -992,7 +1089,6 @@ def _after_colon(seg: str, value: str, seal: bool, chars: "_Chars | None" = None
     """문단(또는 한 문단짜리 칸) 글 속 첫 쌍점 뒤에 값. 쌍점이 없으면 맨 끝 글 뒤에 ' : 값'. 못 넣으면 None."""
     ts = list(re.finditer(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", seg, re.S))
     hit = next((t for t in ts if re.search(r"[:：]", re.sub(r"<[^>]*>", "", t.group(2)))), None)
-    need_cut = 0
     if hit is None:
         if not ts:
             return None
@@ -1016,30 +1112,17 @@ def _after_colon(seg: str, value: str, seal: bool, chars: "_Chars | None" = None
             # (11/20 사용자 결정: ':' 자리는 지킨 채 값 뒤 오른쪽 빈칸을 줄임) 이름과 (인) 사이는 한 칸까지 줄이고, 그래도 모자라면 줄 끝 빈칸에서 뺌
             short.append(max(0, need + 1 - room) if seal else 0)
             return f"{mm.group(2)} {_mark(value)}" + " " * max(1 if seal else 0, room - need)
-        last = hit
         exact = [_exact_need(seg[:hit.start(2)], value, chars) if seal else None]
-        body = re.sub(r"(<[^>]*>)|([:：])( *)", put, hit.group(2))
-        # (11/16 사용자 지적: '대 표 자:' 줄만 ':'가 왼쪽으로 — 기본 서식의 ':' 자리는 절대 옮기지 말 것) 빈칸이 모자라도 줄 앞 들여쓰기
-        # 빈칸은 줄이지 않음 — 대신 '(인)' 뒤 줄 끝 빈칸을 그만큼 줄임(같은 글 조각, 모자라면 뒤 글 조각들의 빈칸도 — 11/20 (인)이 다음 줄로 넘어감)
-        need_cut = short[0] if short else 0
-        if need_cut:
-            tail = len(body) - len(body.rstrip(" "))
-            cut = min(tail, need_cut)
-            body = body[:len(body) - cut] if cut else body
-            need_cut -= cut
+
+        def whole(m):
+            body = re.sub(r"(<[^>]*>)|([:：])( *)", put, m.group(2))
+            # (11/16 사용자 지적: '대 표 자:' 줄만 ':'가 왼쪽으로 — 기본 서식의 ':' 자리는 절대 옮기지 말 것) 빈칸이 모자라도 줄 앞 들여쓰기
+            # 빈칸은 줄이지 않음 — 대신 '(인)' 뒤 줄 끝 빈칸을 그만큼 줄임(11/20 (인)이 다음 줄로 넘어감)
+            cut = min(len(body) - len(body.rstrip(" ")), short.pop()) if short else 0
+            return body[:len(body) - cut] if cut else body
+        seg = _edit_t(seg, whole)
+        return re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
     after = seg[last.end(2):]
-    if hit is not None and need_cut:
-        def trim(mm):
-            nonlocal need_cut
-            inner = mm.group(2)
-            if not need_cut:
-                return mm.group(0)
-            keep = inner.rstrip(" ")
-            spaces = len(inner) - len(keep)
-            cut = min(spaces, need_cut)
-            need_cut -= cut
-            return mm.group(1) + inner[:len(inner) - cut] + mm.group(3)
-        after = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", trim, after, flags=re.S)
     seg = seg[:last.start(2)] + body + after
     return re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
 
@@ -1454,7 +1537,7 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
             parts[i] = body
         body = "".join(parts)
         return m.group(1) + body + m.group(3)
-    new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, seg, flags=re.S)
+    new = _edit_t(seg, fill_t)
     if done:
         new = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new, flags=re.S)
     return new, done
@@ -1542,7 +1625,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
                     body = body[:at] + " " + _mark(vals[key]) + " " * max(3, room - need) + body[lm.end(3):]
                     done.add(key)
                 return tm.group(1) + body + tm.group(3)
-            new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_t, seg, flags=re.S)
+            new = _edit_t(seg, put_t)
             if new != seg:
                 new = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new, flags=re.S)
         if new != seg:
@@ -1707,7 +1790,7 @@ def _sign_slots(seg: str, text: str, vault):
         if name and not st["n"]:
             body = put(body, rep_pats, name, "n")
         return mm.group(1) + body + mm.group(3)
-    out = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", each, seg, flags=re.S)
+    out = _edit_t(seg, each)
     # 회사 자리도 서약자 등 이름표도 없는 '대표이사 ○○○ (인)'은 봉투 예시라 그대로(11/04 결정)
     if out == seg or not (st["c"] or re.match(rf"\s*{_SIGNER_ANY}", text)):
         return None
@@ -1827,8 +1910,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         # 본문 '당사는 서울특별시에서 시행하는            계약업체로서'의 빈칸 = 공고명(11/13 사용자 요청, 별지서식 24)
         if not sign_only and _value("_title", vault) and re.search(r"(?:시행|발주)하는\s{5,}(?:계약업체|사업|용역|공사)", text):
             title = _value("_title", vault)
-            seg, k = re.subn(r"((?:시행|발주)하는)( {5,})", lambda mm: f"{mm.group(1)} {_mark(title)} ", xml[s:e], count=1)
-            if k:
+            seg = _sub_t(xml[s:e], r"((?:시행|발주)하는)( {5,})", lambda mm: f"{mm.group(1)} {_mark(title)} ")
+            if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
                 rep.filled.append(f"본문 사업명 빈칸 → {title[:40]}")
@@ -1853,8 +1936,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                                       body, count=1)
                     st[key] = bool(k)
                 return mm.group(1) + body + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", lambda mm, st={"c": False, "n": False}: put3(mm, st),
-                         xml[s:e], flags=re.S)
+            seg = _edit_t(xml[s:e], lambda mm, st={"c": False, "n": False}: put3(mm, st))
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -1876,8 +1958,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                                       lambda m2: f"{m2.group(1)} {_mark(name)}" + " " * max(1, len(m2.group(2)) - _seal_need(name) - 1), body, count=1)
                     state["n"] = bool(k)
                 return mm.group(1) + body + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", lambda mm, st={"c": False, "n": False}: put_two(mm, st),
-                         xml[s:e], flags=re.S)
+            seg = _edit_t(xml[s:e], lambda mm, st={"c": False, "n": False}: put_two(mm, st))
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -1903,17 +1984,11 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             name = _value("대표자", vault)
             gap = bare.group(2)
 
-            def put_name(mm, done=[], seen=[""]):
+            def put_name(mm, done=[]):
                 body = mm.group(2)
                 if done:
                     return mm.group(0)
-                before = re.sub(r"<[^<>]*>", "", seen[0])
-                seen[0] += body
                 m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:(?:\s|<[^<>]*/>)*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?)(?:\s*\(\s*대\s*표\s*(?:자|이\s*사)?\s*\))?(?:\s*[:：])?)( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
-                split = m2 is None
-                if not m2 and _sq(before) == _sq(bare.group(1)):
-                    # 이름표와 빈칸이 다른 글자 조각 — '대표자' + 밑줄 '      (서명)'(12/22 당인리 청렴서약)
-                    m2 = re.match(r"()( {3,})", body)
                 if not m2:
                     return mm.group(0)
                 done.append(1)
@@ -1932,9 +2007,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     lead = len(head) - len(head.lstrip(" "))
                     head = head[min(lead, cut):]
                 # 쌍점 뒤면 ': 이름'(값은 ':' 바로 옆 — 12/03 안전보건관리 준수 서약서 '대표자 :      인')
-                body = head + (" " if (before if split else head).rstrip().endswith((":", "：")) else "  ") + _mark((_UL if split else "") + name) + " " * max(1, room - need) + tail
+                body = head + (" " if head.rstrip().endswith((":", "：")) else "  ") + _mark(name) + " " * max(1, room - need) + tail
                 return mm.group(1) + body + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_name, xml[s:e], flags=re.S)
+            seg = _edit_t(xml[s:e], put_name)
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -1962,7 +2037,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     lead = len(body) - len(body.lstrip(" "))
                     body = body[min(lead, cut):]
                 return mm.group(1) + body + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_pre, xml[s:e], flags=re.S)
+            seg = _edit_t(xml[s:e], put_pre)
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -1980,7 +2055,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     body = re.sub(r"\(주\)( {3,})", lambda m2: _mark(corp) + " " * max(3, len(m2.group(1)) - _seal_need(corp) + 3), body, count=1)
                     body = re.sub(r"(성\s*명\s*[:：])( {3,})", lambda m2: f"{m2.group(1)} {_mark(name)}" + " " * max(1, len(m2.group(2)) - _seal_need(name) - 1), body, count=1)
                     return mm.group(1) + body + mm.group(3)
-                seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, xml[s:e], flags=re.S)
+                seg = _edit_t(xml[s:e], fill_t)
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 → {corp} 대표자 성명 {name}")
@@ -2004,7 +2079,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 g2 = " " * max(2, len(m2.group(4)) - _span(name) - 1)
                 body = (m2.group(1) + (" " + _mark(company) if company else "") + g1 + m2.group(3) + " " + _mark(name) + g2 + m2.group(5))
                 return mm.group(1) + body + mm.group(3)
-            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", two, xml[s:e], flags=re.S)
+            seg = _edit_t(xml[s:e], two)
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -2034,7 +2109,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         co_only = _CO_PH_ONLY.fullmatch(text)
         if co_only and _value("회사명", vault):
             company = _value("회사명", vault)
-            seg = re.sub(rf"{_PH}\s*(?:회\s*사|업\s*체)", lambda mm: _mark(company), xml[s:e], count=1)
+            seg = _sub_t(xml[s:e], rf"{_PH}\s*(?:회\s*사|업\s*체)", lambda mm: _mark(company))
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -2045,9 +2120,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         co_word = re.fullmatch(rf"\s*{signer}\s*({_PH}\s*사|제\s*안\s*업\s*체\s*명)\s+대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?\s*(?:{_PH}|[가-힣]{{2,4}})\s*(?:{_SEAL_TAIL}|[(（]서명[^()（）]*[)）])?\s*", text)
         if co_word and _value("회사명", vault):
             company, name = _value("회사명", vault), _value("대표자", vault)
-            seg = re.sub(rf"{_PH}\s*사(?=\s)|제\s*안\s*업\s*체\s*명", lambda mm: _mark(company), xml[s:e], count=1)
+            seg = _sub_t(xml[s:e], rf"{_PH}\s*사(?=\s)|제\s*안\s*업\s*체\s*명", lambda mm: _mark(company))
             if name:
-                seg = re.sub(rf"(대\s*표(?:\s*자|\s*이\s*사)?(?:\s*[:：])?\s*){_PH}", lambda mm: mm.group(1) + _mark(name), seg, count=1)
+                seg = _sub_t(seg, rf"(대\s*표(?:\s*자|\s*이\s*사)?(?:\s*[:：])?\s*){_PH}", lambda mm: mm.group(1) + _mark(name))
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -2059,7 +2134,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             last = re.sub(r"[^가-힣]", "", company)[-1:] or "가"
             batchim = (ord(last) - 0xAC00) % 28 != 0  # 받침이면 '은·이'('(주)지일은'), 아니면 '는·가'('(주)그리다는')
             pick = {"은": "은" if batchim else "는", "는": "은" if batchim else "는", "이": "이" if batchim else "가", "가": "이" if batchim else "가"}
-            seg = re.sub(r"[(（]\s{3,}[)）](\s*)(은|는|이|가)(?=\s)", lambda mm: _mark(company) + mm.group(1) + pick[mm.group(2)], xml[s:e], count=1)
+            seg = _sub_t(xml[s:e], r"[(（]\s{3,}[)）](\s*)(은|는|이|가)(?=\s)", lambda mm: _mark(company) + mm.group(1) + pick[mm.group(2)])
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
@@ -2072,13 +2147,13 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if ph:
             company, name = _value("회사명", vault), _value("대표자", vault)
             if company and name:
-                seg = re.sub(rf"{_PH}(\s*)(?=업체|회사)(?:업체|회사)", lambda mm: _mark(company) + mm.group(1), xml[s:e], count=1)
+                seg = _sub_t(xml[s:e], rf"{_PH}(\s*)(?=업체|회사)(?:업체|회사)", lambda mm: _mark(company) + mm.group(1))
                 # 이름은 쌍점 바로 옆에(11/11 사용자 요청 — 예전엔 자리표시 앞 빈칸을 그대로 둬서 '대표자 :         이운봉 (인)'),
                 # 쌍점 뒤 빈칸은 이름 뒤로 옮겨 줄 길이·(인) 자리 유지
-                src = seg  # '000(인)'처럼 자리표시에 '(인)'이 붙어 있으면 이름 뒤 한 칸
-                seg = re.sub(rf"(대\s*표(?:\s*자|\s*이\s*사)?(?:\s*[:：])?)(\s*){_PH}",
+                # '000(인)'처럼 자리표시에 '(인)'이 붙어 있으면 이름 뒤 한 칸
+                seg = _sub_t(seg, rf"(대\s*표(?:\s*자|\s*이\s*사)?(?:\s*[:：])?)(\s*){_PH}",
                              lambda mm: f"{mm.group(1)} {_mark(name)}" + " " * max(0, len(mm.group(2)) - 1)
-                             + (" " if len(mm.group(2)) <= 1 and src[mm.end():mm.end() + 1] in ("(", "（") else ""), src, count=1)
+                             + (" " if len(mm.group(2)) <= 1 and mm.string[mm.end():mm.end() + 1] in ("(", "（") else ""))
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 자리표시 → {company} 대표자 {name}")
@@ -2122,8 +2197,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                         body, k = re.subn(rf"([(（])\s*{inner}\s*([)）])", lambda m2: f"{m2.group(1)}{_mark(v2)}{m2.group(2)}", body, count=1)
                         st["b"] = bool(k)
                     return mm.group(1) + body + mm.group(3)
-                seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", lambda mm, st={"a": False, "b": False}: put_slot(mm, st),
-                             xml[s:e], flags=re.S)
+                seg = _edit_t(xml[s:e], lambda mm, st={"a": False, "b": False}: put_slot(mm, st))
                 if seg != xml[s:e]:
                     seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                     edits.append((s, e, seg))
@@ -2611,6 +2685,9 @@ class _Chars:
             or bool(re.search(r'<(?:[\w.-]+:)?underline\b[^>]*\btype="(?!NONE)', b)) or _tight(b) \
             or bool(re.search(r'<(?:[\w.-]+:)?strikeout\b[^>]*\bshape="(?!NONE)', b))
 
+    def underlined(self, cid: str) -> bool:
+        return bool(re.search(r'<(?:[\w.-]+:)?underline\b[^>]*\btype="(?!NONE)', self.blocks.get(cid, "")))
+
     def smaller(self, cid: str, height: int) -> str:
         return self.variant(cid, height)
 
@@ -2831,10 +2908,11 @@ def _apply_marks(xml: str, chars: "_Chars | None") -> str:
         runs = list(re.finditer(r'<([\w.-]+:)?run\b[^>]*?charPrIDRef="(\d+)"[^>]*>', before))
         ts = list(re.finditer(r"<(?:[\w.-]+:)?t\b[^>]*>", before))
         value = m.group(1)
-        under, value = value.startswith(_UL), value.removeprefix(_UL)
         if chars is not None and runs and ts:
             r, t = runs[-1], ts[-1]
-            if under:
+            # 밑줄 그은 빈칸 조각('      (서명)')에 넣은 값은 밑줄을 그대로 — 그 조각에서 값 앞은 빈칸뿐이고 앞이나 뒤에 빈칸이 있을 때
+            head = xml[m.start() - len(before) + t.end():m.start()]
+            if not head.strip() and (head or xml[m.end():m.end() + 1] == " ") and chars.underlined(r.group(2)):
                 chars.keep_under.add(r.group(2))
             new = _label_variant(chars, r.group(2))
             if new != r.group(2):
@@ -3761,7 +3839,7 @@ def _fill_notice_no_para(xml: str, number: str, rep: FillReport, agency: tuple[s
                 body = body[:sm.end(1)] + _mark(number) + sm.group(6)
                 done.append(number)
         return m.group(1) + body + m.group(3)
-    new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, xml, flags=re.S)
+    new = _edit_t(xml, fill_t)
     if done:
         new = re.sub(r"(<(?:[\w.-]+:)?p\b[^>]*>(?:(?!</(?:[\w.-]+:)?p>).)*?\ue000(?:(?!</(?:[\w.-]+:)?p>).)*?)"
                      r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", r"\1", new, flags=re.S)
@@ -3872,7 +3950,7 @@ def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") ->
                           lambda mm: f"{mm.group(1)} {mm.group(2) or ':'} {_mark(title)}", body, count=1)
             done.append(0)
         return m.group(1) + body + m.group(3)
-    new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, xml, flags=re.S)
+    new = _edit_t(xml, fill_t)
     if done:  # 값을 넣은 문단은 줄 배치를 다시 계산하게
         new = re.sub(r"(<(?:[\w.-]+:)?p\b[^>]*>(?:(?!</(?:[\w.-]+:)?p>).)*?\ue000(?:(?!</(?:[\w.-]+:)?p>).)*?)"
                      r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", r"\1", new, flags=re.S)
@@ -4609,7 +4687,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     staff_n = re.sub(r"명$", "", _value("종업원 수", vault) or "")
                     if staff_n and re.search(rf"총\s*{_PH}\s*명", c.text) and (
                             re.search(r"인력|직원|종업원|근로자", _sq(left.text) if left else "") or re.search(r"인력|직원|종업원", _sq(c.text))):
-                        new_seg = re.sub(rf"(총\s*){_PH}(\s*명)", lambda mm: mm.group(1) + _mark(staff_n) + mm.group(2), xml[c.start:c.end], count=1)
+                        new_seg = _sub_t(xml[c.start:c.end], rf"(총\s*){_PH}(\s*명)", lambda mm: mm.group(1) + _mark(staff_n) + mm.group(2))
                         if new_seg != xml[c.start:c.end]:
                             edits.append((c, None, re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new_seg, flags=re.S)))
                             targets.add(c.start)

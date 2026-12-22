@@ -27,9 +27,16 @@ _NOT_REQUIREMENT = re.compile(r"공동수급|공동도급|공동이행|분담이
 # 대기업·중견기업 참여 제한 문장("대기업 및 중견기업 소프트웨어 사업자는 본 입찰에 참여할 수 없으며") 속 업종명은 요건이 아니다
 # (2026-10-02 제보: 고흥분청문화박물관 실감콘텐츠 — 원문에 없는 "소프트웨어사업자(1470)"가 보유 확인으로 뜸).
 # 진짜 요건 항목 안에 "※ … 대기업 참여는 불가" 주석으로 끼어 있는 경우가 많아 항목 전체가 아니라 그 문장만 뺀다.
-_RESTRICTION_SENTENCE = re.compile(r"대기업|중견\s*기업|상호\s*출자")
+_RESTRICTION_SENTENCE = re.compile(r"대기업|중견\s*기업|상호\s*출자"
+                                   # 종합·전문 상호시장 진출 안내("참가하는 종합건설사업자(건축공사업 또는 토목건축공사업)는 … 등록기준을")와
+                                   # 업역규제 폐지 안내 — 입찰 업체의 요건이 아니다(분리발주 안내는 항목 전체를 "또는"으로 — name_bundles)
+                                   # (2026-12-22 업종 이름 사전을 넓힌 뒤 포항동성고·상명중·삼락문화로가 건축·전기공사업 미달로 잡힘)
+                                   r"|참(?:여|가)\s*하는\s*종합\s*건설|종합\s*건설\s*(?:사업|업)\s*자\s*(?:가\s*참(?:여|가)|의\s*경우)"
+                                   r"|업역\s*규제")
+_HEAD_ONE_OF = re.compile(r"중\s*(?:하나|1\s*개|한\s*가지)|어느\s*하나")
 # 괄호 안에서만 쓴 "또는" — "측지측량업(또는 공공측량업)"
-_PAREN_OR = re.compile(r"\(\s*(?:또는|혹은)[^()]*\)")
+# "실내건축공사업(상호시장진출허용으로 건축공사업도 가능)"·"건축공사업(토목건축공사업 허용)"도 괄호 속 대안(12/22 대원중·장애인복합수련시설)
+_PAREN_OR = re.compile(r"\(\s*(?:또는|혹은)[^()]*\)|\([^()]*(?:허용|도\s*가능)\s*\)")
 _DESIGN_FIELDS = ("시각", "제품", "포장", "환경", "멀티미디어", "서비스", "종합")
 _DESIGN_RE = re.compile(r"산업\s*디자인\s*전문\s*회사\s*[(\[]([^)\]]{1,80})[)\]]")
 _DIRECT_RE = re.compile(r"직접\s*생산\s*(?:확인)?\s*증명(?:서)?")
@@ -45,8 +52,14 @@ _PROHIBITION = re.compile(
 )
 
 
+# "건축공사업 … 등록한 자로서 … 상호시장 진출 관련 시공자격"(종합건설업자용 대안 항목)도 요건으로 안 본다 — 괄호 속 "(상호시장진출허용으로
+# 건축공사업도 가능)"은 앞 업종의 대안이라 그대로 둔다(`_PAREN_OR`, 12/22 대원중·하남 공고)
+_MARKET_ENTRY = re.compile(r"상호\s*시장\s*진출")
+
+
 def _is_restriction(sent: str) -> bool:
-    return bool(_RESTRICTION_SENTENCE.search(sent) or _PROHIBITION.search(sent))
+    return bool(_RESTRICTION_SENTENCE.search(sent) or _PROHIBITION.search(sent)
+                or _MARKET_ENTRY.search(re.sub(r"\([^()]*\)", "", sent)))
 
 
 def _drop_restriction_sentences(item: str) -> str:
@@ -59,6 +72,22 @@ def _drop_restriction_sentences(item: str) -> str:
 
 def _norm(text: str) -> str:
     return re.sub(r"[\s·ㆍ.]", "", text)
+
+
+# 법 이름으로 적은 업종(「전력기술관리법」 "종합설계업 또는 전문설계업(1종)")을 나라장터 업종 이름으로 — 공백 없앤 글에 쓴다.
+# 국방·한전 공고문은 업종코드 없이 이렇게만 적어 판정을 못 했음(2026-12-22 인제·청주 설계용역)
+_LAW_FORMS = (
+    (re.compile(r"종합설계업"), "설계업(종합설계)"),
+    (re.compile(r"전문설계업\(?([12])종\)?"), r"설계업(전문설계\1종)"),
+    (re.compile(r"종합감리업"), "감리업(종합감리)"),
+    (re.compile(r"전문감리업"), "감리업(전문감리)"),
+)
+
+
+def _law_forms(text: str) -> str:
+    for pat, repl in _LAW_FORMS:
+        text = pat.sub(repl, text)
+    return text
 
 
 @dataclass(frozen=True)
@@ -121,10 +150,16 @@ def name_bundles(
     """
     parts = sub_items(item)
     if len(parts) > 1:
-        return [b for p in parts for b in name_bundles(p, held_code_names, lookup)]
+        bundles = [b for p in parts for b in name_bundles(p, held_code_names, lookup)]
+        # 머리말이 "아래의 항목 중 1개를 충족하는 업체"면 하위 항목끼리 "또는"(12/22 장애인복합수련시설: 1) 실내건축 2) 건축공사업)
+        head = parts[0] if not re.match(r"\s*(?:\d{1,2}\)|[①-⑳])", parts[0]) else ""
+        if len(bundles) > 1 and _HEAD_ONE_OF.search(head) and "모두" not in head:
+            return [list({r.label: r for b in bundles for r in b}.values())]
+        return bundles
     if _NOT_REQUIREMENT.search(item):
         return []
     # 건너뛸 항목 판단은 원문으로 먼저 하고, 그다음 제한·금지 문장만 빼고 이름을 찾는다
+    split_order = re.search(r"분리\s*발주", item)  # 공사별 분리발주 표 — 맡는 공사 하나의 자격이면 된다(12/22 견적 과업지시서)
     item = _drop_restriction_sentences(item)
     held_names = {_norm(n) for n in held_code_names.values()}
     held_products = {code: name for code, name in held_code_names.items() if len(code) == 10}
@@ -135,7 +170,7 @@ def name_bundles(
         found.append(NameReq(name, _norm(name) in held_names))
 
     # ② 사전에 있는 업종명 (긴 이름부터 — "실내건축공사업" 안의 "건축공사업"을 따로 세지 않게)
-    text = _norm(_DESIGN_RE.sub("", item))
+    text = _law_forms(_norm(_DESIGN_RE.sub("", item)))
     taken: list[tuple[int, int]] = []
     at: dict[str, tuple[int, int]] = {}  # 찾은 업종명의 위치 — 괄호 속 "(또는 …)" 짝을 찾으려고
     for key, (name, code) in sorted(_industry_dictionary(held_code_names, lookup).items(), key=lambda kv: -len(kv[0])):
@@ -176,7 +211,8 @@ def name_bundles(
     if not found:
         return []
     found = list({(r.label): r for r in found}.values())
-    if len(found) > 1 and _OR_HINT.search(_PAREN_OR.sub("", item)):
+    # 글자를 띄워 쓴 "또 는"도(12/22 경기북부어린이박물관 PDF "건축 공 사업 또 는 토 목건축 공 사업")
+    if len(found) > 1 and (split_order or _OR_HINT.search(_norm(_PAREN_OR.sub("", item)))):
         return [found]
     # "또는"이 괄호 안에만 있으면 그 괄호와 바로 앞 이름만 "또는" — "측지측량업(또는 공공측량업), 수치지도제작업의 등록을
     # 모두 필한"은 (5021 또는 5023) 그리고 5029다. 항목 전체를 "또는"으로 봐서 "5029 또는 5021"이 따로 생겼음
@@ -426,7 +462,8 @@ def _unknown_industry_flag(per_item: list[list[str]], owner: dict, held_code_nam
             for m in _INDUSTRY_NAME_RE.finditer(flat):
                 name = _industry_name(m.group(1))
                 base = _norm(re.sub(r"\([^()]*\)", "", name))
-                if _INDUSTRY_SKIP_NAME.search(name) or _norm(name) in known or base in known:
+                if (_INDUSTRY_SKIP_NAME.search(name) or _norm(name) in known or base in known
+                        or _law_forms(_norm(name)) in known or _law_forms(base) in known):
                     continue
                 if any(k.startswith(base) or base.endswith(k) for k in known if len(k) >= 4):
                     continue

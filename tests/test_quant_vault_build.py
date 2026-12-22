@@ -6623,3 +6623,28 @@ def test_company_goes_to_content_cell_with_tel_slot(tmp_path: Path):
     fill_hwpx(_mini_hwpx(tmp_path / "b.hwpx", notes), tmp_path / "bo.hwpx", v)
     filled = zipfile.ZipFile(tmp_path / "bo.hwpx").read("Contents/section0.xml").decode()
     assert unfilled_slots(filled) == [], unfilled_slots(filled)  # '채우지 못한 칸 (전화번호:)' 알림도 없어야 함(비고 칸이 빈 표)
+
+
+def test_receipt_company_rep_slot_notice_guide_and_business_name(tmp_path: Path):
+    """12/22 입찰참가 신청 접수증: ① '회 사 명 | : | (대표자  )' — 회사명이 좁은 ':' 칸에 세로로 쌓임 ② '입찰공고번호 : (… 기입)'
+    ③ 그 옆 '사업명 :'. 공고번호 줄과 떨어진 '사업명 :'(실적증명서)은 그대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    def c(col, t, w):
+        return (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                f'<hp:cellAddr colAddr="{col}" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="{w}" height="2000"/></hp:tc>')
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (p("○ 입찰공고번호 : (나라장터(G2B) 입찰공고번호 기입)") + p("○ 사    업    명 : ")
+            + _tbl([[c(0, "회  사  명", 6000), c(1, ":", 1000), c(2, "                    (대표자                )", 32000)]])
+            + p("본문") * 3 + p("실적증명서") + p("○ 사 업 명 : ") + p("○ 발 주 처 : "))
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1100"></hh:charPr></hh:head>')
+    fill_hwpx(src, tmp_path / "o.hwpx",
+              vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), title="가상 사업", g2b_no="R26BK00000000-000")
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    ts = [re.sub("[\ue000-\uf8ff]", "", x) for x in re.findall(r"<hp:t>(.*?)</hp:t>", out)]
+    assert "○ 입찰공고번호 : R26BK00000000-000" in ts, ts
+    assert any(re.fullmatch(r"○ 사    업    명 : 가상 사업\s*", x) for x in ts), ts
+    assert ":" in ts and any(re.fullmatch(r"\(주\)가상 +\(대표자 홍길동 +\)", x) for x in ts), ts
+    assert "○ 사 업 명 : " in ts, ts

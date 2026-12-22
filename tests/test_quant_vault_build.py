@@ -6493,3 +6493,20 @@ def test_writer_head_signer_line(tmp_path: Path):
     lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
     assert re.fullmatch(r"작성자 +업체명 : \(주\)가상 +대표자 : 홍길동 +\(인\)", lines[0]), lines
     assert lines[1] == "   - 작성자 성명:            연락처:            ", lines
+
+
+def test_placeholder_signer_wide_spaced_circles(tmp_path: Path):
+    """12/22 임실 청렴계약이행서약서: '서약자 : ○  ○  ○ 회사' / '대  표 : ○  ○  ○ (서명 또는 날인)'(빈칸 2개)이 남음 — 빈칸 수와 상관없이 채움.
+    동그라미 하나(글머리표)와 봉투 예시 '대표이사 ○○○ (인)'은 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    for gap in (" ", "  ", "    ", "\u3000 "):
+        ph = gap.join("○○○")
+        body = p(f"  서약자 : {ph} 회사") + p(f"  대  표 : {ph} (서명 또는 날인)") + p("○ 대표업체") + p("본문") * 5 + p("대표이사 ○  ○  ○ (인)")
+        fill_hwpx(_mini_hwpx(tmp_path / "w.hwpx", body), tmp_path / "o.hwpx", v)
+        text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+        text = re.sub("[\ue000-\uf8ff]", "", text)
+        assert "서약자 : (주)가상|" in text and re.search(r"대  표 : 홍길동\s+\(서명 또는 날인\)", text), (gap, text)
+        assert "○ 대표업체" in text and "대표이사 ○  ○  ○ (인)" in text, (gap, text)

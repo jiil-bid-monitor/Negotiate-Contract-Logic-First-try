@@ -2648,10 +2648,14 @@ def _move_overflow_values(xml: str, chars: "_Chars | None", rep: FillReport) -> 
             if right is None or not run or room is None:
                 continue
             value = html.unescape(m.group(1))
-            width = lambda text: sum(chars.char_width(run.group(1), ch) for ch in text)
-            if width(f"{before.rstrip()} {value}") <= room or width(value) > (_inner_width(xml, right, chars) or 0):
-                continue
             rseg = xml[right.start:right.end]
+            rrun = re.search(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', rseg)
+            # 값은 채운 글자 모양(_apply_marks와 같은 것)으로 셈, 어림이라 5% 여유
+            width = lambda text, cid: sum(chars.char_width(cid, ch) for ch in text) * 1.05
+            need = width(f"{before.rstrip()} ", run.group(1)) + width(value, _label_variant(chars, run.group(1)))
+            vw = width(value, _label_variant(chars, rrun.group(1) if rrun else run.group(1)))
+            if need <= room or vw > (_inner_width(xml, right, chars) or 0):
+                continue
             pm = re.search(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', rseg)
             new = _set_cell(rseg, [value], para_id=chars.left_any(pm.group(1)) if pm else None)
             new = new.replace(escape(value), _mark(value), 1)

@@ -6114,12 +6114,12 @@ def test_colon_value_that_overflows_label_cell_goes_right(tmp_path: Path):
     cell = lambda col, row, t, w: (f'<hp:tc><hp:subList vertAlign="CENTER"><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
                                    f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
                                    f'<hp:cellSz width="{w}" height="2414"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>')
-    for width, moved in ((8650, True), (20000, False)):
+    for width, moved, size in ((8650, True, 1300), (20000, False, 1300), (7400, True, 900)):  # 작은 이름표 + 11pt 값
         trs = [cell(0, 0, "서   약   자", 14876) + cell(1, 0, "직     위 :", width) + cell(2, 0, "", 16008)]
         body = "<hp:p><hp:run><hp:tbl>" + "".join(f"<hp:tr>{t}</hp:tr>" for t in trs) + "</hp:tbl></hp:run></hp:p>"
-        src = _mini_hwpx(tmp_path / f"w{width}.hwpx", body)
+        src = _mini_hwpx(tmp_path / f"w{width}-{size}.hwpx", body)
         with zipfile.ZipFile(src, "a") as z:
-            z.writestr("Contents/header.xml", header)
+            z.writestr("Contents/header.xml", header.replace('height="1300"', f'height="{size}"'))
         fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), sign_only=True)
         sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
         got = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<hp:tc>.*?</hp:tc>", sec, re.S)]

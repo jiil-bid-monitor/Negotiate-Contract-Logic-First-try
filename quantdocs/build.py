@@ -406,6 +406,26 @@ def _joint_body(path: Path) -> bool:
     return bool(_JOINT_BODY.search(re.sub(r"\s+", "", text)))
 
 
+# 제목은 '합의각서'뿐이고 본문이 '…입찰에 공모함에 있어 … 공동수급체를 결성할 경우에는 …'인 것은 단독 참가자도 내는 서약이라 채움
+# (12/22 사용자 — 국립경주박물관 합의각서 '공동수급 하지 않더라도 참가업체로서 작성'). 이름에 '공동…'이 있는 합의각서는 그대로 공란
+_EVERY_BIDDER = re.compile(r"입찰에(?:공모|참가|참여)함에있어.*공동수급(?:체)?를?(?:결성|구성)(?:할|하는|한)(?:경우|때)")
+
+
+def _blank_form(title: str, path: Path) -> bool:
+    if not _BLANK_FORM.search(title or ""):
+        return False
+    if re.search(r"합의\s*각서", title) and not _BLANK_FORM.search(re.sub(r"합의\s*각서", "", title)):
+        from .fill import _text
+
+        try:
+            with zipfile.ZipFile(path) as z:
+                body = "".join(_text(z.read(n).decode("utf-8")) for n in z.namelist() if re.fullmatch(r"Contents/section\d+\.xml", n))
+        except (OSError, zipfile.BadZipFile, KeyError):
+            return True
+        return not _EVERY_BIDDER.search(re.sub(r"\s+", "", body)) or _joint_body(path)
+    return True
+
+
 def is_manual(name: str) -> bool:
     return bool(_MANUAL_FORM.search(name or "") or _BLANK_FORM.search(name or ""))
 
@@ -554,9 +574,10 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
             for c in sorted(cut(src, forms_dir, cut_names), key=lambda c: [int(n) for n in re.findall(r"\d+", c.no)]):
                 vault = _seal_vault(c.title, base_vault, forms_dir / c.file)
                 joint = not _BLANK_FORM.search(c.title) and _joint_body(forms_dir / c.file)
-                if is_manual(c.title) or joint:  # 양식 그대로 — 내려받은 뒤 직접 기입
+                blank = _blank_form(c.title, forms_dir / c.file)
+                if blank or _MANUAL_FORM.search(c.title) or joint:  # 양식 그대로 — 내려받은 뒤 직접 기입
                     manual_dir.mkdir(parents=True, exist_ok=True)
-                    if _BLANK_FORM.search(c.title) or joint:  # 질의서·공동수급 서식은 공란(11/05, 본문으로 알아본 공동수급 서식도 — 11/20)
+                    if blank or joint:  # 질의서·공동수급 서식은 공란(11/05, 본문으로 알아본 공동수급 서식도 — 11/20)
                         rep = _fill_appendix(forms_dir / c.file, manual_dir / c.file, vault, notice_title)
                         if rep is None:
                             shutil.copyfile(forms_dir / c.file, manual_dir / c.file)

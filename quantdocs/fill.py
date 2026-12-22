@@ -1702,6 +1702,56 @@ def _sign_slots(seg: str, text: str, vault):
     return out, [v for k, v in (("c", company), ("n", name)) if st[k]]
 
 
+def _repeated_blocks(xml: str, order: list[tuple[int, int]]) -> set[int]:
+    """똑같은 서명 묶음('주 소 : / 업 체 명 : / 성명(대표) : (인)')이 빈 줄만 두고 또 나오면 뒤 묶음의 문단 시작 자리 —
+    값은 첫 묶음에만(12/22 사용자 — 국립경주박물관 합의각서·서약서가 두 번 채워짐)."""
+    skip: set[int] = set()
+    block: list[tuple[int, str]] = []
+    prev: list[str] = []
+    for s, e in [*order, (-1, -1)]:
+        seg = xml[s:e] if s >= 0 else ""
+        if re.search(r"<(?:[\w.-]+:)?tbl\b", seg):
+            continue
+        line = _sq(_text(seg))
+        if line:
+            block.append((s, line))
+            continue
+        if not block:
+            continue
+        lines = [t for _s, t in block]
+        if lines == prev and len(lines) >= 2 and any(re.match(r"(?:업체명|회사명|상호)[^:：]{0,10}[:：]", t) for t in lines):
+            skip.update(st for st, _t in block)
+        prev, block = lines, []
+    return skip
+
+
+def _repeat_of_filled(xml: str, order: list[tuple[int, int]]) -> set[int]:
+    """채운 뒤 글에서, 값이 든 서명 묶음 바로 다음의 같은 이름표 묶음(일부러 비운 것 — `_repeated_blocks`)의 문단 시작 자리.
+    긴 값이 다음 줄로 넘어가 줄 수가 달라지므로 쌍점 앞 이름표만 견줌."""
+    skip: set[int] = set()
+    block: list[tuple[int, str]] = []
+    prev, filled = [], False
+    for s, e in [*order, (-1, -1)]:
+        seg = xml[s:e] if s >= 0 else ""
+        if re.search(r"<(?:[\w.-]+:)?tbl\b", seg):
+            continue
+        line = _sq(_text(seg))
+        if line:
+            block.append((s, line))
+            continue
+        if not block:
+            continue
+        labels = [re.split(r"[:：]", t)[0] for _s, t in block if re.search(r"[:：]", t)]
+        if filled and labels == prev and len(labels) >= 2:
+            skip.update(st for st, _t in block)
+        else:
+            filled = any(m and re.sub(rf"[(（][)）]|{_SEAL_TAIL}", "", m.group(1))  # 빈 괄호·'(인)'만 남은 것은 빈 값
+                         for m in (re.match(r"(?:업체명|회사명|상호)[^:：]{0,10}[:：](.*)", t) for _s, t in block))
+            prev = labels
+        block = []
+    return skip
+
+
 def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | None" = None, sign_only: bool = False) -> str:
     """표 밖 '업 체 명 :'처럼 이름표만 있는 문단 끝에 값을 붙임(11/04 당진 실적 서식)."""
     tbls = _spans(xml, "tbl")
@@ -1727,9 +1777,10 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
     # 표 밖 서명 줄은 '발행자 상호 :'처럼 다른 쪽 이름표가 붙어도 채움(11/05 사용자 요청: 서식 28 확약서 포함, 대표자 서명이 있는 서식엔 자동 기재 —
     # 11/04의 '발행자 서명 줄 비움'을 바꿈). 표 안 발행자·제조사 줄(_other_party_cells)은 그대로 비움.
     order = sorted(paras)
+    repeated = _repeated_blocks(xml, order)
     lab_ph_at = -9  # 바로 앞에서 채운 '서 약 자: 회사명 ○○○' 줄 차례 — 다음 줄 '대 표 ○○○ (인)'을 같은 묶음으로(11/20)
     for n, (s, e) in enumerate(order):
-        if any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single + other):
+        if s in repeated or any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single + other):
             continue
         if sign_only:
             # 직접 기입 서식은 표 안(사람별 칸)은 건드리지 않음 — 단 회사 서명 묶음('업체명 : / 주소 : / 대표자 : (인)')이 든 칸은 채움
@@ -2227,8 +2278,9 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
             stack.append(m.start())
         elif stack:
             paras.append((stack.pop(), m.end()))
+    repeated = _repeat_of_filled(xml, sorted(paras))
     for s, e in sorted(paras):
-        if any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single):
+        if s in repeated or any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single):
             continue
         text = _text(xml[s:e])
         got = _party_head(text)

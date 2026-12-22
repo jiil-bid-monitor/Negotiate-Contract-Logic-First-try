@@ -133,5 +133,5 @@ class TestDropRegionUnmet(unittest.TestCase):
         self.assertEqual(kept, [ok, unknown])
         self.assertEqual(stats.rejected, [unmet])
         self.assertFalse(unmet.is_candidate)
-        self.assertEqual(unmet.excluded_reason, "지역제한 (경기만 참가 — 지일 강원, 근거: 첨부 공고문)")
+        self.assertEqual(unmet.excluded_reason, "지역제한 (경기만 참가 — 본점 강원, 근거: 첨부 공고문)")
         self.assertEqual((stats.screened_out, stats.candidates, stats.screened_in), ({"지역제한": 1}, 2, 2))

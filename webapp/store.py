@@ -171,12 +171,28 @@ class Store:
         rows = self._query("SELECT * FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))
         return [self._run_row(r) for r in rows]
 
-    def iter_runs(self, limit: int = 10):
-        """recent_runs와 같은 순서로 한 회씩 읽어 넘김 — 7일치 결과 여러 회를 한꺼번에 풀면 NAS 메모리(2GB)를 넘음(12/22)."""
-        for r in self._query("SELECT id FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,)):
-            rows = self._query("SELECT * FROM runs WHERE id = ?", (r["id"],))
+    def iter_runs(self, limit: int = 10, oldest_first: bool = False):
+        """recent_runs와 같은 순서로 한 회씩 읽어 넘김 — 7일치 결과 여러 회를 한꺼번에 풀면 NAS 메모리(2GB)를 넘음(12/22).
+        `oldest_first`면 그 여러 회를 오래된 것부터(한 회 풀면 약 240MB라 list()로 모으지 말 것)."""
+        ids = [r["id"] for r in self._query("SELECT id FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))]
+        for run_id in (reversed(ids) if oldest_first else ids):
+            rows = self._query("SELECT * FROM runs WHERE id = ?", (run_id,))
             if rows:
                 yield self._run_row(rows[0])
+
+    def latest_marks(self) -> dict[str, Any] | None:
+        """'새 공고' 표시(mark_new_at)용 최신 결과 — 후보의 공고번호·처음 들어온 때만. 결과 전체(약 240MB)를 풀어
+        저장이 끝날 때까지 들고 있지 않게(12/22 NAS 메모리 1.99GB). JSON 함수가 없는 sqlite면 예전처럼 통째로."""
+        rows = self._query("SELECT id FROM runs WHERE payload IS NOT NULL ORDER BY id DESC LIMIT 1")
+        if not rows:
+            return None
+        try:
+            got = self._query("SELECT json_extract(value, '$.notice_no') AS no, json_extract(value, '$.new_at') AS new_at, "
+                              "json_extract(value, '$.new_by') AS new_by FROM runs, json_each(runs.payload, '$.candidates') "
+                              "WHERE runs.id = ?", (rows[0]["id"],))
+        except sqlite3.OperationalError:
+            return self.latest_run()
+        return {"candidates": [{"notice_no": r["no"], "new_at": r["new_at"], "new_by": r["new_by"]} for r in got]}
 
     def latest_raw(self) -> sqlite3.Row | None:
         """최신 결과 — payload는 저장된 JSON 글 그대로(NAS가 서버 PC로 보낼 때 다시 풀지 않게, 메모리 아낌)."""

@@ -341,7 +341,7 @@ def build_candidates(
             shown = ", ".join(required[:4]) + (f" 외 {len(required) - 4}개" if len(required) > 4 else "")
             stats.screened_out[reason] = stats.screened_out.get(reason, 0) + 1
             record.is_candidate = False
-            record.excluded_reason = f"{reason} (요구 면허 {shown} — 지일 보유 없음, 공동수급 불가)"
+            record.excluded_reason = f"{reason} (요구 면허 {shown} — 보유 없음, 공동수급 불가)"
             stats.rejected.append(record)
             continue
 
@@ -416,7 +416,7 @@ def joint_region_unmet(text_flags: list | None, company: str | None) -> str | No
         ratio = re.search(r"(\d+(?:\.\d+)?)%", flat)
         need = f"지역업체 {ratio.group(1)}% 이상 참여 필요" if ratio else "지역업체 참여 필요"
         areas = "·".join(names.get(x, x) for x in sidos)
-        return f"지역제한 (지역의무공동도급 — {areas} {need}, 지일 {company}, 근거: 첨부 공고문)"
+        return f"지역제한 (지역의무공동도급 — {areas} {need}, 본점 {company}, 근거: 첨부 공고문)"
     return None
 
 
@@ -458,7 +458,7 @@ def drop_region_unmet(candidates: list[Candidate], stats: RunStats) -> list[Cand
         stats.screened_in -= 1
         c.is_candidate = False
         tail = ", 공동수급 불허" if check is not c.region_check else ""
-        c.excluded_reason = f"{reason} ({required}만 참가 — 지일 {check.company}, 근거: {check.source}{tail})"
+        c.excluded_reason = f"{reason} ({required}만 참가 — 본점 {check.company}, 근거: {check.source}{tail})"
         stats.rejected.append(c)
     stats.candidates = len(kept)
     return kept

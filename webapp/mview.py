@@ -35,6 +35,14 @@ HELD_SKIP_STAGES = {"최소예산", "마감", "본공고 게시"}
 METHOD = {"협상": "협상", "규격가격동시입찰": "규격가격동시", "입찰": "입찰", "수의계약": "수의"}
 
 
+def _period_label(params: dict) -> str:
+    """수집 기간 이름 — '최근 7일', 직접 지정 '시작 ~ 끝', 자동 수집은 끝이 없어 '2026-12-22 00:00부터'(예전엔 '~ None')."""
+    if params.get("days"):
+        return f"최근 {params['days']}일"
+    begin = str(params.get("begin") or "").replace("T", " ")
+    return f"{begin} ~ {params['end']}" if params.get("end") else (f"{begin}부터" if begin else "")
+
+
 def stage_of(reason: str | None) -> tuple[str, str]:
     """"제외키워드 (운영 용역)" → ("제외키워드", "제목에 제외 키워드 '운영 용역'")."""
     reason = reason or ""
@@ -62,14 +70,14 @@ def _steps(c: dict[str, Any], held_names: dict[str, str]) -> list[dict[str, Any]
     kws = c.get("interest_keywords") or c.get("matched_keywords") or []
     prods = [p for p in c.get("product_codes") or [] if p in held_names]
     parts = [f"[공고 제목] '{k}' — 우리 키워드" for k in kws]
-    parts += [f"[나라장터 물품분류] {held_names[p]}({p}) — 지일 등록 품목" for p in prods]
+    parts += [f"[나라장터 물품분류] {held_names[p]}({p}) — 등록 품목" for p in prods]
     if stage == "키워드·품목":
         # 무엇이 안 맞았는지 이름으로 — 용역 공고는 세부품명 칸에 용역분류 이름이 든다(fields.product_class_name)
         name = c.get("product_name")
         what = "용역분류" if c.get("work_type") == "용역" else "세부품명"
         # what·name은 화면 팝업이 항목별로 나눠 그릴 때 쓴다(index.html productMissTip)
         steps.append({"step": "키워드·품목", "ok": False, "what": what, "name": name or "",
-                      "detail": f"공고명·품명에 관심 키워드가 없고 {what}({name})도 지일 등록 품목이 아님" if name
+                      "detail": f"공고명·품명에 관심 키워드가 없고 {what}({name})도 등록 품목이 아님" if name
                       else "공고명에 관심 키워드가 없고 공고에 세부품명번호도 없음"})
     else:
         steps.append({"step": "키워드·품목", "ok": bool(parts), "detail": " · ".join(parts) or "키워드·품목 없음"})
@@ -241,7 +249,7 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
     stats = payload.get("stats") or {}
     params = run.get("params") or {}
     days = params.get("days")
-    label = f"최근 {days}일" if days else f"{params.get('begin')} ~ {params.get('end')}"
+    label = _period_label(params)
     return {
         **base,
         "runId": run.get("id"),
@@ -285,7 +293,7 @@ def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dic
     stats = payload.get("stats") or {}
     params = run.get("params") or {}
     return {
-        "periodLabel": f"최근 {params['days']}일" if params.get("days") else f"{params.get('begin')} ~ {params.get('end')}",
+        "periodLabel": _period_label(params),
         "fetchedAt": run.get("finished_at") or run.get("started_at"),
         "total": stats.get("fetched") or 0,
         "byStage": by_stage,

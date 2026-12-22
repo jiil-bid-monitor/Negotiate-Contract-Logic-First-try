@@ -1107,7 +1107,7 @@ class TestAnswers20261013(unittest.TestCase):
         stats = RunStats()
         self.assertEqual(build_candidates(notices, config, groups, {}, NOW, stats), [])
         self.assertEqual(stats.screened_out.get("보유면허없음"), 1)
-        self.assertEqual(stats.rejected[0].excluded_reason, "보유면허없음 (요구 면허 토목공사업(0001) — 지일 보유 없음, 공동수급 불가)")
+        self.assertEqual(stats.rejected[0].excluded_reason, "보유면허없음 (요구 면허 토목공사업(0001) — 보유 없음, 공동수급 불가)")
         stats = RunStats()
         self.assertEqual(len(build_candidates(notices, config, {}, {}, NOW, stats)), 1)
 

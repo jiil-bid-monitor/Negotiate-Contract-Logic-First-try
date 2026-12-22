@@ -6204,6 +6204,31 @@ def test_unfilled_check_sees_value_beside_label_in_framed_table():
     assert set(unfilled_slots(page("(서명)", ""), True)) == {"문단: 업체명"}
 
 
+def test_every_bidder_pledge_filled_once(tmp_path: Path):
+    """12/22 사용자(국립경주박물관): 단독 참가자도 내는 '합의각서'는 채움, 똑같은 서명 묶음이 두 번이면 첫 묶음에만. 공동수급체 합의각서는 공란."""
+    from quantdocs.build import _blank_form
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    block = p("주     소:") + p("업  체  명:") + p("성명(대표):                 (인)") + p("전화번호:")
+    body = (p("합 의 각 서") + p("상기 입찰에 공모함에 있어 규정을 준수하며, 공동수급체를 결성할 경우에는 합의한 금액으로 제안")
+            + p("2026.   .   .") + p("") + block + p("") + block + p("") + p("국립경주박물관장 귀하"))
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    assert not _blank_form("합의각서", src)
+    assert _blank_form("공동수급체 합의각서", src) and _blank_form("공동수급표준협정서", src)
+    only = _mini_hwpx(tmp_path / "j.hwpx", p("공동수급체 구성원은 다음과 같이 합의한다") + block)
+    assert _blank_form("합의각서", only)
+
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "주소": "강원특별자치도 정선군", "전화번호": "033-000-0000"}
+    for i, sign_only in enumerate((True, False)):
+        out = tmp_path / f"o{i}.hwpx"
+        fill_hwpx(src, out, vault.Vault({}, info=info), sign_only=sign_only)
+        sec = zipfile.ZipFile(out).read("Contents/section0.xml").decode()
+        for value in ("(주)가상", "홍길동", "정선군", "033-000-0000"):
+            want = 0 if sign_only and value.startswith("033") else 1  # 직접 기입 서식은 서명 줄만(전화번호 안 넣음)
+            assert sec.count(value) == want, (value, sign_only, re.sub(r"<[^>]+>", " ", sec))
+
+
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
     """12/22 사용자 제보(고려대 세종 입찰보증금 지급 확약서): '(용역예산) 금50,000,000원'을 기초금액으로 읽고 '입찰가격 : ______원'·'입찰보증금액 : ______원'을 채움.
     다음 줄이 보증금이 아닌 '입찰가격'(가격제안서)은 비움."""

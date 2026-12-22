@@ -2207,6 +2207,17 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
                 if right is not None and right.blank and _label_key(right.text) is None:
                     out.append(f"표: {_sq(c.text)[:14]}")
     single = [(cs, ce) for cs, ce in _spans(xml, "tc") if len(_spans(xml, "p", cs, ce)) <= 1]
+    # 값이 옆 칸에 들어간 이름표 칸은 빈칸이 아님 — 바깥 테두리 표 안의 서명 표까지(12/22 서식 12 '업 체 명 : | (주)…'를 빈칸으로 알렸음)
+    beside: list[tuple[int, int]] = []
+    for tbl in _all_tables(xml):
+        cells = _cells(xml, tbl)
+        by_pos = {(c.row, c.col): c for c in cells}
+        for c in cells:
+            right = by_pos.get((c.row, c.col + c.colspan))
+            val = _sq(right.text) if right is not None else ""
+            if (val and not _SEAL_ONLY.fullmatch(val) and not val.endswith((":", "：")) and _label_key(right.text) is None
+                    and len(_spans(xml, "p", c.start, c.end)) == 1):
+                beside.append((c.start, c.end))
     party = None
     paras, stack = [], []
     for m in re.finditer(r"<(/?)(?:[\w.-]+:)?p\b[^>]*?(/?)>", xml):
@@ -2232,7 +2243,7 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
         if party == "other" or re.search(r"대\s*리\s*인|발\s*행\s*자|제\s*조\s*사|수\s*입\s*원", text):
             continue
         m = _PARA_SLOT.fullmatch(text)
-        if m:
+        if m and not any(cs <= s and e <= ce for cs, ce in beside):
             out.append(f"문단: {_sq(m.group(1))}")
     return out
 

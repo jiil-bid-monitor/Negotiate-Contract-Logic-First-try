@@ -3238,8 +3238,9 @@ def _seal_spots(xml: str, chars: "_Chars") -> list[tuple[float | None, str, int]
     return [(x, lab, h) for x, lab, h, _at, _al, _cid in _seal_spots_at(xml, chars)]
 
 
-def _seal_spots_at(xml: str, chars: "_Chars") -> list[tuple]:
-    """`_seal_spots`와 같고, 끝에 (도장 글이 시작하는 글자 자리, 문단 정렬, 그 글 조각 글자 모양 id)도."""
+def _seal_spots_at(xml: str, chars: "_Chars", tail: bool = True) -> list[tuple]:
+    """`_seal_spots`와 같고, 끝에 (도장 글이 시작하는 글자 자리, 문단 정렬, 그 글 조각 글자 모양 id)도.
+    tail=False면 줄 끝 빈칸은 너비에 안 셈(넘침 판정 — 끝 빈칸은 줄을 안 넘김)."""
     cells = _all_spans(xml, "tc")
     out = []
     for ps, pe in _all_spans(xml, "p"):
@@ -3272,7 +3273,12 @@ def _seal_spots_at(xml: str, chars: "_Chars") -> list[tuple]:
         if line_w is None:
             out.append((None, label, h, ps + hit, align0, seal_cid))
             continue
-        tw, _c = _prefix_width(lead + para[line_s:line_e], chars)
+        line = para[line_s:line_e]
+        while not tail:
+            line, cut = re.subn(r" +((?:<[^>]*>)*)$", r"\1", line)
+            if not cut:
+                break
+        tw, _c = _prefix_width(lead + line, chars)
         align, left, intent, right = chars.geom(pm.group(1)) if pm else ("LEFT", 0, 0, 0)
         ind = max(intent, 0) if line_s == open_end else max(-intent, 0)  # 첫 줄은 들여쓰기, 다음 줄은 내어쓰기
         start = left + ind
@@ -3408,13 +3414,13 @@ def seal_wraps(before: str, after: str, chars: "_Chars | None") -> list[str]:
     넘친 줄을 건너뛰므로 따로 봄(12/22)."""
     if chars is None:
         return []
-    b, a = _seal_spots(before, chars), _seal_spots(after, chars)
+    b, a = _seal_spots_at(before, chars, tail=False), _seal_spots_at(after, chars, tail=False)
     if len(a) != len(b):
         return []
-    return [lab_a or lab_b for (xb, lab_b, _hb), (xa, lab_a, _ha) in zip(b, a) if xb is not None and xa is None]
+    return [y[1] or x[1] for x, y in zip(b, a) if x[0] is not None and y[0] is None]
 
 
-def _seal_keep(cell: str, name: str, chars: "_Chars") -> tuple[str, int] | None:
+def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0) -> tuple[str, int] | None:
     """'(인)'만 있던 표 칸에 이름을 넣을 때 '(인)'을 원래 자리에 두는 (문단 모양 id, 이름 뒤 빈칸 수) — 왼쪽 정렬 + 왼쪽 여백 사본으로
     이름이 (인) 바로 앞 두 칸에서 끝나게(11/27 사용자 '원래 자리로' — 11/11 '(인)은 칸 오른쪽 끝'·11/04 '가운데 정렬'을 대체).
     **'(인)'은 절대 줄바꿈 안 됨(11/25)이 원래 자리보다 먼저** — 원래 자리에 두면 칸을 넘을 땐 왼쪽으로 당김(12/22).
@@ -3425,7 +3431,7 @@ def _seal_keep(cell: str, name: str, chars: "_Chars") -> tuple[str, int] | None:
     if not spots or spots[0][0] is None or not pm or not run:
         return None
     cid = run.group(1)
-    scale = max(1.0, FILL_HEIGHT / max(1, chars.height(cid)))  # 채운 글은 11pt
+    scale = max(FILL_HEIGHT, label_h) / max(1, chars.height(cid))  # 채운 글은 11pt, 이름표가 크면 이름표 크기(_fill_variant)
     tag = _spacing_tag(chars._block(cid))
     hangul = re.search(r'hangul="(-?\d+)"', tag.group(0)) if tag else None
     if hangul and int(hangul.group(1)) < TIGHT_SPACING:  # 채운 글은 좁은 자간을 풀어 씀
@@ -4532,7 +4538,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             first = rep_nm
                             if not target.blank:
                                 seal_text = target.text.strip()
-                                keep = _seal_keep(xml[target.start:target.end], rep_nm, chars) if chars is not None else None
+                                keep = _seal_keep(xml[target.start:target.end], rep_nm, chars, _label_face(xml, target, chars)[1]) if chars is not None else None
                                 first = f"{rep_nm}{' ' * (keep[1] if keep else 3)}{seal_text}"
                                 if keep:  # '(인)'은 원래 자리(11/27)
                                     para_override[target.start] = keep[0]
@@ -4682,7 +4688,11 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             edits.append((target, None, seg))
                             rep.filled.append(f"{_sq(c.text)} {value} · 대표자 {_value('대표자', vault)}")
                         elif seg is not None:
-                            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>/]*>)", lambda m: m.group(1) + _mark(value) + "   ", seg, count=1)
+                            # 끼운 회사명만큼 앞 빈칸을 빼 '대표자 :'와 '(인)'은 제자리(12/22 — 빈칸 35개 앞에 회사명을 더해 '(인)'이 넘침)
+                            need = _seal_need(value)
+                            seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>/]*>)( *)",
+                                         lambda m: m.group(1) + _mark(value) + " " * (max(1, len(m.group(2)) - need) if len(m.group(2)) > 3 else 3),
+                                         seg, count=1)
                             edits.append((target, None, seg))
                             rep.filled.append(f"{_sq(c.text)} → {value} · 대표자 {_value('대표자', vault)}")
                         continue
@@ -4692,7 +4702,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         seal_text = target.text.strip()
                         # (11/27 사용자 '원래 자리로') '(인)'은 원래 서식 자리 그대로 — 이름은 그 바로 앞에(11/11 '(인)은 칸 오른쪽 끝'·
                         # 11/04 '가운데 정렬'을 대체). 칸 너비를 모르면 예전처럼 이름 뒤 빈칸 셋.
-                        keep = _seal_keep(xml[target.start:target.end], value, chars) if chars is not None else None
+                        keep = _seal_keep(xml[target.start:target.end], value, chars, _label_face(xml, target, chars)[1]) if chars is not None else None
                         gap = keep[1] if keep else None
                         value = f"{value}{' ' * (gap or 3)}{seal_text}"
                         if keep:

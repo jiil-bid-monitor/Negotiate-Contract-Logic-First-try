@@ -229,3 +229,54 @@ class D2bViewForTest(unittest.TestCase):
             self.assertIsNone(extsites.d2b_view_for("R26BK01234567"))
         self.assertIn("anmt_numb=HDP0068", url)
         self.assertEqual(seen, [("물품", "HDP0068"), ("용역", "HDP0068"), ("공사", "HDP0068")])
+
+
+def test_kepco_file_passthrough(tmp_path):
+    """한전 첨부를 웹앱이 대신 받아 줌(12/21 사용자) — 목록·파일, 로그인 없이 안 주는 파일은 오류, 이상한 번호는 거부."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from tests.test_webapp import FakePast, config_with_key
+    from webapp.collect import Collector
+    from webapp.server import App, make_handler
+    from webapp.store import Store
+
+    files = [{"file_name": "1. 입찰공고문.hwp", "url": "https://srm.kepco.net/downloadAttachment.do?id=a", "size": 3},
+             {"file_name": "설계서.pdf", "url": "https://srm.kepco.net/downloadAttachment.do?id=b", "size": 9}]
+
+    class Res:
+        def __init__(self, url):
+            self.ok, self.content = True, b"HWP" if url.endswith("a") else b"<html>not found</html>"
+            self.headers = {"Content-Type": "application/unknown" if url.endswith("a") else "text/html; charset=utf-8"}
+
+    store = Store(tmp_path / "w.sqlite3")
+    app = App(store, FakePast(), Collector(store, FakePast(), config_loader=config_with_key), token="tk")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def get(path):
+        req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_address[1]}{path}", headers={"X-App-Token": "tk"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.headers.get("Content-Disposition"), r.read()
+        except urllib.error.HTTPError as err:
+            return err.code, None, err.read()
+
+    try:
+        with mock.patch.object(extsites, "kepco_files", lambda no, s: files if no == "E012608827" else []), \
+                mock.patch("requests.Session.get", lambda self, url, **kw: Res(url)):
+            status, _, body = get("/api/kepco-files?no=E012608827")
+            assert status == 200 and json.loads(body)["files"] == [{"name": "1. 입찰공고문.hwp", "size": 3}, {"name": "설계서.pdf", "size": 9}]
+            status, disp, body = get("/api/kepco-file?no=E012608827&i=0")
+            assert status == 200 and body == b"HWP" and "filename*=UTF-8''1.%20" in disp
+            status, _, body = get("/api/kepco-file?no=E012608827&i=1")
+            assert status == 502 and "로그인 없이" in json.loads(body)["error"]  # 원전 등 로그인 필요한 공고
+            assert get("/api/kepco-file?no=E012608827&i=5")[0] == 404
+            assert get("/api/kepco-files?no=../etc")[0] == 400
+            assert json.loads(get("/api/kepco-files?no=E000000001")[2])["files"] == []
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

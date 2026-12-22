@@ -3523,7 +3523,7 @@ def agency_notice_no(texts: dict[str, str]) -> tuple[str, str] | None:
 # ── 입찰보증금 지급 확약서(11/05 사용자 요청) ─────────────────────────
 # 입찰 금액 = 제안요청서의 기초금액(없으면 사업비·사업예산 — 공고문), 보증금 = 그 금액 × BOND_RATE, '금 20,000,000원(금 이천만원)'
 BOND_RATE = 0.05  # 기초금액 × 0.05(11/11 사용자 요청 — 4억이면 2천만원; 11/05의 × 1.05를 대체)
-_BASIS = re.compile(r"(?:" + "|".join(r"\s*".join(w) for w in ("기초금액", "사업비", "용역비", "용역금액", "사업예산", "사업금액", "소요예산", "배정예산")) + r")(?:\([^)]{0,12}\))?[^\d\n]{0,60}?([\d]{1,3}(?:,\d{3}){2,})\s*원")
+_BASIS = re.compile(r"(?:" + "|".join(r"\s*".join(w) for w in ("기초금액", "사업비", "용역비", "용역금액", "사업예산", "사업금액", "소요예산", "배정예산", "용역예산")) + r")(?:\([^)]{0,12}\))?[^\d\n]{0,60}?([\d]{1,3}(?:,\d{3}){2,})\s*원")
 
 
 def basis_amount(texts: dict[str, str]) -> tuple[int, str] | None:
@@ -3564,6 +3564,7 @@ def _won_text(n: int) -> str:
 _BOND_AMOUNT = r"입\s*찰\s*보\s*증\s*금\s*액"
 _BID_AMOUNT = r"입\s*찰\s*금\s*액"
 _BID_NAME = r"입\s*찰\s*건\s*명"
+_BID_PRICE = r"입\s*찰\s*가\s*격"
 
 
 _P_END = re.compile(r"</(?:[\w.-]+:)?p>")
@@ -3634,6 +3635,19 @@ def _plain_title(xml: str, title: str) -> str:
     return "".join(out) + xml[pos:] if out else xml
 
 
+def _next_line_is_bond(xml: str, pos: int) -> bool:
+    """pos가 든 문단 다음의 첫 글 있는 문단이 '□ 입찰보증금…' 줄인가."""
+    end = re.search(r"</(?:[\w.-]+:)?p>", xml[pos:])
+    if not end:
+        return False
+    rest = xml[pos + end.end():pos + end.end() + 20000]
+    for p in re.finditer(r"<(?:[\w.-]+:)?p\b[^>]*>.*?</(?:[\w.-]+:)?p>", rest, re.S):
+        t = _sq(_text(p.group(0)))
+        if t:
+            return re.match(r"\W{0,3}입찰보증금", t) is not None
+    return False
+
+
 def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") -> str:
     """'입 찰 금 액 : 금     원(금     원)'·'입찰 보증금 : 금     원(금     원)' — 보증금 확약서·각서에서만(가격제안서의 입찰금액은 지일이 정함).
     '입찰금액 :      원 * 부가세 포함'·'입찰보증금액 :      원'(금액 칸만 빈 모양)엔 숫자만, 비어 있는 '입찰건명 :'엔 공고 이름(11/05 창업진흥원 서식 7 —
@@ -3676,6 +3690,17 @@ def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") ->
                     body = rx.sub(make, body, count=1)
                     done.append(value)
                     break
+        # 밑줄 빈칸 '입찰가격 : ______원'·'입찰보증금액 : ______원'(12/22 고려대 세종 확약서). '입찰가격'은 바로 다음 줄이 입찰보증금인 확약서에서만
+        # — 가격제안서의 '입찰가격'은 지일이 정함
+        um = re.match(r"(.*?)_{3,}(\s*원.*)$", body, re.S)
+        if um:
+            head = _para_before(xml, m.start()) + um.group(1)
+            for label, value in ((_BID_PRICE, basis), (_BOND_AMOUNT, bond)):
+                if not re.search(rf"{label}\s*[:：]?\s*$", head) or (label == _BID_PRICE and not _next_line_is_bond(xml, m.end())):
+                    continue
+                body = f"{um.group(1).rstrip()} {_mark(f'{value:,}')}{um.group(2).lstrip()}"
+                done.append(value)
+                break
         for label, value in ((_BID_AMOUNT, basis), (_BOND_AMOUNT, bond)):  # '입찰금액 :      원' — 숫자만
             rx = re.compile(rf"((?:^|[\s.])({label})\s*[:：]?)\s+(원)(?!\s*\(\s*금)")
             if value not in done and rx.search(body):

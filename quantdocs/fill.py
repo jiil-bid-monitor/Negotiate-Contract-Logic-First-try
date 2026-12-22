@@ -1953,6 +1953,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         # 쌍점 있는 '업체명 : … 대표자 :' 규칙과 '서 약 자      (인)' 규칙 어느 쪽에도 안 맞았음) → 상호 뒤 회사명, 대표자 뒤 대표자 이름
         sign3 = re.fullmatch(rf"\s*(?:서\s*약\s*(?:자|인)|확\s*약\s*자|각\s*서\s*인|신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)\s+"
                              rf"(?:상\s*호|업\s*체\s*명|회\s*사\s*명)\s*대\s*표\s*(?:자|이\s*사)\s*{_SEAL_TAIL}.*", text, re.S)  # 빈칸이 탭이면 글이 붙어 읽힘
+        # '회사명:          대표이사          (인)'(12/22 사용자 — 대표이사 뒤 ':'이 없어 줄 전체를 건너뜀)
+        sign3 = sign3 or re.fullmatch(rf"\s*(?:상\s*호|업\s*체\s*명|회\s*사\s*명)\s*[:：]\s{{2,}}대\s*표\s*(?:자|이\s*사)\s{{2,}}{_SEAL_TAIL}\s*", text, re.S)
         if sign3 and _value("회사명", vault) and _value("대표자", vault):
             sign_at.add(n)
             company, name = _value("회사명", vault), _value("대표자", vault)
@@ -1962,8 +1964,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 for key, lab, val in (("c", r"(?:상\s*호|업\s*체\s*명|회\s*사\s*명)", company), ("n", r"대\s*표\s*(?:자|이\s*사)", name)):
                     if st[key]:
                         continue
-                    body, k = re.subn(rf"({lab})( {{2,}}|$)",
-                                      lambda m2, v=val: f"{m2.group(1)}  {_mark(v)}" + (" " * max(2, len(m2.group(2)) - _span(v) - 2) if m2.group(2) else ""),
+                    body, k = re.subn(rf"({lab}(?:\s*[:：])?)( {{2,}}|$)",
+                                      lambda m2, v=val: m2.group(1) + (" " if m2.group(1)[-1] in ":：" else "  ") + _mark(v)
+                                      + (" " * max(2, len(m2.group(2)) - _span(v) - 2) if m2.group(2) else ""),
                                       body, count=1)
                     st[key] = bool(k)
                 return mm.group(1) + body + mm.group(3)
@@ -4132,8 +4135,8 @@ def _total_edits(cells: list[Cell], tally: dict, rep: FillReport) -> list[tuple[
     같은 서식에서 넣은 점수(자기평점 줄·감점 0)를 더한 값 — 비운 줄은 빼고 더함(11/16 사용자 요청: 합산 점수는 늘 기입). 옆 배점 칸이 'N 점'이면 같은 모양으로."""
     from .selfscore import fmt
 
-    if not tally.get("n") or tally.get("sum") is None:
-        return []
+    if not tally.get("n") or tally.get("sum") is None or not (tally.get("got") or tally.get("extra")):
+        return []  # 넣은 점수가 하나도 없으면 합계 '0'을 쓰지 않음(12/22 사용자)
     rows: dict[int, list[Cell]] = {}
     for c in cells:
         rows.setdefault(c.row, []).append(c)
@@ -4157,6 +4160,28 @@ def _one_dec(v: float) -> str:
     """배점 칸 모양대로 소수 한 자리('2.0')."""
     t = f"{round(v, 2):g}"
     return t if "." in t else t + ".0"
+
+
+def _paren_slot_edits(cells: list[Cell], vault, rep: FillReport) -> list[tuple[Cell, None, str]]:
+    """평가표 '내용' 칸의 '(     ) 등급' = 신용평가등급(신용 줄), '(     ) 명' = 화면에서 고른 기술인력 수(인력 줄)
+    (12/22 사용자). '( ) 건'(실적)은 담당자 직접."""
+    if not any(re.search(r"배점|평가", _sq(c.text)) for c in cells):
+        return []
+    grade = str(vault.info.get("신용평가등급") or "").strip()
+    count = len(getattr(vault, "staff", None) or []) if getattr(vault, "staff_pick_from_screen", False) else 0
+    out = []
+    for c in cells:
+        m = re.fullmatch(r"\s*[(（]\s*[)）]\s*(등\s*급|명)\s*", c.text)
+        if not m:
+            continue
+        line = _sq("".join(o.text for o in cells if o.row <= c.row < o.row + o.rowspan))
+        if m.group(1) == "명":
+            value = str(count) if count and re.search(r"인력|인원|기술자", line) else ""
+        else:
+            value = grade if "신용" in line else ""
+        if value:
+            out.append((c, None, value))
+    return out
 
 
 def _staff_count_edits(cells: list[Cell], vault, rep: FillReport) -> list[tuple[Cell, list[str], bool]]:
@@ -4204,6 +4229,7 @@ def _self_score_edits(cells: list[Cell], ctx, rep: FillReport, tally: dict | Non
         if tally is not None:  # 따로 놓인 합계 표에 쓸 합(11/13)
             tally["n"] += 1
             tally["sum"] += item.score or 0
+            tally["got"] = tally.get("got", 0) + (item.score is not None)
             tally["missing"] = tally["missing"] or item.score is None
         if item.score is None:
             rep.filled.append(f"자기평점 '{name}' 비움 — " + "; ".join(item.notes[:2]))
@@ -4442,6 +4468,10 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                 if not sign_only:
                     edits += _deduction_edits(cells, rep, tally)
                     edits += _staff_count_edits(cells, vault, rep)  # 기술자 보유현황 표 '계' 열(11/23)
+                    for c, _none, value in _paren_slot_edits(cells, vault, rep):
+                        seg = _sub_t(xml[c.start:c.end], r"([(（])( *)([)）])", lambda m, v=value: m.group(1) + " " + _mark(v) + " " + m.group(3))
+                        edits.append((c, None, seg))
+                        rep.filled.append(f"평가표 '( )' 칸 → {value}")
                     if not scored:  # 자기평가표 아래 따로 놓인 '합 계 | 20 점 | __' 표
                         edits += _total_edits(cells, tally, rep)
                 for c in cells:

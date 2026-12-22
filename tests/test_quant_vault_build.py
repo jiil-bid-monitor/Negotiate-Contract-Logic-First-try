@@ -6421,3 +6421,18 @@ def test_edit_t_keeps_pieces_and_tabs():
     tab = '<hp:p><hp:run><hp:t>상호</hp:t><hp:tab/><hp:t>대표자</hp:t></hp:run></hp:p>'
     seen = []
     assert _edit_t(tab, lambda m: seen.append(m.group(2)) or m.group(2)) == tab and seen == ["상호", "대표자"]
+
+
+def test_unfilled_check_reports_blanks_rules_missed():
+    """12/22 근본 원인: 채우기 규칙이 몰라 빈 줄도 알려야 함 — 채우기와 따로 보는 검사. 채운 줄·개인(작성자 성명) 줄은 알리지 않음."""
+    from quantdocs.fill import unfilled_slots
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    blank = {"대표자                      (서명)": ["대표자"], "서 약 자            (인)": ["서약자"],
+             "연락처(일반전화) :                  법인 E-mail : ": ["연락처", "E-mail"], "주    소 :           전화번호 :": ["주소", "전화번호"],
+             "작성자            업체명 :               대표자 :               (인)": ["업체명", "대표자"]}
+    for line, names in blank.items():
+        assert unfilled_slots(p(line)) == [f"문단: {n}" for n in names], (line, unfilled_slots(p(line)))
+    for line in ["대표자  홍길동             (서명)", "연락처(일반전화) : 033-000-0000     법인 E-mail : a@b.co", "주  소 : 강원도 정선군      (서명)",
+                 "대 표 자 : 홍길동  (인)", "청주시장 귀하", "   - 작성자 성명:            연락처:                 E-mail: a@b.co"]:
+        assert unfilled_slots(p(line)) == [], (line, unfilled_slots(p(line)))

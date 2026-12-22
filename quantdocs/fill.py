@@ -291,14 +291,15 @@ _SKIP_LABEL = re.compile(r"주민|대리인|담당자|성명$|수신|발주|휴�
 
 
 _SEAL_ONLY = re.compile(r"^[(（]?(?:인|서명|서명또는인|인또는서명|직인|날인|서명또는날인|날인또는서명)[)）]?$")  # '(서명 또는 날인)'(11/23)
-_INLINE_LABELS = {"TEL": "전화번호", "Tel": "전화번호", "전화": "전화번호", "전화번호": "전화번호",
-                  "FAX": "팩스번호", "Fax": "팩스번호", "팩스": "팩스번호", "팩스번호": "팩스번호", "FAX번호": "팩스번호", "Fax번호": "팩스번호", "E-mail": "이메일", "Email": "이메일", "이메일": "이메일",
-                  "업태": "업태", "종목": "종목"}
+# 이름표 낱말은 위 LABELS 하나에서 — 따로 적으면 한쪽만 알게 됨(12/22 '전자우편'·'이메일'이 한 줄 규칙마다 달랐음)
+_SPACED = lambda w: r"[  　]*".join(map(re.escape, w))
+_INLINE_KEYS = ("전화번호", "팩스번호", "이메일")
+_INLINE_LABELS = {w: key for words, key in LABELS if key in _INLINE_KEYS for w in words}
+_INLINE_LABELS.update({"전화번호": "전화번호", "팩스번호": "팩스번호", "FAX번호": "팩스번호", "Fax번호": "팩스번호", "업태": "업태", "종목": "종목"})
 # 이름표는 글자 사이 띄어쓰기를 무시하고 읽음 — '전    화 :'·'팩 스 :'(11/12 필암 — 같은 줄 '(팩스: …)'만 채우고 전화가 비었음,
-# 사용자 요청 "요청서 읽을 때 띄어쓰기 제외하고 단어 읽기")
-_SPACED = lambda w: r"[  　]*".join(w)
-_INLINE_LABS = "|".join([r"(?i:TEL)", r"(?i:FAX)[  　]*번[  　]*호", r"(?i:FAX)", r"(?i:E-?MAIL)", _SPACED("전화번호"), _SPACED("전화"), _SPACED("팩스번호"), _SPACED("팩스"), _SPACED("이메일"),
-                         _SPACED("업태"), _SPACED("종목")])
+# 사용자 요청 "요청서 읽을 때 띄어쓰기 제외하고 단어 읽기"). 긴 낱말부터(‘전화번호’가 ‘전화’보다 먼저)
+_INLINE_LABS = "|".join([r"(?i:FAX)[  　]*번[  　]*호"] + [_SPACED(w) if re.search("[가-힣]", w) else f"(?i:{re.escape(w)})"
+                        for w in sorted({w for w in _INLINE_LABELS if not w.endswith("번호") or w in ("전화번호", "팩스번호")}, key=len, reverse=True)])
 _INLINE_RE = re.compile(rf"(?P<lab>{_INLINE_LABS})(?P<colon>\s*[:：])(?P<sp>[  　]*)(?=(?:{_INLINE_LABS})|$)")
 
 
@@ -319,7 +320,7 @@ def _fill_inline(seg: str, vault, loose: bool = False) -> tuple[str, list[str]]:
 
         def rep(mm):
             lab = re.sub(r"[  　]", "", mm.group("lab"))
-            key = _INLINE_LABELS.get(lab) or {"TEL": "전화번호", "FAX": "팩스번호", "FAX번호": "팩스번호", "EMAIL": "이메일", "E-MAIL": "이메일"}.get(lab.upper(), "")  # 소문자 fax·tel(11/13)
+            key = _INLINE_LABELS.get(lab) or next((v for k, v in _INLINE_LABELS.items() if k.upper() == lab.upper()), "")  # 소문자 fax·tel(11/13)
             value = _value(key, vault) if key else ""
             if not value:
                 return mm.group(0)
@@ -1492,7 +1493,7 @@ def _line_width(xml: str, s: int, cells: list[tuple[int, int]]) -> int | None:
     return int(page.group(1)) - sum(int(v) for v in mg.values()) if len(mg) == 2 else None
 
 
-_MULTI_KEYS = {"회사명", "대표자", "주소", "전화번호", "팩스번호", "사업자등록번호", "법인등록번호", "이메일"}  # 이메일: '연락처(일반전화) : … 법인 E-mail :'(12/22)
+_MULTI_KEYS = {key for _words, key in LABELS if not key.startswith("_")}
 _MULTI_LABEL = r"[^:：\s](?:[^:：]{0,14}[^:：\s])?"
 
 
@@ -2289,6 +2290,34 @@ _PARA_SLOT = re.compile(
     r"전\s*화(?:\s*번\s*호)?|공\s*고\s*번\s*호|입\s*찰\s*건\s*명)\s*[:：]\s*(?:" + _SEAL_TAIL + r")?\s*")
 
 
+# 채우기 규칙과 따로 보는 빈칸 검사(12/22 '대표자 ___(서명)'·'법인 E-mail :'이 비었는데 알림이 없었음) — 규칙이 몰라서 못 채운 줄도 알림
+_CHECK_KEYS = {"회사명", "대표자", "주소", "전화번호", "팩스번호", "이메일", "사업자등록번호", "법인등록번호", "_notice_no", "_title"}
+_CHECK_WORDS = {w: key for words, key in LABELS if key in _CHECK_KEYS for w in words}
+_CHECK_WORDS.update({"연락처": "전화번호", "전화번호": "전화번호", "팩스번호": "팩스번호", "공고번호": "_notice_no"})
+_SIGNER_WORDS = ("서약자", "서약인", "확약자", "각서인", "신청인", "신청자", "제안자", "입찰자")
+
+
+def _blank_labels(text: str) -> list[str]:
+    """채운 뒤 문단에서 값이 비어 있는 이름표 — '이름표 :' 뒤가 끝·서명 글·다음 이름표이거나, '이름표      (인)'."""
+    words = lambda ws: "|".join(r"\s*".join(map(re.escape, w)) for w in sorted(ws, key=len, reverse=True))
+    labs = words(_CHECK_WORDS)
+    paren = r"(?:\s*[(（](?!\s*(?:인|서명|날인|직인))[^()（）]{0,12}[)）])?"  # '(서명)'은 덧붙임이 아님
+    seal = rf"(?:{_SEAL_TAIL}|[(（]\s*서\s*명\s*또\s*는\s*날\s*인\s*[)）])"
+    out = []
+    for m in re.finditer(rf"(?<![가-힣A-Za-z])(?:(?P<lab>(?i:{labs}))|(?P<signer>{words(_SIGNER_WORDS)})){paren}", text):
+        rest = text[m.end():]
+        colon = re.match(r"\s*[:：]", rest)
+        if colon and m.group("lab"):
+            after = rest[colon.end():]
+            blank = re.fullmatch(rf"\s*(?:{seal}.*)?", after, re.S) \
+                or re.match(rf"\s{{2,}}(?:{seal}|[(（]?\s*(?:[가-힣]{{1,4}}\s)?(?i:{labs}){paren}\s*[:：])", after)
+        else:
+            blank = not colon and re.match(rf"\s{{3,}}{seal}\s*$", rest)
+        if blank:
+            out.append(_sq(m.group("lab") or m.group("signer")))
+    return out
+
+
 def _party_head(text: str) -> tuple[str | None, str] | None:
     """묶음 머리가 앞에 붙은 줄 → (묶음 'own'/'other'/None, 머리 뗀 나머지). 머리가 없으면 None.
     '○ 대 표 사      업 체 명 :'·'○ 공동참여자'·'서 약 자   업 체 명 :'·'공동수급체 구성원  상 호 :'(11/06 청주·과거 제안요청서 검사)."""
@@ -2386,9 +2415,13 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
             continue
         if party == "other" or re.search(r"대\s*리\s*인|발\s*행\s*자|제\s*조\s*사|수\s*입\s*원", text):
             continue
+        if any(cs <= s and e <= ce for cs, ce in beside) or re.search(r"담\s*당\s*자|확\s*인\s*자|접\s*수\s*자|작\s*성\s*자\s*성\s*명", text):
+            continue
         m = _PARA_SLOT.fullmatch(text)
-        if m and not any(cs <= s and e <= ce for cs, ce in beside):
-            out.append(f"문단: {_sq(m.group(1))}")
+        names = _blank_labels(text)
+        if m and not any(_CHECK_WORDS.get(n) == _CHECK_WORDS.get(_sq(m.group(1)), "?") or n == _sq(m.group(1)) for n in names):
+            names.insert(0, _sq(m.group(1)))
+        out += [f"문단: {n}" for n in names]
     return out
 
 

@@ -1904,6 +1904,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
     # 11/04의 '발행자 서명 줄 비움'을 바꿈). 표 안 발행자·제조사 줄(_other_party_cells)은 그대로 비움.
     order = sorted(paras)
     repeated = _repeated_blocks(xml, order)
+    open_lines: list[tuple[int, int, str]] = []  # 회사 쪽 줄(마지막 '대표자 :' 채우기 대상)
     lab_ph_at = -9  # 바로 앞에서 채운 '서 약 자: 회사명 ○○○' 줄 차례 — 다음 줄 '대 표 ○○○ (인)'을 같은 묶음으로(11/20)
     for n, (s, e) in enumerate(order):
         if s in repeated or any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single + other):
@@ -1938,6 +1939,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             if _sq(text) in pair_lines:
                 continue
             pair_lines.add(_sq(text))
+        open_lines.append((s, e, text))
         # 본문 '당사는 서울특별시에서 시행하는            계약업체로서'의 빈칸 = 공고명(11/13 사용자 요청, 별지서식 24)
         if not sign_only and _value("_title", vault) and re.search(r"(?:시행|발주)하는\s{5,}(?:계약업체|사업|용역|공사)", text):
             title = _value("_title", vault)
@@ -2312,9 +2314,32 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             seg = _break_value(seg, chars, _line_width(xml, s, cells))
         edits.append((s, e, seg))
         rep.filled.append(f"{_sq(label)} → {value[:40]}")
+    edits += _trailing_rep(xml, open_lines, {x[0] for x in edits}, vault, rep) if "대표자" not in multi_done else []
     for s, e, seg in sorted(edits, key=lambda x: x[0], reverse=True):  # 뒤에서부터 — 문단 순서대로 모이지 않은 고침도 있어 정렬(11/05 서식 3 줄 겹침)
         xml = xml[:s] + seg + xml[e:]
     return xml
+
+
+_REP_TAIL = rf"(대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?\s*[:：])( *)(?=(?:{_SEAL_TAIL}(?:\s*[(（][^()（）]{{0,8}}[)）])*)?\s*$)"
+_NOT_OUR_LINE = re.compile(r"확\s*인|발\s*급|발\s*행|대\s*리|담\s*당|공\s*동|구\s*성\s*원|발\s*주|소\s*속|제\s*조|감\s*리|수\s*탁|위\s*탁|감\s*독|검\s*사|접\s*수")
+
+
+def _trailing_rep(xml: str, lines: list, done: set[int], vault, rep: FillReport) -> list[tuple[int, int, str]]:
+    """'작성자 : …      대표자:        (인)'처럼 모르는 항목과 한 줄이어도 끝의 '대표자 :' 빈칸은 채움(12/22 사용자 '대표자 칸 항상 채우기').
+    확인자·발급기관·대리인·담당자 등 다른 사람이 적는 줄은 그대로, 같은 줄이 되풀이되면 첫 줄만."""
+    name = _value("대표자", vault)
+    out, seen = [], set()
+    for s, e, text in lines:
+        m = re.search(_REP_TAIL, text)
+        if not name or s in done or not m or not re.search(r"[:：]", text[:m.start()]) or _NOT_OUR_LINE.search(text) or _sq(text) in seen:
+            continue
+        seen.add(_sq(text))
+        seg = _sub_t(xml[s:e], _REP_TAIL, lambda mm: f"{mm.group(1)} {_mark(name)}" + " " * (max(1, len(mm.group(2)) - _seal_need(name) - 1) if mm.group(2) else 0))
+        if seg != xml[s:e]:
+            seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+            out.append((s, e, seg))
+            rep.filled.append(f"대표자 : → {name}")
+    return out
 
 
 # ── 못 채운 칸 찾기(11/06 사용자 결정: 규칙 + 검사 묶음 + 남은 빈칸 알림) ────────────────────────

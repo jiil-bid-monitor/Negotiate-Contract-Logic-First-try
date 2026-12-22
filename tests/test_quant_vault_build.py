@@ -6749,3 +6749,16 @@ def test_history_table_with_note_row_first(tmp_path: Path):
     text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     text = re.sub(r"\|+", "|", re.sub("[\ue000-\uf8ff]", "", text))
     assert "※ 작성 시 업체 식별정보 표기 금지 유의|2009.09|법인 설립|2012.08|공장 등록|" in text, text
+
+
+def test_trailing_rep_label_filled_beside_unknown_item(tmp_path: Path):
+    """12/22 '작성자 : …      대표자:     (인)' — '작성자'를 몰라 줄 전체를 건너뜀. 끝의 '대표자 :' 칸은 채우고 확인자·대리인 줄은 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    for line, want in (("작성자 :                        대표자:                    (인)", True), ("작성자 : (주)가상          대표자:          (인)", True),
+                       ("확인자 : 담당부서              대표자:                    (인)", False), ("대리인 : 소속                  대표자:                    (인)", False)):
+        fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
+        out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
+        assert bool(re.search(r"대표자: 홍길동 +\(인\)", out)) == want, (line, out)

@@ -2626,6 +2626,45 @@ def _fit_char(cell_xml: str, line: str, chars: "_Chars", one_line: bool = False)
     return chars.smaller(cid, new_h), note
 
 
+def _move_overflow_values(xml: str, chars: "_Chars | None", rep: FillReport) -> str:
+    """':' 뒤에 넣은 값은 늘 ': ' 바로 옆(12/22 사용자 규칙 — 고려대 세종 서식 12 '직 위 : | (빈 칸)'에서 '대표이사'가 좁은 이름표 칸 안 다음 줄로 밀림).
+    이름표 칸에 '이름표: 값'이 한 줄에 안 들어가고 바로 오른쪽 칸이 비어 있으면, 이름표는 그대로 두고 값을 그 칸 왼쪽에 넣음."""
+    if chars is None:
+        return xml
+    edits: dict[tuple[int, int], str] = {}
+    for tbl in _all_tables(xml):
+        cells = _cells(xml, tbl)
+        for c in cells:
+            seg = xml[c.start:c.end]
+            if seg.count(_VS) != 1 or _spans(seg, "tbl") or len([1 for a, b in _spans(seg, "p") if _text(seg[a:b]).strip()]) != 1:
+                continue
+            m = re.search(f"[ ]?{_VS}(.*?){_VE}", seg, re.S)
+            before, _, after = _text(seg).partition(_VS)
+            if not m or not before.rstrip().endswith((":", "：")) or after.partition(_VE)[2].strip():
+                continue
+            right = next((o for o in cells if o.row == c.row and o.col == c.col + c.colspan and not o.text.strip()), None)
+            run = re.search(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', seg)
+            room = _inner_width(xml, c, chars)
+            if right is None or not run or room is None:
+                continue
+            value = html.unescape(m.group(1))
+            width = lambda text: sum(chars.char_width(run.group(1), ch) for ch in text)
+            if width(f"{before.rstrip()} {value}") <= room or width(value) > (_inner_width(xml, right, chars) or 0):
+                continue
+            rseg = xml[right.start:right.end]
+            pm = re.search(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', rseg)
+            new = _set_cell(rseg, [value], para_id=chars.left_any(pm.group(1)) if pm else None)
+            new = new.replace(escape(value), _mark(value), 1)
+            if new == rseg:
+                continue
+            edits[(right.start, right.end)] = new
+            edits[(c.start, c.end)] = seg[:m.start()] + seg[m.end():]
+            rep.filled.append(f"{_sq(before)[:20]} → 오른쪽 칸")
+    for (a, b), new in sorted(edits.items(), reverse=True):
+        xml = xml[:a] + new + xml[b:]
+    return xml
+
+
 def _apply_marks(xml: str, chars: "_Chars | None") -> str:
     """이름표 뒤에 끼워 넣은 값(_mark)을 그 글 조각만 11pt 글자 모양으로 떼어 냄 — 같은 줄의 이름표·빈칸은 원래 글자 모양 그대로."""
     if _VS not in xml:
@@ -4541,6 +4580,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
             xml = _plain_title(xml, title)
             xml = _fill_label_paragraphs(xml, vault, rep, chars, sign_only)
             xml = _fill_pledge_signer(xml, vault, rep)
+            xml = _move_overflow_values(xml, chars, rep)
             xml = _apply_marks(xml, chars)
             if chars is not None:
                 if vault.history:

@@ -1904,6 +1904,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
     # 11/04의 '발행자 서명 줄 비움'을 바꿈). 표 안 발행자·제조사 줄(_other_party_cells)은 그대로 비움.
     order = sorted(paras)
     repeated = _repeated_blocks(xml, order)
+    open_lines: list[tuple[int, int, str]] = []  # 회사 쪽 줄(마지막 '대표자 :' 채우기 대상)
     lab_ph_at = -9  # 바로 앞에서 채운 '서 약 자: 회사명 ○○○' 줄 차례 — 다음 줄 '대 표 ○○○ (인)'을 같은 묶음으로(11/20)
     for n, (s, e) in enumerate(order):
         if s in repeated or any(ts >= s and te <= e for ts, te in tbls) or any(cs <= s and e <= ce for cs, ce in single + other):
@@ -1938,6 +1939,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             if _sq(text) in pair_lines:
                 continue
             pair_lines.add(_sq(text))
+        open_lines.append((s, e, text))
         # 본문 '당사는 서울특별시에서 시행하는            계약업체로서'의 빈칸 = 공고명(11/13 사용자 요청, 별지서식 24)
         if not sign_only and _value("_title", vault) and re.search(r"(?:시행|발주)하는\s{5,}(?:계약업체|사업|용역|공사)", text):
             title = _value("_title", vault)
@@ -2312,9 +2314,65 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             seg = _break_value(seg, chars, _line_width(xml, s, cells))
         edits.append((s, e, seg))
         rep.filled.append(f"{_sq(label)} → {value[:40]}")
+    edits = _trailing_rep(xml, open_lines, edits, vault, rep)
     for s, e, seg in sorted(edits, key=lambda x: x[0], reverse=True):  # 뒤에서부터 — 문단 순서대로 모이지 않은 고침도 있어 정렬(11/05 서식 3 줄 겹침)
         xml = xml[:s] + seg + xml[e:]
     return xml
+
+
+# 줄 끝이 '대표(자·이사) [성명] [:] 빈칸 (인)·(서명)' 또는 '대표자 :'인 서명 줄 — 앞말은 따지지 않음(12/22 사용자 '서명 줄 규칙 하나로' —
+# 앞말·모양마다 규칙을 따로 적어 '입찰자 : …  대표이사  (인)'이 빠짐)
+# 줄에 ':'가 있을 때만(12/22 사용자)
+_REP_SIGN = rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:{_SEAL_TAIL}|[(（]\s*서\s*명\s*또\s*는\s*날\s*인\s*[)）])(?:\s*[(（][^()（）]{{0,8}}[)）])*\s*$)"
+_REP_OPEN = r"(?<![가-힣])(대\s*표\s*(?:자|이\s*사)(?:\s*성\s*명)?)(\s*[:：])( *)(?=$)"
+_NOT_OUR_LINE = re.compile(r"확\s*인|발\s*급|발\s*행|대\s*리|담\s*당|공\s*동|구\s*성\s*원|발\s*주|소\s*속|제\s*조|감\s*리|수\s*탁|위\s*탁|감\s*독|검\s*사|접\s*수")
+
+
+def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) -> list:
+    """서명 줄의 대표자 빈칸을 마지막에 한 번 더 채움 — 앞 규칙이 그 줄을 이미 고쳤으면(회사명만 넣음 등) 그 결과에 이어서.
+    확인자·발급기관·대리인·담당자 등 다른 사람이 적는 줄은 그대로, 같은 줄이 되풀이되면 첫 줄만. 고친 목록을 돌려줌."""
+    name = _value("대표자", vault)
+    if not name:
+        return edits
+    out = {x[0]: x for x in edits}
+    seen: set[str] = set()
+    pledge = bool(re.search(r"각\s*서|확\s*약\s*서|서\s*약\s*서", _text(xml)))  # 각서·확약서의 '기관명'은 입찰자(11/05)
+    company = _value("회사명", vault)
+    for i, (s, e, text) in enumerate(lines):
+        # 증명서 발급기관 서명란 — '위 사실을 증명함' 아래, '증명기관', (각서가 아닌 서식의) '기관명'
+        issuer = any(re.search(r"증\s*명\s*(?:함|합니다)", t) for _s, _e, t in lines[max(0, i - 3):i + 1]) \
+            or re.search(r"증\s*명\s*기\s*관", text) or (not pledge and re.search(r"기\s*관\s*명", text))
+        # 줄에 ':'가 하나도 없으면 이 규칙은 안 넣음(12/22 사용자 "':' 유무는 따져야지" — '입찰자 : …  대표이사 (인)'은 넣음)
+        if not re.search(r"[:：]", _text(xml[s:e])) or _NOT_OUR_LINE.search(text) or issuer:
+            continue
+        # 도장 글 없이 '대표자 :'로 끝나는 줄은 앞에 다른 항목(':')이 있을 때만 — '3. 대 표 자 성 명 :' 한 줄(공동수급 협정 조문)은 그대로
+        om = re.search(_REP_OPEN, text)
+        rx = _REP_SIGN if re.search(_REP_SIGN, text) else _REP_OPEN if om and re.search(r"[:：]", text[:om.start()]) else None
+        cur = out[s][2] if s in out else xml[s:e]
+        now = _text(cur).replace(_VS, "").replace(_VE, "")
+        if rx is None or _sq(name) in _sq(now) or _sq(text) in seen:
+            continue
+        seen.add(_sq(text))
+
+        def put(m):
+            colon = m.group(2) or ""
+            left = len(m.group(3)) - _seal_need(name) - 1
+            tail = " " * max(1, left) if m.group(3) or rx == _REP_SIGN else ""
+            return m.group(1) + colon + (" " if colon else "  ") + _mark(name) + tail
+
+        seg = _sub_t(cur, rx, put)
+        if seg == cur and rx == _REP_SIGN:  # '대표이사<탭>(인)' — 도장 글이 탭 너머 다른 조각이면 이름표 끝(탭 앞)에
+            # 탭 태그는 같은 글 조각 안에 있음
+            seg = _sub_t(cur, rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:<[^<>]*>| )*(?:{_SEAL_TAIL})|$)",
+                         lambda m: m.group(1) + (m.group(2) or "") + (" " if m.group(2) else "  ") + _mark(name) + " ")
+        if seg != cur and company:  # '업체명          대표이사 (인)' — 회사명 자리도 비었으면 같이
+            seg = _sub_t(seg, r"^(\s*(?:업\s*체\s*명|회\s*사\s*명|상\s*호)(?:\s*[:：])?)( {2,})(?=대\s*표)",
+                         lambda m: m.group(1) + " " + _mark(company) + " " * max(2, len(m.group(2)) - _seal_need(company) - 1))
+        if seg != cur:
+            seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+            out[s] = (s, out[s][1] if s in out else e, seg)
+            rep.filled.append(f"서명 줄 대표자 → {name}")
+    return list(out.values())
 
 
 # ── 못 채운 칸 찾기(11/06 사용자 결정: 규칙 + 검사 묶음 + 남은 빈칸 알림) ────────────────────────

@@ -38,6 +38,23 @@ def _gb(value: int | None) -> str:
     return "확인 안 됨" if value is None else f"{value / 1024 ** 3:.2f}GB"
 
 
+def _proc_rss(proc_status: Path = Path("/proc/self/status")) -> tuple[int | None, int | None]:
+    """웹앱 자체 (지금, 켠 뒤 최고) 바이트 — 리눅스만(그 밖엔 None)."""
+    rss = rss_peak = None
+    try:
+        for line in proc_status.read_text(encoding="ascii", errors="replace").splitlines():
+            key, _, rest = line.partition(":")
+            if key in ("VmRSS", "VmHWM") and rest.split():
+                value = int(rest.split()[0]) * 1024
+                if key == "VmRSS":
+                    rss = value
+                else:
+                    rss_peak = value
+    except OSError:
+        pass
+    return rss, rss_peak
+
+
 def memory_report(cgroup: Path = CGROUP, proc_status: Path = Path("/proc/self/status")) -> str:
     """컨테이너 메모리 제한·사용량(디스크 캐시 포함)과 웹앱 자체 사용량을 사람이 읽는 글로."""
     limit_text = "확인 안 됨"
@@ -54,18 +71,7 @@ def memory_report(cgroup: Path = CGROUP, proc_status: Path = Path("/proc/self/st
         current = _read_bytes(cgroup / current_name)
         peak = _read_bytes(cgroup / peak_name)
         break
-    rss = rss_peak = None
-    try:
-        for line in proc_status.read_text(encoding="ascii", errors="replace").splitlines():
-            key, _, rest = line.partition(":")
-            if key in ("VmRSS", "VmHWM") and rest.split():
-                value = int(rest.split()[0]) * 1024
-                if key == "VmRSS":
-                    rss = value
-                else:
-                    rss_peak = value
-    except OSError:
-        pass
+    rss, rss_peak = _proc_rss(proc_status)
     return (f"컨테이너 메모리 제한: {limit_text}\n"
             f"컨테이너 사용량(디스크 캐시 포함): 현재 {_gb(current)} · 최고 {_gb(peak)}\n"
             f"웹앱 자체: 현재 {_gb(rss)} · 최고 {_gb(rss_peak)}\n")
@@ -73,12 +79,15 @@ def memory_report(cgroup: Path = CGROUP, proc_status: Path = Path("/proc/self/st
 
 class RestartAfterCollect:
     def __init__(self, request_file: Path, collected: Callable[[], bool], busy: Callable[[], bool],
-                 report: Callable[[], str] = memory_report):
+                 report: Callable[[], str] = memory_report, stage: Callable[[], str] | None = None):
         self.request_file = request_file
         self.collected = collected
         self.busy = busy
         self.report = report
         self.memory_file = request_file.with_name("webapp-memory.txt")
+        # 수집 중 1분마다 '단계 · 메모리' 한 줄(12/22 — 2GB 한도 가까이 오르는 단계를 찾으려고)
+        self.stage = stage
+        self.stage_file = request_file.with_name("webapp-memory-단계.txt")
         self.requested = False
         self._idle_since: float | None = None
         self._memory_at: float | None = None
@@ -89,6 +98,14 @@ class RestartAfterCollect:
         self._memory_at = now
         try:
             self.memory_file.write_text(self.report(), encoding="utf-8")
+            doing = self.stage() if self.stage else ""
+            if doing:
+                rss, peak = _proc_rss()
+                old = self.stage_file.read_text(encoding="utf-8") if self.stage_file.exists() else ""
+                if len(old) > 300_000:  # 오래된 앞 절반은 버림
+                    old = old[len(old) // 2:].split("\n", 1)[-1]
+                line = f"{time.strftime('%m-%d %H:%M:%S')} 웹앱 {_gb(rss)} (최고 {_gb(peak)}) · {doing}\n"
+                self.stage_file.write_text(old + line, encoding="utf-8")
         except OSError as err:
             log.warning("메모리 기록 실패: %s", err)
 

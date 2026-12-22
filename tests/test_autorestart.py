@@ -64,6 +64,21 @@ class RestartTest(unittest.TestCase):
         watcher.check(60)
         self.assertEqual((self.dir / "webapp-memory.txt").read_text(encoding="utf-8"), "둘째\n")
 
+    def test_stage_line_only_while_working(self):
+        """12/22 — 수집 중엔 1분마다 '단계 · 메모리' 한 줄을 webapp-memory-단계.txt에 더함, 쉬는 동안은 안 씀."""
+        doing = iter(["", "지일 수집 56% 첨부파일 읽는 중", "지일 수집 90% 결과 정리·저장 중"])
+        watcher = RestartAfterCollect(self.request, lambda: False, lambda: False, report=lambda: "기록\n",
+                                      stage=lambda: next(doing))
+        stage_file = self.dir / "webapp-memory-단계.txt"
+        watcher.check(0)
+        self.assertFalse(stage_file.exists())
+        watcher.check(60)
+        watcher.check(120)
+        lines = stage_file.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].endswith("· 지일 수집 56% 첨부파일 읽는 중") and "웹앱" in lines[0])
+        self.assertIn("결과 정리·저장 중", lines[1])
+
 
 class MemoryReportTest(unittest.TestCase):
     def setUp(self):

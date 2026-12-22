@@ -86,6 +86,15 @@ def mark_new_at(prev: dict[str, Any] | None, cards: list[dict[str, Any]], auto: 
         c["new_at"], c["new_by"] = before[no] if no in before else stamp
 
 
+def until_auto(runs):
+    """가장 최근 자동 수집 회까지만 — 자동 수집 결과엔 앞 회들에서 이어 붙인 제외 공고가 이미 들어 있어 그 앞은 다시 안 읽는다
+    (한 회 풀면 약 240MB, 12/22 NAS 메모리)."""
+    for run in runs:
+        yield run
+        if (run.get("params") or {}).get("auto"):
+            return
+
+
 def carry_over_runs(runs: list[dict[str, Any]], cards: list[dict[str, Any]], seen: set[str],
                     now: datetime, key: str = "candidates") -> list[dict[str, Any]]:
     """최근 결과 여러 회에서 이어 붙일 카드 — 최신 회부터 보고 같은 공고는 한 번만(12/21 사용자: 마감 전 공고가 사라짐)."""
@@ -661,17 +670,17 @@ class Collector:
                 },
             }
             seen = getattr(stats, "seen_numbers", None)
-            prev = self.store.latest_run()
+            prev = self.store.latest_marks()
             if job.params.get("auto") and seen is not None:
                 # 자동 수집(오늘 게시분)은 제외된 공고 탭도 이어 붙인다 — 버튼 수집은 그 기간 것으로 새로(크기가 끝없이 늘지 않게)
-                gone = carry_over_runs(self.store.iter_runs(10), payload["rejected"] + payload["candidates"], seen,
+                gone = carry_over_runs(until_auto(self.store.iter_runs(10)), payload["rejected"] + payload["candidates"], seen,
                                        datetime.now(), key="rejected")
                 payload["rejected"].extend(gone)
             # 오늘 새 공고가 0건이어도(자동 수집) 앞 목록은 이어 붙인다 — 조회가 실패하면 위에서 예외로 끝남
             if seen is not None and (seen or job.params.get("auto")):
                 # 마감 전 공고 보관함(store.open_pool)에서 — 처음엔 최근 결과로 채움. 이번에 보고 후보가 아니게 된 공고는 뺌
                 if not self.store.pool_cards(RESULT_FORMAT):
-                    for run in reversed(list(self.store.iter_runs(10))):
+                    for run in self.store.iter_runs(10, oldest_first=True):
                         if run.get("format") == RESULT_FORMAT:
                             self.store.pool_add(run)
                 now_ = datetime.now()

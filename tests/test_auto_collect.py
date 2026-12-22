@@ -344,3 +344,21 @@ def test_import_once_and_iter_runs(tmp_path):
     runs = store.iter_runs(10)
     assert next(runs)["params"] == {"days": 7}  # 최신부터
     assert [r["params"] for r in runs] == [{"auto": "09:00"}]
+
+
+def test_save_step_reads_less(tmp_path):
+    """저장 단계가 지난 결과를 덜 풀게(12/22 — NAS 웹앱 1.99GB): '새 공고' 표시는 후보 번호·시각만,
+    제외 공고 이어 붙이기는 가장 최근 자동 수집 회까지만, 보관함 채우기는 오래된 회부터 한 회씩."""
+    from webapp.collect import until_auto
+    from webapp.mview import _period_label
+    from webapp.store import Store
+
+    store = Store(tmp_path / "s.sqlite3")
+    store.save_run("2026-12-22T06:55:00", {"auto": "07:00"}, {"candidates": [{"notice_no": "A", "new_at": "x", "deadline": "2099-01-01T00:00:00"}]})
+    store.save_run("2026-12-22T08:55:00", {"auto": "09:00"}, {"candidates": [{"notice_no": "B", "new_at": "2026-12-22 09:00", "new_by": "auto"}]})
+    store.save_run("2026-12-22T10:05:00", {"days": 7}, {"candidates": [{"notice_no": "C", "new_at": "2026-12-22 11:20", "new_by": "button"}]})
+    assert store.latest_marks() == {"candidates": [{"notice_no": "C", "new_at": "2026-12-22 11:20", "new_by": "button"}]}
+    assert [r["params"] for r in until_auto(store.iter_runs(10))] == [{"days": 7}, {"auto": "09:00"}]  # 07시 회는 안 읽음
+    assert [r["params"] for r in store.iter_runs(10, oldest_first=True)] == [{"auto": "07:00"}, {"auto": "09:00"}, {"days": 7}]
+    assert _period_label({"begin": "2026-12-22T00:00", "end": None}) == "2026-12-22 00:00부터"  # 예전엔 '~ None'
+    assert _period_label({"days": 7}) == "최근 7일"

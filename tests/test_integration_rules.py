@@ -334,7 +334,7 @@ class TestRegion(unittest.TestCase):
         stats = RunStats(screened_in=3, candidates=3)
         self.assertEqual(drop_region_unmet([forbidden, allowed, unknown], stats), [allowed, unknown])
         self.assertEqual(forbidden.excluded_reason,
-                         f"지역제한 (경기만 참가 — 지일 {forbidden.region_text.company}, 근거: 첨부 공고문, 공동수급 불허)")
+                         f"지역제한 (경기만 참가 — 본점 {forbidden.region_text.company}, 근거: 첨부 공고문, 공동수급 불허)")
 
 
 class TestExpired(unittest.TestCase):

@@ -1138,6 +1138,18 @@ def busy_now(app: App) -> bool:
                     for c in (getattr(app, "companies", None) or {"": app}).values()) or (quant is not None and quant.busy()))
 
 
+def stage_now(app: App) -> str:
+    """지금 도는 수집·공고문 확인 단계 한 줄(메모리 기록용 — webapp/autorestart.py). 아무것도 안 돌면 빈 글."""
+    out = []
+    for c in (getattr(app, "companies", None) or {}).values():
+        job = c.collector.job
+        if job.running:
+            out.append(f"{c.name} 수집 {job.pct}% {job.stage}")
+        if c.docscan is not None and c.docscan.state["running"]:
+            out.append(f"{c.name} 공고문 확인 {c.docscan.state['done']}/{c.docscan.state['total']}")
+    return " · ".join(out)
+
+
 def build_app(db_path: Path, token: str | None, past: PastIndex | None = None, collector: Collector | None = None,
               backup_dir: Path | None = None) -> App:
     store = Store(db_path)
@@ -1280,7 +1292,7 @@ def main(argv: list[str] | None = None) -> int:
     if restart_file:
         RestartAfterCollect(Path(restart_file), lambda: any(c.collector.job.finished_at is not None
                                                             for c in app.companies.values()) or app.imported,
-                            lambda: busy_now(app)).start()
+                            lambda: busy_now(app), stage=lambda: stage_now(app)).start()
     if app.past.error:
         logging.warning(app.past.error)
     else:

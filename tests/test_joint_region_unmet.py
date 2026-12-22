@@ -35,7 +35,7 @@ class JointRegionTest(unittest.TestCase):
         stats = RunStats(screened_in=4, candidates=4)
         self.assertEqual(drop_region_unmet([other, own, unknown, plain], stats), [own, unknown, plain])
         self.assertFalse(other.is_candidate)
-        self.assertTrue(other.excluded_reason.startswith("지역제한 (지역의무공동도급 — 서울특별시 지역업체 49% 이상 참여 필요, 지일 "))
+        self.assertTrue(other.excluded_reason.startswith("지역제한 (지역의무공동도급 — 서울특별시 지역업체 49% 이상 참여 필요, 본점 "))
         self.assertEqual(stats.screened_out["지역제한"], 1)
 
     def test_joint_forbidden_and_unmet_excluded(self):

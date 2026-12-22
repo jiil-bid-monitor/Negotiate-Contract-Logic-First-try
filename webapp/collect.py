@@ -406,6 +406,11 @@ def start_auto(collectors: list["Collector"], since: str = "") -> None:
     threading.Thread(target=loop, name="auto-collect", daemon=True).start()
 
 
+# 버튼 수집('최근 N일') 때 그보다 앞서 올라온 게시분을 오늘 포함 이 일수까지 한 번 더 받아, 마감 전 공고를 채운다(12/22 사용자 —
+# 보관함은 한 번도 조회되지 않은 공고를 못 보여 줌). 나라장터 호출 한도 때문에 회사마다 하루 한 번.
+OLDER_DAYS = 30
+
+
 class Collector:
     """수집은 한 번에 하나만 돈다(나라장터 API 호출량 보호). 결과는 Store에 남겨 팀원이 같이 본다."""
 
@@ -428,6 +433,8 @@ class Collector:
         self.today_only = False
         # 자동 수집 회차에서 회사끼리 같이 쓰는 조회 결과·첨부({"fetched", "attachments"}) — 버튼 수집은 None
         self._shared: dict | None = None
+        # 이번 버튼 수집에서 앞 게시분으로 찾은 마감 전 후보 — None = 안 돌았거나 실패
+        self._older: list | None = None
 
     def start(self, days: int | None, attachments: bool, ai: bool, categories: list[str] | None,
               prespec: bool = True, begin: str | None = None, end: str | None = None, auto: str | None = None,
@@ -467,7 +474,7 @@ class Collector:
 
     def _run_nego(self, config: AppConfig, days: int | None, attachments: bool, cats, prespec: bool = True,
                   period: tuple[datetime, datetime] | None = None):
-        from nego.pipeline import drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet, drop_region_unmet, fetch, run
+        from nego.pipeline import fetch, run
 
         if days:
             config.lookback_days = days
@@ -491,6 +498,42 @@ class Collector:
                 log.exception("공고 감시 실패")
         candidates, stats, _ = run(config, now, cats, include_prespec=prespec, period=period, include_external=True,
                                    fetched=fetched)
+        candidates = self._judge(config, candidates, stats, attachments, now,
+                                 shared.setdefault("attachments", {}) if shared is not None else None)
+        if (days and not period and shared is None and not self.today_only and not self.job.params.get("auto")
+                and days < OLDER_DAYS and not self.store.older_done(self.job.started_at[:10])):
+            self._older = self._open_older(config, days, attachments, cats, now, getattr(stats, "seen_numbers", set()))
+        return candidates, stats
+
+    def _open_older(self, config: AppConfig, days: int, attachments: bool, cats, now: datetime,
+                    seen: set[str]) -> list | None:
+        """'최근 N일' 앞의 게시분(OLDER_DAYS일까지) 중 마감 전 후보. 제외·취소 결과와 건수는 목록에 안 섞는다.
+        실패하면 None — 본 수집은 그대로 저장되고 다음 버튼 수집 때 다시."""
+        from nego.pipeline import fetch, run, window_begin
+
+        period = (window_begin(now, OLDER_DAYS), window_begin(now, days) - timedelta(minutes=1))
+        try:
+            log.info("지난 게시분 확인: %s ~ %s", f"{period[0]:%m/%d}", f"{period[1]:%m/%d}")
+            fetched = fetch(config, now, period=period)
+            if fetched.stats.license_error or fetched.stats.region_error:
+                # 자격·지역 판정이 빠진 채 마감까지 남지 않게
+                log.warning("지난 게시분 확인 건너뜀 — 면허·지역 조회 실패")
+                return None
+            found, stats, _ = run(config, now, cats, period=period, fetched=fetched)
+            # 첨부를 받기 전에 — 이번 수집이 본 번호(정정·취소)·이미 보관 중인 번호·마감 지난 공고는 뺀다
+            skip = set(seen) | {c.get("notice_no") for c in self.store.pool_cards(RESULT_FORMAT)}
+            found = [c for c in found if c.notice.notice_no not in skip and not c.schedule.is_expired(now)]
+            return self._judge(config, found, stats, attachments, now, None)
+        except Exception as err:  # noqa: BLE001 — 덤으로 하는 조회라 본 수집을 망치지 않게
+            key = config.api.service_key
+            log.warning("지난 게시분 확인 실패: %s", redact(f"{type(err).__name__}: {err}", [key] if key else []))
+            return None
+
+    def _judge(self, config: AppConfig, candidates: list, stats, attachments: bool, now: datetime,
+               cache: dict | None) -> list:
+        """첨부를 읽고, 첨부까지 봐야 알 수 있는 제외(마감·지역·자격·설계 용역)를 적용한다."""
+        from nego.pipeline import drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet, drop_region_unmet
+
         if attachments:
             from nego.attachments import save_attachment_texts
             from nego.http_client import DataGoKrClient
@@ -508,7 +551,7 @@ class Collector:
                 now=now, code_names=config.code_names, held_raw=config.held_raw,
                 client=DataGoKrClient(config.api) if config.api.service_key else None,
                 progress=att_progress,
-                cache=shared.setdefault("attachments", {}) if shared is not None else None,
+                cache=cache,
             )
             log.info("첨부파일: 시도 %d → 성공 %d / 실패 %d · 자격판정 반영 %d건",
                      att["attempted"], att["ok"], att["failed"], att["qualification_determined"])
@@ -518,8 +561,7 @@ class Collector:
         candidates = drop_expired(candidates, datetime.now(), stats)
         candidates = drop_region_unmet(candidates, stats)
         candidates = drop_joint_forbidden_unmet(candidates, stats)
-        candidates = drop_arch_unfit(candidates, stats, config.screen.task_scope_words)
-        return candidates, stats
+        return drop_arch_unfit(candidates, stats, config.screen.task_scope_words)
 
     def _work(self, job: Job, days: int | None, attachments: bool, ai: bool, cats, prespec: bool = True,
               period: tuple[datetime, datetime] | None = None) -> None:
@@ -529,6 +571,7 @@ class Collector:
         if root.level > logging.INFO:
             root.setLevel(logging.INFO)
         config = None
+        self._older = None
         try:
             config = self._config_loader()
             if not config.api.service_key:
@@ -591,6 +634,17 @@ class Collector:
                     payload["stats"]["candidates"] = len(payload["candidates"])
                     payload["stats"]["carried"] = len(kept)
                     log.info("지난 수집에서 이어 받은 공고 %d건 (마감 전)", len(kept))
+            if self._older is not None:
+                here = {c.get("notice_no") for c in payload["candidates"]}
+                cut = datetime.now().isoformat(timespec="seconds")
+                older = [serialize(c, self.past, held, interest) for c in self._older]
+                older = [c for c in older if c.get("notice_no") not in here and (c.get("deadline") or "") >= cut]
+                if older:
+                    payload["candidates"].extend(older)
+                    payload["candidates"].sort(key=lambda c: (c.get("deadline") is None, (c.get("deadline") or "")[:10]))
+                    payload["stats"]["candidates"] = len(payload["candidates"])
+                log.info("지난 게시분에서 마감 전 공고 %d건", len(older))
+                job.params["older"] = True  # 오늘은 다시 안 받음 — 결과가 저장돼야 남는다
             mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10],
                         datetime.now().strftime("%Y-%m-%d %H:%M"))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)

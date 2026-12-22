@@ -2876,8 +2876,9 @@ def _widen_track_cols(xml: str, tbl: tuple[int, int], tracks: list[dict], chars:
     order: dict[int, int] = {}
     for col in head_need:
         head_need[col] = min(head_need[col], 3000.0 if col in filled else 2000.0)
+    noted = {c.col for c in cells if _TOP_NOTE.fullmatch(_sq(c.text))}  # '최대실적'이 적힌 비고 열은 비는 열이 아님 — 안 줄임(12/22)
     for col, w in base.items():
-        if col not in filled:
+        if col not in filled and col not in noted:
             cap[col], order[col] = max(0, min(int(w * 0.5), int(w - head_need.get(col, 0.0) * 1.06 - marg.get(col, 282)))), 0
         elif col in need:
             keep = max(int(w * 0.6), int(head_need.get(col, 0.0) * 1.06) + marg.get(col, 282))  # 머리글('연번')은 한 줄에

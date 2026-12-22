@@ -4817,7 +4817,7 @@ def test_track_total_count_and_amount_one_cell(tmp_path: Path):
     text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
     assert "|계|2건 / 1,250,000,000|" in text, text
 def test_track_table_paren_head_top_row_and_subtotals(tmp_path: Path):
-    """12/22 고려대 세종 서식 5호: '①사업(공사)명' 머리를 못 알아봐 표가 통째로 빔. '최대실적' 줄엔 가장 큰 실적, 소계는 그것을 뺀 합."""
+    """12/22 국립경주박물관 서식 5호: '①사업(공사)명' 머리를 못 알아봐 표가 통째로 빔. '최대실적' 줄엔 가장 큰 실적, 소계는 그것을 뺀 합."""
     from quantdocs.fill import fill_hwpx
 
     c = lambda col, row, t, span=1, rows=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
@@ -4835,6 +4835,20 @@ def test_track_table_paren_head_top_row_and_subtotals(tmp_path: Path):
     text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
     assert "|1|나 사업|500,000,000|최대실적|2|가 사업|100,000,000|3|다 사업|30,000,000|" in text, text
     assert "|소계|130,000,000|누계|630,000,000|" in text, text
+
+
+def test_track_widen_keeps_top_note_column():
+    """'최대실적'이 미리 적힌 비고 열은 값을 안 넣어도 좁히지 않음."""
+    from quantdocs.fill import _widen_track_cols
+
+    c = lambda col, row, t, w: (f'<hp:tc><hp:subList><hp:p><hp:run><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                                f'<hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="{w}" height="2000"/></hp:tc>')
+    widths = [2800, 4000, 3900, 3900]
+    rows = [[c(i, 0, h, widths[i]) for i, h in enumerate(["연번", "사업명", "계약금액", "비 고"])],
+            [c(i, 1, v, widths[i]) for i, v in enumerate(["1", "", "", "최대실적"])]]
+    xml = "<hp:tbl>" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl>"
+    out = _widen_track_cols(xml, (0, len(xml)), [{"사업명": "가짜 사업", "계약금액(원)": 12000000000}])
+    assert re.findall(r'width="(\d+)"', out)[3::4] == ["3900", "3900"], out
 
 
 def test_history_blank_area_keeps_cells(tmp_path: Path):

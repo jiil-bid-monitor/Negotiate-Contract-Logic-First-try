@@ -250,3 +250,46 @@ def test_second_company_reuses_fetch_and_attachments(tmp_path, monkeypatch):
     assert calls["fetch"] == 1
     assert calls["attach"] and len(calls["attach"]) == len(set(calls["attach"]))  # 같은 공고 첨부는 한 번만
     assert all(r["stats"]["external_errors"] == {"국방전자조달": "조회 실패"} for r in runs)  # 조회 결과도 같이
+
+
+def test_unknown_external_notices_rechecked(tmp_path, monkeypatch):
+    """자동 수집 회차마다 보관함의 '자격 미확인' 나라장터 밖 공고를 다시 받아 판정 — 예전 규칙 판정이 마감까지 남지 않게(12/22)."""
+    from nego import extsites, pipeline
+    from nego.http_client import ApiConfig
+    from nego.models import Notice
+    from webapp.collect import RESULT_FORMAT, auto_step, unknown_external
+    from webapp.store import Store
+
+    def card(no, source="한국전력공사", parts=(), missing=()):
+        return {"notice_no": no, "source": source, "posted_at": "2026-12-15 10:00:00", "deadline": "2099-01-01T00:00:00",
+                "qualification": {"missing": list(missing), "parts": [{"status": s} for s in parts]}}
+
+    cards = [card("E1"), card("E2", parts=["충족"]), card("E3", missing=["x"]), card("R1", source=None), card("E4", parts=["확인 안 됨"])]
+    assert unknown_external(cards) == {"E1": "2026-12-15 10:00:00", "E4": "2026-12-15 10:00:00"}
+
+    class Col:
+        company_name = "지일"
+
+        def __init__(self):
+            self.store, self.calls = Store(tmp_path / "s.sqlite3"), []
+
+        def start(self, **kw):
+            self.calls.append(kw)
+
+    col = Col()
+    col.store.pool_add({"format": RESULT_FORMAT, "candidates": cards})
+    auto_step([col], set(), "", datetime(2026, 12, 21, 10, 56))
+    assert set(col.calls[0]["shared"]["recheck"]) == {"E1", "E4"}
+
+    asked = []
+
+    def fake_collect(api, begin, end):
+        asked.append((begin, end))
+        return [Notice(notice_no=n, notice_ord="000", title=n, work_type="공사", source="한국전력공사") for n in ("E1", "E9")], {}, {}
+
+    monkeypatch.setattr(extsites, "collect", fake_collect)
+    got = pipeline._recheck_external(ApiConfig(service_key="k"), {"E1": "2026-12-15 10:00:00", "E5": ""},
+                                     datetime(2026, 12, 21), have={"E5"})
+    assert [n.notice_no for n in got] == ["E1"]  # 찾는 공고만, 이미 받은 공고는 다시 안 찾음
+    assert asked == [(datetime(2026, 12, 15), datetime(2026, 12, 21))]  # 가장 이른 게시일부터 이번 기간 앞까지
+    assert pipeline._recheck_external(ApiConfig(service_key="k"), {"E1": "2026-12-15"}, datetime(2026, 12, 21), {"E1"}) == []

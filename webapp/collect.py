@@ -358,6 +358,28 @@ def auto_due(now: datetime, done: set[str], times: tuple[str, ...] = AUTO_TIMES)
     return None
 
 
+def unknown_external(cards: list[dict[str, Any]]) -> dict[str, str]:
+    """나라장터 밖 공고 중 화면에 '자격 미확인'인 카드(미달·충족 없음 — index.html qualChip) → {공고번호: 게시일}."""
+    out = {}
+    for c in cards:
+        q = c.get("qualification") or {}
+        if c.get("source") and c.get("notice_no") and not q.get("missing") \
+                and not any(p.get("status") == "충족" for p in q.get("parts") or []):
+            out[c["notice_no"]] = c.get("posted_at") or ""
+    return out
+
+
+def _recheck_targets(collectors: list["Collector"]) -> dict[str, str]:
+    """회사마다 마감 전 보관함의 '자격 미확인' 나라장터 밖 공고 — 이번 회차에 다시 받아 판정(12/22 사용자)."""
+    out: dict[str, str] = {}
+    for c in collectors:
+        try:
+            out.update(unknown_external(c.store.pool_cards(RESULT_FORMAT)))
+        except Exception:  # noqa: BLE001 — 못 읽으면 다시 판정만 건너뜀(회차는 그대로 돎)
+            log.exception("자격 미확인 공고 찾기 실패 (%s)", c.company_name)
+    return out
+
+
 def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: str, now: datetime,
               shared: dict[str, dict] | None = None) -> None:
     """15초마다 한 번 — 회사 차례대로 돌 회차를 시작한다. 수집은 회사를 통틀어 한 번에 하나라 뒤 회사는
@@ -374,7 +396,8 @@ def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: 
         if key not in shared:  # 새 회차 — 지난 회차 자료는 버림
             shared.clear()
             # 어느 회사의 지난 자동 수집 뒤도 빠지지 않게 가장 이른 시작
-            shared[key] = {"since": min(auto_begin(c.store.last_auto_start(), now) for c in collectors)}
+            shared[key] = {"since": min(auto_begin(c.store.last_auto_start(), now) for c in collectors),
+                           "recheck": _recheck_targets(collectors)}
         begin = shared[key]["since"]
         try:
             collector.start(days=None, attachments=True, ai=False, categories=None, prespec=True,
@@ -480,7 +503,8 @@ class Collector:
         if fetched is not None:
             log.info("앞 회사가 받은 공고 %d건으로 판정 (다시 받지 않음)", len(fetched.notices))
         else:
-            fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True)
+            fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True,
+                            recheck=shared.get("recheck") if shared is not None else None)
             if shared is not None:
                 shared["fetched"] = fetched
             try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림

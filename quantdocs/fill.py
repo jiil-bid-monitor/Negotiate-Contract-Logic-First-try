@@ -3608,6 +3608,10 @@ def _history_grid(cells: list[Cell], titled: bool = False) -> tuple[Cell, Cell, 
             continue
         rows = []
         r = date.row + 1
+        # 머리 바로 아래 '※ 작성 시 …' 안내만 적힌 줄은 그대로 두고 다음 줄부터(12/22 사용자 — 첫 줄 안내 때문에 연혁 표가 통째로 빔)
+        while (line := [c for c in cells if c.row == r]) and any(not c.blank for c in line) \
+                and all(c.rowspan == 1 and (c.blank or re.match(r"\s*※", c.text)) for c in line):
+            r += 1
         while True:
             line = [c for c in cells if c.row == r]
             if not line or not all(c.blank and c.rowspan == 1 for c in line):

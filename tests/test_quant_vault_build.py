@@ -6588,3 +6588,16 @@ def test_corp_and_bizno_label_any_order(tmp_path: Path):
               vault.Vault({}, info={"법인등록번호": "000000-0000000", "사업자등록번호": "000-00-00000"}))
     out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     assert "000000-0000000" in out and "000-00-00000" in out, out
+
+
+def test_last_form_ends_before_rfp_body_returns(tmp_path: Path):
+    """12/22: 마지막 서식이 구역 끝까지라 '귀하' 뒤 제안서 평가표·'제Ⅵ장 …' 원문이 통합서식에 들어감. 원문 표시가 없으면 '귀하' 뒤도 그대로."""
+    from quantdocs.forms_cut import find_forms
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    forms = p("(서식 1)") + p("신청서") + p("○○교육청 귀하") + p("(서식 2)") + p("서약서") + p("○○재무관 귀 하")
+    for tail in (p("○○ 사업 제안서 평가표") + p("2. 평가배점 및 기준"), p("제Ⅵ장. 제안서 작성 및 제출 안내"), p("제6장 기타")):
+        got = find_forms({"s": "<hs:sec>" + forms + p("") + tail + "</hs:sec>"})
+        assert [len(f.paras) for f in got] == [3, 3], (tail, [len(f.paras) for f in got])
+    got = find_forms({"s": "<hs:sec>" + forms + p("붙임 서류 목록") + p("1. 사업자등록증") + "</hs:sec>"})
+    assert len(got[-1].paras) == 5

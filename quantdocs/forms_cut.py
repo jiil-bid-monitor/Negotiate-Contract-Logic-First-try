@@ -305,6 +305,21 @@ def _toc_row(xml: str, p: Para) -> bool:
     return bool(re.search(rf"(?:[가-힣)\]」』]{gap}|{leader})\d{{1,3}}\s*$", p.text))
 
 
+# 마지막 서식 뒤에 이어지는 원문(12/22 사용자 — 서식 4 '○○ 귀하' 뒤의 제안서 평가표·'제Ⅵ장 제안서 작성 안내'까지 서식으로 잘림)
+_BODY_AGAIN = re.compile(r"^제(?:\d{1,2}|[Ⅰ-Ⅻ]+|[IVX]+)장|^[^가-힣]{0,6}평가배점|제안서평가표")
+_ADDRESSEE = re.compile(r"(?:귀하|귀중)$")
+
+
+def _last_end(paras: list[Para], start: int, end: int) -> int:
+    """다음 서식 머리가 없는 마지막 서식의 끝 — '○○ 귀하' 뒤에 원문 장 제목·평가표가 나오면 그 앞의 마지막 '귀하' 줄까지.
+    '귀하'만으로는 안 자름(두 쪽짜리 서식의 뒷부분)."""
+    again = next((i for i in range(start + 1, end) if _BODY_AGAIN.search(_squash(paras[i].text))), None)
+    if again is None:
+        return end
+    to = next((i for i in range(again - 1, start, -1) if _ADDRESSEE.search(_squash(paras[i].text))), None)
+    return end if to is None else to + 1
+
+
 def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, source: str = "") -> list[CutForm]:
     found: dict[str, CutForm] = {}
     order: list[str] = []
@@ -330,6 +345,8 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
         for k, (idx, no) in enumerate(heads):
             end = heads[k + 1][0] if k + 1 < len(heads) else len(paras)
             end = next((t for t in toc if idx < t < end), end)
+            if k + 1 == len(heads):
+                end = _last_end(paras, idx, end)
             body = paras[idx:end]
             title = (page_title(xml[body[0].start:body[-1].end], heights, source) if heights else "") or _guess_title(body)
             title = re.sub(r"^[^\w\s]\s*붙\s*임\s*\d+\s*[^\w\s]\s*", "", title)  # '[붙임 5] 참여 인력 총괄표' → 제목만(11/23)

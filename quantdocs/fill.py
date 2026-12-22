@@ -1506,8 +1506,11 @@ def _multi_labels(text: str) -> list[tuple[str, str]] | None:
     if not re.fullmatch(rf"\s*(?:{_MULTI_LABEL}\s*[:：]\s*)+(?:{_SEAL_TAIL})?\s*", text):
         return None
     labels = re.findall(rf"({_MULTI_LABEL})\s*[:：]", text)
+    # '주 소 :      연 락 처 :'(12/22 사용자 '주소를 우선해서 기입') — '연락처' 때문에 주소까지 비었음: 주소 줄의 '연락처'는 건너뛰고(안 채움) 나머지는 채움
     keys = [_label_key(lab) for lab in labels]
-    if len(labels) < 2 or not all(k in _MULTI_KEYS for k in keys) or len(set(keys)) != len(keys):
+    if "주소" in keys:
+        keys = ["_skip" if k is None and _sq(lab) == "연락처" else k for lab, k in zip(labels, keys)]
+    if len(labels) < 2 or not all(k in _MULTI_KEYS or k == "_skip" for k in keys) or len(set(keys)) != len(keys):
         return None
     return list(zip(labels, keys))
 
@@ -1532,6 +1535,9 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
                 if not mm:
                     break
                 lab, key = todo.pop(0)
+                if key == "_skip":
+                    at = mm.end()
+                    continue
                 value = _value(key, vault)
                 pad = max(2, len(mm.group(2)) - len(value) - 1) if mm.end() < len(body) or i + 1 < len(parts) else 0
                 put = f"{mm.group(1)} {_mark(value)}" + " " * pad
@@ -1971,10 +1977,10 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             continue
         # 한 줄에 회사 정보 이름표가 둘 이상 — '주    소 :      전화번호 :'·'대표업체명:      대표자:      (인)'(11/10 과거 제안요청서 검사)
         multi = _multi_labels(text)
-        if multi and all(_value(k, vault) for _, k in multi) and not any(k in multi_done for _, k in multi):
+        if multi and all(_value(k, vault) for _, k in multi if k != "_skip") and not any(k in multi_done for _, k in multi):
             seg, done = _fill_multi(xml[s:e], multi, vault)
             if done:
-                multi_done.update(k for _, k in multi)
+                multi_done.update(k for _, k in multi if k != "_skip")
                 edits.append((s, e, seg))
                 rep.filled.append("한 줄 이름표 → " + " · ".join(done))
             continue
@@ -2241,6 +2247,10 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if not key and memo_signer(label, seal) and not any(cs <= s and e <= ce for cs, ce in single):
             key = "대표자"
         value = _value(key, vault) if key else ""
+        # 공고번호 줄 바로 옆 '○ 사 업 명 :' = 공고명(12/22 접수증). 그 밖의 '사업명'은 실적 이름일 수 있어 그대로 비움
+        if not value and re.fullmatch(r"\s*[○●◦□■▪·\-❍]?\s*사\s*업\s*명\s*[:：]\s*", _text(xml[s:e])) \
+                and any(0 <= i < len(order) and re.search(_NOTICE_NO_LABEL, _text(xml[order[i][0]:order[i][1]])) for i in (n - 1, n + 1)):
+            label, value = "사업명", _value("_title", vault)
         agent = getattr(vault, "agent", None) or {}
         if not key and seal and agent.get("성명") and re.sub(r"[^가-힣]", "", label) in ("대리인", "수임인"):
             value = agent["성명"]  # 위임장 끝 '○ 대 리 인 :      (인)'(11/25 그리다 샘플) — 지정 임원, 지일은 vault.agent가 없어 그대로 비움
@@ -2382,6 +2392,8 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
                 if re.search(r"[:：]\s*[(（]?\d{2,4}[-)）]", c.text):  # '(주)지일 (전화번호 : 031-…)'처럼 번호가 든 값 칸은 이름표가 아님(12/22)
                     continue
                 right = by_pos.get((c.row, c.col + c.colspan))
+                if right is not None and _sq(right.text) in (":", "："):  # '이름표 | : | 값' — 값 칸은 그 다음(12/22 접수증)
+                    right = by_pos.get((right.row, right.col + right.colspan)) or right
                 if right is not None and right.blank and _label_key(right.text) is None:
                     out.append(f"표: {_sq(c.text)[:14]}")
     single = [(cs, ce) for cs, ce in _spans(xml, "tc") if len(_spans(xml, "p", cs, ce)) <= 1]
@@ -3910,12 +3922,18 @@ def _fill_notice_no_para(xml: str, number: str, rep: FillReport, agency: tuple[s
     done = []
     slot = re.compile(rf"({_NOTICE_NO_LABEL}\s*[:：]\s*)((?:[가-힣]{{2,12}}\s*공\s*고\s*)?제\s*(\d{{4}})\s*[-–])(\s*)(호?)(\s*)$")
 
+    guide = re.compile(rf"({_NOTICE_NO_LABEL}\s*[:：])\s*[(（<\[][^:：]{{0,40}}?(?:기\s*입|기\s*재|입\s*력)(?:\s*(?:요망|바람|할\s*것|하세요))?\s*[)）>\]]\s*$")
+
     def fill_t(m):
         body = m.group(2)
         if re.search(rf"{_NOTICE_NO_LABEL}\s*[:：]\s*$", body) and not _rest_of_para(xml, m.end()):
             if number:
                 body = re.sub(rf"({_NOTICE_NO_LABEL}\s*[:：])\s*$", lambda mm: f"{mm.group(1)} {_mark(number)}", body, count=1)
                 done.append(number)
+        elif number and (gm := guide.search(body)) and not _rest_of_para(xml, m.end()):
+            # '입찰공고번호 : (나라장터(G2B) 입찰공고번호 기입)'(12/22 접수증) — 작성 안내는 지우고 번호(표 칸 11/25 규칙과 같게)
+            body = body[:gm.end(1)] + " " + _mark(number)
+            done.append(number)
         elif (sm := slot.search(body)) and not _rest_of_para(xml, m.end()):
             if agency and agency[0] == sm.group(3):
                 body = body[:sm.end(2)] + _mark(agency[1]) + " " + (sm.group(5) or "호") + sm.group(6)
@@ -4746,6 +4764,20 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             edits.append((right, lines, False))
                             rep.filled.append(f"{_sq(c.text)} → {value}")
                             continue
+                    slot = lead and right is not None and key == "회사명" and chars is not None \
+                        and re.fullmatch(r"\s*[(（]\s*대\s*표\s*(?:자|이\s*사)?\s*(?:[:：]\s*)?[)）]\s*", right.text)
+                    if slot and (_inner_width(xml, target, chars) or 10**9) < 2 * FILL_HEIGHT:
+                        # ':' 좁은 칸 옆 '(대표자      )'(12/22 접수증 — 빈 칸이 아니라고 회사명을 ':' 칸에 넣어 세로로 쌓임):
+                        # 회사명은 괄호 앞, 대표자는 괄호 안
+                        rep_nm = _value("대표자", vault)
+                        seg = _sub_t(xml[right.start:right.end], r"\A( *)(?=[(（])",
+                                     lambda m: _mark(value) + " " * max(2, len(m.group(1)) - _seal_need(value)))
+                        if rep_nm:
+                            seg = _sub_t(seg, r"(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*[:：])?)( *)(?=[)）])",
+                                         lambda m: m.group(1) + " " + _mark(rep_nm) + " " * max(1, len(m.group(2)) - _seal_need(rep_nm) - 1))
+                        edits.append((right, None, seg))
+                        rep.filled.append(f"{_sq(c.text)} → {value}" + (f" · 대표자 {rep_nm}" if rep_nm else ""))
+                        continue
                     if lead:
                         # 값 칸에 ':'만 미리 적힌 표('상호(법인명) | : | ' — 11/13 사용자 지적: ':'를 지우고 값을 넣었음) — ':'는 두고 그 옆에
                         if chars is not None:

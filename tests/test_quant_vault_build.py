@@ -3534,10 +3534,11 @@ def test_center_aligned_sign_block_keeps_label_positions(tmp_path: Path):
     want = 1000 + (area - _cjk_width(orig[0], 1200)) / 2  # 원래 가운데 정렬에서 줄이 시작하던 자리
     assert abs(left - want) < 700
     lines = ["".join(re.findall(r"<hp:t>(.*?)</hp:t>", x, re.S)) for _p, x in paras[1:]]
-    # (12/22 사용자: 서식은 절대 변형 불가) 긴 주소도 줄을 늘리지 않고 그 값 글자만 줄여 한 줄에
-    assert len(lines) == 3 and "강원특별자치도" in lines[1] and "64(공장1층)" in lines[1], lines
-    colon = [_cjk_width(ln[:ln.index(":")], 1200) for ln in lines]
+    assert len(lines) == 4 and "강원특별자치도" in lines[1] and "64(공장1층)" in lines[2]
+    colon = [_cjk_width(ln[:ln.index(":")], 1200) for ln in (lines[0], lines[1], lines[3])]
     assert max(colon) - min(colon) < 100  # 원본처럼 이름표 앞부분 너비가 같아 ':' 자리가 같음
+    # 둘째 줄 앞은 같은 너비 빈칸 — 한글 자리는 빈칸 둘(11/23, 예전 전각 빈칸은 한글에서 좁게 찍혔음)
+    assert "\u3000" not in lines[2] and re.match(r" {6,}무릉2로", lines[2])
 
 
 def test_center_sign_block_colons_stay_in_one_column(tmp_path: Path):
@@ -6187,7 +6188,7 @@ def test_applicant_org_name(tmp_path: Path):
 
 def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
     """12/22 사용자 제보(고려대 세종 서식 10 서약서): 원본은 '회 사 명 / 주 소 / 대 표 자'가 나란함(한글은 줄 끝 빈칸을 빼고 가운데를 잡음)
-    — 채운 뒤에도 세 줄 ':'가 한 자리, 문단은 안 늘어남."""
+    — 채운 뒤에도 세 줄 ':'가 한 자리(긴 주소의 줄바꿈은 허용)."""
     from quantdocs.fill import _cjk_width, fill_hwpx
 
     header = ('<hh:head><hh:paraProperties itemCnt="1"><hh:paraPr id="39"><hh:align horizontal="CENTER"/>'
@@ -6205,10 +6206,11 @@ def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
     zo = zipfile.ZipFile(tmp_path / "o.hwpx")
     out, head = zo.read("Contents/section0.xml").decode(), zo.read("Contents/header.xml").decode()
     paras = re.findall(r'<hp:p paraPrIDRef="(\d+)">(.*?)</hp:p>', out, re.S)[1:]
-    assert len(paras) == 3, out
     xs = []
     for pid, inner in paras:
         text = "".join(re.findall(r"<hp:t>(.*?)</hp:t>", inner, re.S))
+        if ":" not in text:  # 넘어간 주소 줄
+            continue
         left = int(re.search(r'<hc:left value="(\d+)"', re.search(rf'<hh:paraPr id="{pid}".*?</hh:paraPr>', head, re.S).group(0)).group(1))
         xs.append(left + _cjk_width(text[:text.index(":") + 1], 1300))
-    assert max(xs) - min(xs) < 700, xs
+    assert len(xs) == 3 and max(xs) - min(xs) < 700, xs

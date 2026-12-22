@@ -1256,7 +1256,7 @@ def _center_keep(orig: str, seg: str, chars: "_Chars | None", line_w: int | None
     h = max(chars.height(cur), FILL_HEIGHT)
     sp = chars.char_width(cur, " ") or 1
     value = unescape(seg[i + 1:j])
-    lines, small = [value], None
+    lines = [value]
     pid = open_m.group(2)
     block = chars._para(pid) or ""
     rm = re.search(r'<(?:[\w.-]+:)?right\b[^>]*value="(-?\d+)"', block)
@@ -1287,10 +1287,6 @@ def _center_keep(orig: str, seg: str, chars: "_Chars | None", line_w: int | None
         avail = (area - offset) * 0.97 - pw if use_left else ((area + t0) / 2) * 0.97 - pw
         if avail > h * 2 and _cjk_width(value, h) > avail:
             lines = _word_lines(value, h, avail)
-            # 서명 묶음(colon_x)은 줄을 늘리지 않음 — 그 값 글자만 줄여 한 줄에(12/22 사용자: 서식은 절대 변형 불가). 5pt로도 안 들어갈 때만 나눔
-            fit = int(h * avail / _cjk_width(value, h)) // 10 * 10
-            if use_left and colon_x is not None and fit >= 500:
-                lines, small = [value], chars.variant(cur, fit)
     blank = _blank_prefix(prefix, chars) if len(lines) > 1 else ""
     if blank is None:
         lines, blank = [value], ""
@@ -1307,10 +1303,7 @@ def _center_keep(orig: str, seg: str, chars: "_Chars | None", line_w: int | None
             # (인)은 원래 자리
             trail = len(tail_text) - len(tail_text.rstrip(" "))
             tail_out = _shrink_tail(tail_out, trail)
-        first_value = _mark(lines[0]) if small is None else (
-            f'</{ns}t></{ns}run><{ns}run charPrIDRef="{small}"><{ns}t>{escape(lines[0])}</{ns}t></{ns}run>'
-            f'<{ns}run charPrIDRef="{cur}"><{ns}t>')
-        out = new_open + no_lines(seg[open_m.end():i] + first_value + tail_out)
+        out = new_open + no_lines(seg[open_m.end():i] + _mark(lines[0]) + tail_out)
         for x in lines[1:]:
             out += f"{new_open}{blank}{_mark(x)}</{ns}t></{ns}run></{ns}p>"
         return out

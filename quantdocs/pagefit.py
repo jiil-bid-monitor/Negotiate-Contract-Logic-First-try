@@ -395,7 +395,11 @@ def fit(path: Path) -> list[str]:
             break
     if any(f.before_cell for s in secs for f in s.forms):
         # 표 안 빈 줄을 다 빼도 제목만 남는 서식은 되돌림
-        lines = _estimate(files, secs)
+        try:
+            lines = _estimate(files, secs)
+        except Exception as err:  # noqa: BLE001 — 확인하지 못하면 되돌림
+            log.warning("쪽 가늠 실패: %s", err)
+            lines = None
         k = 0
         for sec in secs:
             for form in sec.forms:
@@ -404,7 +408,7 @@ def fit(path: Path) -> list[str]:
                 if form.before_cell is None:
                     continue
                 prob = _problem(form, fl, chars, sec.body) if lines else None
-                if prob and prob[0] == "제목만":
+                if not lines or (prob and prob[0] == "제목만"):
                     form.paras, form.cell_blanks = form.before_cell, 0
                 else:
                     form.done.append(f"표 안 빈 줄 {form.cell_blanks}개 뺌")

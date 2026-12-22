@@ -6356,6 +6356,9 @@ def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch
     read = lambda: zipfile.ZipFile(path).read("Contents/section0.xml").decode()
     monkeypatch.setattr(pf, "_estimate", estimate(False))
     assert pf.fit(path) == [] and read() == section  # 끝까지 안 맞으면 그대로
+    calls = iter([estimate(False), lambda files, secs: None])  # 빼고 난 뒤 가늠을 못 하면 되돌림
+    monkeypatch.setattr(pf, "_estimate", lambda files, secs: next(calls)(files, secs))
+    assert pf.fit(path) == [] and read() == section
     monkeypatch.setattr(pf, "_estimate", estimate(True))
     assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
     assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1

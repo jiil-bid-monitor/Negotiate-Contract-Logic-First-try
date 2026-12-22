@@ -2379,6 +2379,8 @@ def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
                     key = "대표자"
                 if key not in _SLOT_KEYS:
                     continue
+                if re.search(r"[:：]\s*[(（]?\d{2,4}[-)）]", c.text):  # '(주)지일 (전화번호 : 031-…)'처럼 번호가 든 값 칸은 이름표가 아님(12/22)
+                    continue
                 right = by_pos.get((c.row, c.col + c.colspan))
                 if right is not None and right.blank and _label_key(right.text) is None:
                     out.append(f"표: {_sq(c.text)[:14]}")
@@ -4360,8 +4362,25 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     # 상호는 이름표 뒤에, 사업자등록번호는 아래 빈 줄에(11/13 사용자 요청)
                     key = _label_key(c.text)
                     right = by_pos.get((c.row, c.col + c.colspan))
-                    if key not in ("회사명", "사업자등록번호") or right is None or right.blank or ":" in c.text or "：" in c.text \
-                            or not re.match(r"\s*[^:：]{1,12}[:：]", right.text) or len(_spans(xml, "p", c.start, c.end)) != 1:
+                    if key not in ("회사명", "사업자등록번호") or right is None or right.blank or ":" in c.text or "：" in c.text:
+                        continue
+                    # 오른쪽이 '(전화번호 :      )' 빈자리인 내역 칸(12/22 사용자 — 이름표 칸으로 착각해 '업 체 명   (주)지일', 전화번호는 빔):
+                    # 회사명은 괄호 앞, 전화·팩스는 괄호 안
+                    slot = re.fullmatch(r"\s*[(（]\s*(전\s*화(?:\s*번\s*호)?|연\s*락\s*처|팩\s*스(?:\s*번\s*호)?|(?i:FAX))\s*[:：]\s*[)）]\s*", right.text)
+                    if slot:
+                        value = _value(key, vault)
+                        number = _value("팩스" if re.search(r"(?i)팩|fax", slot.group(1)) else "전화번호", vault)
+                        if not value:
+                            continue
+                        seg = _sub_t(xml[right.start:right.end], r"\A( *)(?=[(（])",
+                                     lambda m: _mark(value) + " " * max(2, len(m.group(1)) - _seal_need(value)))
+                        if number:
+                            seg = _sub_t(seg, r"([:：])( *)(?=[)）])",
+                                         lambda m: m.group(1) + " " + _mark(number) + " " * max(1, len(m.group(2)) - _span(number) - 1))
+                        edits.append((right, None, seg))
+                        rep.filled.append(f"{_sq(c.text)} → {value}" + (f" (전화·팩스 {number})" if number else ""))
+                        continue
+                    if not re.match(r"(?!\s*[(（])\s*[^:：]{1,12}[:：]", right.text) or len(_spans(xml, "p", c.start, c.end)) != 1:
                         continue
                     value = _value(key, vault)
                     if value:

@@ -6601,3 +6601,25 @@ def test_last_form_ends_before_rfp_body_returns(tmp_path: Path):
         assert [len(f.paras) for f in got] == [3, 3], (tail, [len(f.paras) for f in got])
     got = find_forms({"s": "<hs:sec>" + forms + p("붙임 서류 목록") + p("1. 사업자등록증") + "</hs:sec>"})
     assert len(got[-1].paras) == 5
+
+
+def test_company_goes_to_content_cell_with_tel_slot(tmp_path: Path):
+    """12/22 사후관리 표 '업 체 명 |                (전화번호 :      )': 오른쪽을 이름표 칸으로 착각해 회사명이 '업 체 명' 칸에 들어가고
+    전화번호는 빔 — 회사명은 내역 칸 괄호 앞, 번호는 괄호 안. '상호 | 대표자 :' 모양은 예전대로 이름표 칸에."""
+    from quantdocs.fill import fill_hwpx
+
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "전화": "033-000-0000"})
+    body = _tbl([[_c(0, 0, "업 체 명"), _c(1, 0, "                    (전화번호 :              )")],
+                 [_c(0, 1, "상 호"), _c(1, 1, "대표자 : ")]])
+    notes = _tbl([[_c(0, 0, "업 체 명"), _c(1, 0, "                    (전화번호 :              )"), _c(2, 0, "")]])
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", v)
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    cells = [re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", c))) for c in re.findall(r"<hp:tc>.*?</hp:tc>", out, re.S)]
+    assert cells[0] == "업 체 명", cells
+    assert re.fullmatch(r"\(주\)가상 +\(전화번호 : 033-000-0000 +\)", cells[1]), cells
+    assert cells[2] == "상 호   (주)가상", cells
+    from quantdocs.fill import unfilled_slots
+
+    fill_hwpx(_mini_hwpx(tmp_path / "b.hwpx", notes), tmp_path / "bo.hwpx", v)
+    filled = zipfile.ZipFile(tmp_path / "bo.hwpx").read("Contents/section0.xml").decode()
+    assert unfilled_slots(filled) == [], unfilled_slots(filled)  # '채우지 못한 칸 (전화번호:)' 알림도 없어야 함(비고 칸이 빈 표)

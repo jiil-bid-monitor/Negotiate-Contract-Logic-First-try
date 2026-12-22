@@ -5719,8 +5719,9 @@ function exStepBadges(n) {
   // 키워드·세부품명 단계에서 빠진 공고는 나라장터 분류로 이미 미달이 확인됐다
   const k = step("키워드·품목");
   // 그 밖에는 첨부 공고문을 읽지 않아 세부품명 요건은 확인하지 않았다 — 사실대로 '미확인'
+  // 지역·면허 등 다른 이유로 빠진 공고는 키워드·품목이 안 맞아도 '미달'이 아니다(12/22 사용자 — 공고에 세부품명이 없는데 '미달')
   const product = k && !k.ok
-    ? productMissBadge(n, k)
+    ? (n.excludedAt === "키워드·품목" ? productMissBadge(n, k) : "")
     : tipBadge("faint", "세부품명번호 미확인", "세부품명", "");
   return group("자격", qual + product) + group("지역", region);
 }

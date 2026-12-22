@@ -1560,6 +1560,22 @@ _SIGNER_INLINE = [(r"소\s*속", "회사명"), (r"직급\s*/\s*직위|직\s*위"
                   (r"생\s*년\s*월\s*일", "_birth")]  # 생년월일 = 대표자 주민번호 앞 6자리(11/26 사용자 제보)
 
 
+def _company_sign_block(paras: list, i: int) -> bool:
+    """i번째 줄이 회사 서명 묶음의 첫 줄인지 — '업체명(회사명·상호) : …' 뒤에 직위 줄만 거쳐 '성 명 : … (인)'. 바로 위가 대리인·담당자·
+    공동수급 쪽 묶음이면 아님."""
+    line = lambda n: _sq(_text(paras[n].group(0)))
+    if not re.match(r"(?:업체명|회사명|상호)[:：]", line(i)):
+        return False
+    if any(re.search(r"대리인|담당|작성|확인|공동|구성원|수임", line(n)) for n in range(max(0, i - 2), i + 1)):
+        return False
+    for t in [x for x in (line(n) for n in range(i + 1, min(i + 6, len(paras)))) if x][:3]:
+        if re.match(r"성명[:：].*(?:인\)|\(인|서명|㉿|㊞)", t):
+            return True
+        if not re.match(r"(?:직위|직급|직급/직위)[:：]", t):
+            return False
+    return False
+
+
 def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     """보안 서약서 서약자 칸(11/13 사용자 요청 — 한국산업단지공단 별첨 보안 서류):
     ① 표 칸 '서 약 자 (업체 대표) | 소 속 : / 직 위 : / 성 명 :' ② 서명 줄 '서약자  소속 ……  직급/직위 ……  성 명 …… (인)'
@@ -1570,6 +1586,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             "_rank": str(info.get("대표자 직위") or "대표이사"),
             "_birth": _birth(next((str(v) for k, v in info.items() if "주민" in k and v), ""))}
     paras = list(_LEAF_P.finditer(xml))
+    pledge = bool(re.search(r"각\s*서|서\s*약\s*서|확\s*약\s*서", _text(xml)))
     edits: list[tuple[int, int, str]] = []
     mode, left, done = "", 0, set()
     joiner = False  # '서약서(참여자)' 서식 안(12/22 고려대 세종 서식 12) — 업체명 칸·빈 칸 처리는 여기서만
@@ -1596,6 +1613,9 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             left, done = 6, set()  # '년 월 일' 줄이 끼어도 마지막 '생년월일' 줄까지(11/26)
         elif re.fullmatch(r"소속[:：]직위[:：]성명\(대표자\)(?:\(인\))?", sq):
             left, done, mode = 1, set(), ""  # 앞에 '서약자'가 없는 한 줄 서명 '소속:   직위:   성명(대표자)   (인)'(12/21 전남도청 조형물 서식)
+        elif left <= 0 and pledge and _company_sign_block(paras, i):
+            # '서약자' 머리 없는 '업 체 명 : / 직 위 : / 성 명 : (인)' 묶음(12/22 사용자 — 각서는 당사자인 회사 대표가 씀)
+            left, done = 4, set()
         if left <= 0 or (joiner and re.fullmatch(r"(?:\([^()]*\))?", sq)):  # 이 서식은 표의 빈 칸·'(서명)' 칸을 줄 수에 안 셈(생년월일까지)
             continue
         left -= 1

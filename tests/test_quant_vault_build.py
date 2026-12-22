@@ -6667,3 +6667,20 @@ def test_address_filled_even_when_line_has_contact(tmp_path: Path):
         fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
         out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
         assert ("가상시 가상로 1" in out) == want and "033-000-0000" not in out, (line, out)
+
+
+def test_company_sign_block_without_signer_head(tmp_path: Path):
+    """12/22 '업 체 명 : / 직    위 : / 성    명 : (인)' — '서약자' 머리가 없어 직위·성명이 빔. 각서는 당사자(회사 대표)가 씀 →
+    대표이사·대표자. 참여인력용·대리인 묶음과 각서가 아닌 서식은 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    block = p("  업 체 명 :") + p("  직      위 :") + p("  성      명 :                              (인)")
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    for head, want in (("각 서", True), ("보안서약서", True), ("보안서약서(참여인력용)", False), ("각서" + "</hp:t></hp:run></hp:p>" + "<hp:p><hp:run><hp:t>대 리 인", False),
+                       ("재직증명 신청", False)):
+        fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(head) + block), tmp_path / "o.hwpx", v)
+        out = re.sub("[\ue000-\uf8ff]", "", "|".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
+        assert bool(re.search(r"직      위 : 대표이사", out)) == want and ("홍길동" in out) == want, (head, out)
+        if want:
+            assert re.search(r"성      명 : 홍길동 +\(인\)", out), out

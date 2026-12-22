@@ -96,6 +96,7 @@ _FILL_HINT = re.compile(r"(?:[가-힣()·/]{2,20}(?:기재|기입|입력|작성|
 
 # 이름표 뒤에 끼워 넣은 값 표시(11/05 사용자 결정: 채운 글은 11pt) — 섹션을 다 채운 뒤 _apply_marks가 그 값만 11pt 글자 모양으로 떼어 냄
 _VS, _VE = "\ue000", "\ue001"
+_UL = "\ue002"  # 값 앞 표시: 밑줄 빈칸에 넣는 값 — 채운 글자 모양에서도 밑줄을 남김
 
 
 def _mark(value: str) -> str:
@@ -1427,12 +1428,17 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
     """_multi_labels 줄의 이름표마다 쌍점 뒤에 값 — 빈칸 수는 값 길이만큼 줄여 줄 모양 유지."""
     todo = list(multi)
     done: list[str] = []
+    over = [0]  # 값이 빈칸보다 넓어 늘어난 칸 수 — 다음 이름표 앞 빈칸에서 빼 이름표 자리를 지킴(12/22 '법인 E-mail'이 세 칸 밀림)
 
     def fill_t(m):
         # 줄에 이름표·빈칸뿐이라 n번째 ':' = n번째 이름표 — 이름표가 글자 조각 여러 개로 나뉘어 있어도 됨(12/22 '연락처' + '(일반전화)' + ' :')
         parts = re.split(r"(<[^>]*>)", m.group(2))  # 태그(<hp:fwSpace/>) 속 ':'는 안 봄
         for i, body in enumerate(parts):
             at = 0
+            if over[0] and not body.startswith("<"):
+                lead = len(body) - len(body.lstrip(" "))
+                cut = min(over[0], max(0, lead - 1))
+                body, over[0] = body[cut:], over[0] - cut
             while todo and not body.startswith("<"):
                 mm = re.compile(r"([:：])( *)").search(body, at)
                 if not mm:
@@ -1441,6 +1447,7 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
                 value = _value(key, vault)
                 pad = max(2, len(mm.group(2)) - len(value) - 1) if mm.end() < len(body) or i + 1 < len(parts) else 0
                 put = f"{mm.group(1)} {_mark(value)}" + " " * pad
+                over[0] = max(0, 1 + _span(value) + pad - len(mm.group(2))) if todo else 0
                 body = body[:mm.start()] + put + body[mm.end():]
                 at = mm.start() + len(put)
                 done.append(f"{_sq(lab)} {value[:20]}")
@@ -1925,7 +1932,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     lead = len(head) - len(head.lstrip(" "))
                     head = head[min(lead, cut):]
                 # 쌍점 뒤면 ': 이름'(값은 ':' 바로 옆 — 12/03 안전보건관리 준수 서약서 '대표자 :      인')
-                body = head + (" " if (before if split else head).rstrip().endswith((":", "：")) else "  ") + _mark(name) + " " * max(1, room - need) + tail
+                body = head + (" " if (before if split else head).rstrip().endswith((":", "：")) else "  ") + _mark((_UL if split else "") + name) + " " * max(1, room - need) + tail
                 return mm.group(1) + body + mm.group(3)
             seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_name, xml[s:e], flags=re.S)
             if seg != xml[s:e]:
@@ -2348,6 +2355,7 @@ class _Chars:
                        re.finditer(r'<(?:[\w.-]+:)?charPr\b[^>]*\bid="(\d+)".*?</(?:[\w.-]+:)?charPr>', header, re.S)}
         self.paras = {m.group(1): m.group(0) for m in
                       re.finditer(r'<(?:[\w.-]+:)?paraPr\b[^>]*\bid="(\d+)".*?</(?:[\w.-]+:)?paraPr>', header, re.S)}
+        self.keep_under: set[str] = set()  # 밑줄을 남길 원래 글자 모양(_UL)
         self.added: dict[tuple[str, int | None, str], str] = {}  # (원래 모양, 크기, 글꼴) → 사본 id
         self.added_para: dict[str, str] = {}  # 문단 모양 id → 가운데 정렬로 바꾼 사본 id
         self.added_left: dict[str, str] = {}  # 문단 모양 id → 왼쪽 정렬로 바꾼 사본 id(양쪽·배분 정렬 칸)
@@ -2637,7 +2645,8 @@ class _Chars:
                 b = re.sub(r'\bheight="\d+"', f'height="{h}"', b, count=1)
             b = re.sub(r'\btextColor="#[0-9A-Fa-f]{6}"', 'textColor="#000000"', b, count=1)  # 채운 값은 검은 글씨
             b = re.sub(r"<(?:[\w.-]+:)?(?:bold|italic)\s*/>", "", b)  # 굵게·기울임 없이(11/06)
-            b = re.sub(r'(<(?:[\w.-]+:)?underline\b[^>]*\btype=")\w+(")', r"\g<1>NONE\2", b, count=1)
+            if cid not in self.keep_under:
+                b = re.sub(r'(<(?:[\w.-]+:)?underline\b[^>]*\btype=")\w+(")', r"\g<1>NONE\2", b, count=1)
             # 취소선도 없이(11/13 사용자 지적: 부산 업사이클센터 일반현황 '주소' 빈 칸 글자 모양에 취소선이 걸려 있어 — 빈 칸이라 안 보였음 — 주소에 줄이 그어짐)
             b = re.sub(r'(<(?:[\w.-]+:)?strikeout\b[^>]*\bshape=")\w+(")', r"\g<1>NONE\2", b, count=1)
             b = _untighten(b)
@@ -2822,8 +2831,11 @@ def _apply_marks(xml: str, chars: "_Chars | None") -> str:
         runs = list(re.finditer(r'<([\w.-]+:)?run\b[^>]*?charPrIDRef="(\d+)"[^>]*>', before))
         ts = list(re.finditer(r"<(?:[\w.-]+:)?t\b[^>]*>", before))
         value = m.group(1)
+        under, value = value.startswith(_UL), value.removeprefix(_UL)
         if chars is not None and runs and ts:
             r, t = runs[-1], ts[-1]
+            if under:
+                chars.keep_under.add(r.group(2))
             new = _label_variant(chars, r.group(2))
             if new != r.group(2):
                 p = r.group(1) or ""

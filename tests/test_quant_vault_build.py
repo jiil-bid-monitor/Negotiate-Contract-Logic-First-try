@@ -6380,3 +6380,6 @@ def test_split_run_signer_and_phone_email_line(tmp_path: Path):
     lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
     assert re.fullmatch(r"대표자  홍길동 +\(서명\)", lines[0]), lines
     assert re.fullmatch(r" +연락처\(일반전화\) : 033-000-0000 +법인 E-mail : a@b\.co *", lines[1]), lines
+    # 값이 빈칸보다 넓어도 다음 이름표 자리는 그대로
+    before = re.sub(r"<[^>]+>", "", re.findall(r"<hp:p\b.*?</hp:p>", body, re.S)[1])
+    assert lines[1].index("법인") == before.index("법인"), (lines[1], before)

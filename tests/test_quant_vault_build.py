@@ -6510,3 +6510,46 @@ def test_placeholder_signer_wide_spaced_circles(tmp_path: Path):
         text = re.sub("[\ue000-\uf8ff]", "", text)
         assert "서약자 : (주)가상|" in text and re.search(r"대  표 : 홍길동\s+\(서명 또는 날인\)", text), (gap, text)
         assert "○ 대표업체" in text and "대표이사 ○  ○  ○ (인)" in text, (gap, text)
+
+
+def test_seal_cell_never_wraps_with_tight_letter_spacing(tmp_path: Path):
+    """12/22 성명 칸: 원본 '(인)' 글자 자간 -11~-12로 자리를 재고 채운 글은 자간 0이라 '이운봉  (인)'의 (인)이 다음 줄로 —
+    좁은 자간 사본은 자간 0으로 재고, 원래 자리에 두면 칸을 넘을 땐 왼쪽으로 당김."""
+    from quantdocs import fill
+
+    header = ('<hh:head><hh:fontface lang="HANGUL"><hh:font id="0" face="휴먼명조"/></hh:fontface><hh:charProperties itemCnt="3">'
+              + "".join(f'<hh:charPr id="{i}" height="1200"><hh:fontRef hangul="0"/><hh:ratio hangul="100"/><hh:spacing hangul="{v}"/></hh:charPr>'
+                        for i, v in ((0, -11), (1, -12), (2, -5)))
+              + '</hh:charProperties><hh:paraProperties itemCnt="1"><hh:paraPr id="0"><hh:align horizontal="LEFT"/>'
+              '<hh:margin><hc:intent value="0"/><hc:left value="0"/><hc:right value="0"/></hh:margin></hh:paraPr></hh:paraProperties></hh:head>')
+    def cell(cid, text):
+        return (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="{cid}"><hp:t>{text}</hp:t></hp:run></hp:p></hp:subList>'
+                '<hp:cellSz width="14886" height="2000"/><hp:cellMargin left="141" right="141"/></hp:tc>')
+    for cid, seal in (("0", "(인)"), ("1", "(인)"), ("2", "(인)"), ("0", "(서명 또는 날인)")):
+        for n in (8, 20, 22, 23):
+            chars = fill._Chars(header)
+            original = cell(cid, " " * n + seal)
+            if fill._seal_spots(original, chars)[0][0] is None:
+                continue  # 원본부터 한 줄에 안 드는 모양
+            keep = fill._seal_keep(original, "이운봉", chars)
+            filled = fill._fill_variant(chars, cid)
+            out = cell(filled, "이운봉" + " " * keep[1] + seal).replace('paraPrIDRef="0"', f'paraPrIDRef="{keep[0]}"')
+            saved = fill._Chars(chars.finish())  # 저장된 글자·문단 모양으로 다시 잼
+            end = saved.geom(keep[0])[1] + sum(saved.char_width(filled, c) for c in "이운봉" + " " * keep[1] + seal)
+            assert end <= 14886 - 282, (cid, seal, n, end)
+            assert not fill.seal_wraps(original, out, chars), (cid, seal, n)
+
+
+def test_seal_wrap_is_reported():
+    """'(인)'이 다음 줄로 넘어가면 알림(자리 비교는 넘친 줄을 건너뛰어 못 잡았음)."""
+    from quantdocs import fill
+    from quantdocs.build import _note_seal
+
+    chars = fill._Chars('<hh:head><hh:charPr id="0" height="1100"></hh:charPr></hh:head>')
+    cell = lambda t: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                      '<hp:cellSz width="5000" height="2000"/></hp:tc>')
+    wrapped = fill.seal_wraps(cell("   (인)"), cell("가나다라  (인)"), chars)
+    assert wrapped, wrapped
+    a = type("A", (), {"notes": []})()
+    _note_seal(a, type("F", (), {"no": 3, "title": "서약서"})(), type("R", (), {"seal_wrapped": wrapped})())
+    assert "다음 줄로 넘어감" in a.notes[0]

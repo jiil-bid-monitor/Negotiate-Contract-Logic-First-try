@@ -324,8 +324,11 @@ _BLANK_FORM = re.compile(r"질\s*의|공동\s*수급|공동\s*이행|분담\s*�
 
 
 def _note_seal(a: "Analysis", form, rep) -> None:
-    """(인) 자리 공통 검사(rep.seal_moved)는 시험에서만 씀 — 화면·읽어보기 '⚠ 확인 필요' 알림은 안 띄움(11/30 사용자 요청)."""
-    return
+    """(인) 자리 공통 검사(rep.seal_moved)는 시험에서만 씀 — '자리가 다름' 알림은 안 띄움(11/30 사용자 요청).
+    '(인)'이 다음 줄로 넘어간 것(rep.seal_wrapped)만 알림(12/22 — 11/25 '절대 줄바꿈 안 됨')."""
+    if rep.seal_wrapped:
+        a.notes.append(f"⚠ 확인 필요 — 서식 {form.no} {form.title[:30]}: '(인)'이 다음 줄로 넘어감 — "
+                       + ", ".join(f"'{x[:20]}'" for x in rep.seal_wrapped[:3]))
 
 
 def _note_unfilled(a: "Analysis", form, path: Path, sign_only: bool) -> None:

@@ -34,7 +34,7 @@ def _collect(tmp_path, older=None, main=(), days=7, attachments=False, store=Non
     """가짜 조회로 버튼 수집 한 번. 돌려주는 것: (결과, 조회한 기간들, 첨부를 읽은 공고번호들)."""
     periods, read = [], []
 
-    def fake_fetch(config, now, complete_days=None, include_prespec=False, period=None, include_external=False):
+    def fake_fetch(config, now, complete_days=None, include_prespec=False, period=None, include_external=False, recheck=None):
         config.screen.keywords = ["전시관", "박물관", "과학관", "체험관", "전시디자인", "전시물"]
         periods.append(period)
         if period is None or kw.get("begin"):

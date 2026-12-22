@@ -6684,3 +6684,30 @@ def test_company_sign_block_without_signer_head(tmp_path: Path):
         assert bool(re.search(r"직      위 : 대표이사", out)) == want and ("홍길동" in out) == want, (head, out)
         if want:
             assert re.search(r"성      명 : 홍길동 +\(인\)", out), out
+
+
+def test_seal_cell_name_next_to_colon_label(tmp_path: Path):
+    """12/22 '대 표 자 : | (인)' — '(인)' 앞에 붙인 이름만 뒤로 밀려 보임. ':' 이름표 옆 칸은 이름이 칸 왼쪽 끝, '(인)'은 원래 자리.
+    ':' 없는 이름표 칸은 예전대로 '(인)' 바로 앞."""
+    from quantdocs.fill import _Chars, _seal_spots, fill_hwpx
+
+    header = ('<hh:head><hh:paraProperties itemCnt="1"><hh:paraPr id="0"><hh:align horizontal="CENTER"/>'
+              '<hh:margin><hc:intent value="0"/><hc:left value="0"/><hc:right value="0"/></hh:margin></hh:paraPr></hh:paraProperties>'
+              '<hh:charProperties itemCnt="1"><hh:charPr id="0" height="1100"></hh:charPr></hh:charProperties></hh:head>')
+    seal = ('<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>          (인)</hp:t></hp:run></hp:p></hp:subList>'
+            '<hp:cellAddr colAddr="1" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="20000" height="2000"/>'
+            '<hp:cellMargin left="141" right="141" top="141" bottom="141"/></hp:tc>')
+    for label, colon in (("대  표  자 :", True), ("대표자", False)):
+        body = _tbl([[_c(0, 0, label), seal]])
+        src = _mini_hwpx(tmp_path / "a.hwpx", body)
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", header)
+        fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        zo = zipfile.ZipFile(tmp_path / "o.hwpx")
+        out, chars = zo.read("Contents/section0.xml").decode(), _Chars(zo.read("Contents/header.xml").decode())
+        pid = re.findall(r'paraPrIDRef="(\d+)"', out)[-1]
+        assert re.search(r"홍길동 +\(인\)", re.sub(r"<[^>]+>|[\ue000-\uf8ff]", "", out)), out
+        assert (chars.geom(pid)[1] == 0) == colon, (label, chars.geom(pid))
+        (x0, _l, _h), = [s for s in _seal_spots("<hs:sec>" + body + "</hs:sec>", _Chars(header)) if s[0] is not None]
+        (x1, _l, _h), = [s for s in _seal_spots(out, chars) if s[0] is not None]
+        assert abs(x1 - x0) < 600, (label, x0, x1)

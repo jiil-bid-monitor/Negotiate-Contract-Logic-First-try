@@ -1506,8 +1506,11 @@ def _multi_labels(text: str) -> list[tuple[str, str]] | None:
     if not re.fullmatch(rf"\s*(?:{_MULTI_LABEL}\s*[:：]\s*)+(?:{_SEAL_TAIL})?\s*", text):
         return None
     labels = re.findall(rf"({_MULTI_LABEL})\s*[:：]", text)
+    # '주 소 :      연 락 처 :'(12/22 사용자 '주소를 우선해서 기입') — '연락처' 때문에 주소까지 비었음: 주소 줄의 '연락처'는 건너뛰고(안 채움) 나머지는 채움
     keys = [_label_key(lab) for lab in labels]
-    if len(labels) < 2 or not all(k in _MULTI_KEYS for k in keys) or len(set(keys)) != len(keys):
+    if "주소" in keys:
+        keys = ["_skip" if k is None and _sq(lab) == "연락처" else k for lab, k in zip(labels, keys)]
+    if len(labels) < 2 or not all(k in _MULTI_KEYS or k == "_skip" for k in keys) or len(set(keys)) != len(keys):
         return None
     return list(zip(labels, keys))
 
@@ -1532,6 +1535,9 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
                 if not mm:
                     break
                 lab, key = todo.pop(0)
+                if key == "_skip":
+                    at = mm.end()
+                    continue
                 value = _value(key, vault)
                 pad = max(2, len(mm.group(2)) - len(value) - 1) if mm.end() < len(body) or i + 1 < len(parts) else 0
                 put = f"{mm.group(1)} {_mark(value)}" + " " * pad
@@ -1971,10 +1977,10 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             continue
         # 한 줄에 회사 정보 이름표가 둘 이상 — '주    소 :      전화번호 :'·'대표업체명:      대표자:      (인)'(11/10 과거 제안요청서 검사)
         multi = _multi_labels(text)
-        if multi and all(_value(k, vault) for _, k in multi) and not any(k in multi_done for _, k in multi):
+        if multi and all(_value(k, vault) for _, k in multi if k != "_skip") and not any(k in multi_done for _, k in multi):
             seg, done = _fill_multi(xml[s:e], multi, vault)
             if done:
-                multi_done.update(k for _, k in multi)
+                multi_done.update(k for _, k in multi if k != "_skip")
                 edits.append((s, e, seg))
                 rep.filled.append("한 줄 이름표 → " + " · ".join(done))
             continue

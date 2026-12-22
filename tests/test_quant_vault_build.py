@@ -6653,3 +6653,17 @@ def test_receipt_company_rep_slot_notice_guide_and_business_name(tmp_path: Path)
     assert not [x for x in unfilled_slots(out) if "회사명" in x], unfilled_slots(out)  # ':' 칸 다음에 값이 있으면 알리지 않음
     empty = _tbl([[_c(0, 0, "회  사  명"), _c(1, 0, ":"), _c(2, 0, "")]])
     assert unfilled_slots("<hs:sec>" + empty + "</hs:sec>") == ["표: 회사명"]  # 정말 비면 알림
+
+
+def test_address_filled_even_when_line_has_contact(tmp_path: Path):
+    """12/22 서약서 '주    소:        연    락    처:' — '연락처' 때문에 줄 전체를 건너뛰어 주소도 빔. 주소는 채우고 연락처는 그대로.
+    '성 명 : … 주 소 :'처럼 개인 줄은 예전대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "주소": "가상시 가상로 1", "전화": "033-000-0000"})
+    for line, want in (("  주      소:                      연      락      처:", True), ("  연락처 :                      주 소 :                ", True),
+                       ("  성 명 :                      주 소 :                ", False)):
+        fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", p(line)), tmp_path / "o.hwpx", v)
+        out = re.sub("[\ue000-\uf8ff]", "", "".join(re.findall(r"<hp:t>(.*?)</hp:t>", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())))
+        assert ("가상시 가상로 1" in out) == want and "033-000-0000" not in out, (line, out)

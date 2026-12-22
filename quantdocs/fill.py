@@ -417,6 +417,8 @@ def _label_key(text: str) -> str | None:
     # 신청자 = 신청하는 회사(상호), 계약상대자등록번호 = 사업자등록번호. 대표자는 아래 줄에 따로
     if re.fullmatch(r"(?:입찰)?참가신청(?:자|인|업체)", t):
         return "회사명"
+    if re.fullmatch(r"[□■○●❍◦•·]?신청기관명?", t):  # 가격제안 산출내역 '□ 신청기관명 :        (인)'(12/22 고려대 세종 서식 8)
+        return "회사명"
     if re.fullmatch(r"계약상대자(?:등록)?번호", t):
         return "사업자등록번호"
     if re.match(r"법인등기", t):  # '법인등기부등본(생년월일)' = 법인등록번호(11/13 사용자 제보 — 국립아시아문화전당 서식 13호, 법인은 생년월일 = 법인등록번호)
@@ -1031,6 +1033,17 @@ def _prefix_width(prefix: str, chars: "_Chars") -> tuple[int, str]:
     return int(round(width)), cur
 
 
+def _trim_tail(para: str) -> str:
+    """문단 끝 빈칸을 뺀 사본(가운데 정렬 자리를 줄 끝 빈칸 없이 셀 때 — `_block_colons`)."""
+    out, done = para, False
+    for m in reversed(list(re.finditer(r"(<(?:[\w.-]+:)?t\b[^>/]*>)([^<]*)(?=<)", para))):
+        kept = m.group(2).rstrip(" ")
+        out = out[:m.start(2)] + kept + out[m.end(2):]
+        if kept:
+            break
+    return out
+
+
 def _blank_prefix(prefix: str, chars: "_Chars") -> str | None:
     """값 앞부분 XML의 글자를 같은 너비의 빈칸으로 바꾼 사본 — 둘째 줄 문단을 값 시작 위치에 맞추려고(탭은 그대로 둠).
     글·탭·빈칸 말고 다른 것(조판 부호·구역 정보 등)이 섞여 있으면 None."""
@@ -1203,7 +1216,7 @@ def _center_area(pid: str, chars: "_Chars", line_w: int | None) -> tuple[float, 
     return (line_w or 0) - max(left, 0) - (max(int(rm.group(1)), 0) if rm else 0), left
 
 
-def _orig_colon_x(orig: str, chars: "_Chars", line_w: int | None) -> float | None:
+def _orig_colon_x(orig: str, chars: "_Chars", line_w: int | None, trim: bool = False) -> float | None:
     """원본(가운데 정렬) 이름표 문단에서 ':' 오른쪽 끝이 있던 자리(글 영역 왼쪽 끝 기준, HWPUNIT 어림)."""
     open_m = re.match(r'<([\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"[^>]*>', orig)
     if not open_m or not line_w or re.search(r"<(?:[\w.-]+:)?lineBreak\b", orig):  # 줄이 여럿인 문단은 어림 안 함(11/27)
@@ -1215,7 +1228,7 @@ def _orig_colon_x(orig: str, chars: "_Chars", line_w: int | None) -> float | Non
     area, _left = _center_area(open_m.group(2), chars, line_w)
     if area <= 0:
         return None
-    t0, _c = _prefix_width(orig, chars)
+    t0, _c = _prefix_width(_trim_tail(orig) if trim else orig, chars)
     wc, _c = _prefix_width(body[:cut], chars)
     return max(0.0, (area - t0) / 2) + wc
 
@@ -1506,13 +1519,24 @@ def _block_colons(xml: str, cands: list, chars: "_Chars | None", cells: list[tup
         pm = re.match(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', xml[s:_e])
         if not pm or chars.align(pm.group(1)) != "CENTER":
             continue
-        x = _orig_colon_x(xml[s:_e], chars, _line_width(xml, s, cells))
+        lw = _line_width(xml, s, cells)
+        x, xt = _orig_colon_x(xml[s:_e], chars, lw), _orig_colon_x(xml[s:_e], chars, lw, trim=True)
         if x is not None:
             h = max(chars.height(re.search(r'charPrIDRef="(\d+)"', xml[s:_e]).group(1)) if re.search(r'charPrIDRef="(\d+)"', xml[s:_e]) else 1000, 1000)
             _i, left = chars.margins(pm.group(1))
-            rows.append((n, max(left, 0), s, x + max(left, 0), h))  # 문단 모양이 달라도(왼쪽 여백 포함) 같은 잣대로 비교
-    out, groups = {}, []
+            rows.append((n, max(left, 0), s, x + max(left, 0), h, xt + max(left, 0)))  # 문단 모양이 달라도(왼쪽 여백 포함) 같은 잣대로 비교
+    # 원본은 ':'가 나란함 — 줄 끝 빈칸을 넣고 센 자리와 빼고 센 자리 중 잇단 줄의 ':'가 더 모이는 쪽을 그 묶음의 원본 자리로
+    # (12/22 고려대 세종 서식 10 '회 사 명 / 주 소 / 대 표 자': 빼고 세야 나란한데 넣고 세서 '대 표 자'만 오른쪽에 남았음)
+    runs: list[list] = []
     for row in sorted(rows):
+        (runs[-1].append(row) if runs and row[0] - runs[-1][-1][0] <= 6 else runs.append([row]))
+    spread = lambda run, k: max(r[k] for r in run) - min(r[k] for r in run)
+    picked = []
+    for run in runs:
+        k = 5 if spread(run, 5) < spread(run, 3) else 3
+        picked += [(r[0], r[1], r[2], r[k], r[4]) for r in run]
+    out, groups = {}, []
+    for row in picked:
         g = next((g for g in groups if row[0] - g[-1][0] <= 6
                   and abs(sorted(r[3] for r in g)[len(g) // 2] - row[3]) <= 4 * row[4]), None)
         (g.append(row) if g is not None else groups.append([row]))

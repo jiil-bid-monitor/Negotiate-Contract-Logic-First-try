@@ -6172,3 +6172,45 @@ def test_bond_short_amount_label(tmp_path: Path):
     lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
     assert lines[2] == " • 보    증    액: 2,500,000 원", lines
     assert lines[3] == " • 하자 보증액:        원", lines
+
+
+def test_applicant_org_name(tmp_path: Path):
+    """12/22 사용자 요청(고려대 세종 서식 8 가격제안 산출내역): '□ 신청기관명 :        (인)' = 회사명."""
+    from quantdocs.fill import fill_hwpx
+
+    body = '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>□ 신청기관명 :                    (인)</hp:t></hp:run></hp:p>'
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    rep = fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}))
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    assert "(주)가상" in re.sub(r"<[^>]+>", "", sec), sec
+    assert sec.count("<hp:p ") == 1 and not rep.seal_moved, (sec, rep.seal_moved)  # 문단은 안 늘고 '(인)'은 원래 자리
+
+
+def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
+    """12/22 사용자 제보(고려대 세종 서식 10 서약서): 원본은 '회 사 명 / 주 소 / 대 표 자'가 나란함(한글은 줄 끝 빈칸을 빼고 가운데를 잡음)
+    — 채운 뒤에도 세 줄 ':'가 한 자리(긴 주소의 줄바꿈은 허용)."""
+    from quantdocs.fill import _cjk_width, fill_hwpx
+
+    header = ('<hh:head><hh:paraProperties itemCnt="1"><hh:paraPr id="39"><hh:align horizontal="CENTER"/>'
+              '<hh:margin><hc:intent value="0"/><hc:left value="0"/><hc:right value="0"/></hh:margin></hh:paraPr></hh:paraProperties>'
+              '<hh:charProperties itemCnt="1"><hh:charPr id="0" height="1300"></hh:charPr></hh:charProperties></hh:head>')
+    sec = '<hp:secPr><hp:pagePr width="59528" height="84188"><hp:margin left="5669" right="5669" top="4252" bottom="4252"/></hp:pagePr></hp:secPr>'
+    para = lambda t: f'<hp:p paraPrIDRef="39"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    orig = [" " * 18 + "회 사 명 :" + " " * 21, " " * 18 + "주    소 :" + " " * 17, " " * 38 + "대 표 자 :" + " " * 17 + "(인)"]
+    body = f'<hp:p paraPrIDRef="39"><hp:run charPrIDRef="0">{sec}<hp:t>2026년    월    일</hp:t></hp:run></hp:p>' + "".join(map(para, orig))
+    src = _mini_hwpx(tmp_path / "s.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", header)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동",
+                                                              "주소": "강원특별자치도 정선군 남면 무릉2로 64(공장1층)"}))
+    zo = zipfile.ZipFile(tmp_path / "o.hwpx")
+    out, head = zo.read("Contents/section0.xml").decode(), zo.read("Contents/header.xml").decode()
+    paras = re.findall(r'<hp:p paraPrIDRef="(\d+)">(.*?)</hp:p>', out, re.S)[1:]
+    xs = []
+    for pid, inner in paras:
+        text = "".join(re.findall(r"<hp:t>(.*?)</hp:t>", inner, re.S))
+        if ":" not in text:  # 넘어간 주소 줄
+            continue
+        left = int(re.search(r'<hc:left value="(\d+)"', re.search(rf'<hh:paraPr id="{pid}".*?</hh:paraPr>', head, re.S).group(0)).group(1))
+        xs.append(left + _cjk_width(text[:text.index(":") + 1], 1300))
+    assert len(xs) == 3 and max(xs) - min(xs) < 700, xs

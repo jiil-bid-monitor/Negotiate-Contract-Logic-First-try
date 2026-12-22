@@ -6362,3 +6362,21 @@ def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch
     monkeypatch.setattr(pf, "_estimate", estimate(True))
     assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
     assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1
+
+
+def test_split_run_signer_and_phone_email_line(tmp_path: Path):
+    """12/22 사용자 제보(당인리 청렴계약 이행서약서): '대표자' + 밑줄 '      (서명)'처럼 글자 조각이 나뉜 서명 줄,
+    '연락처(일반전화) : … 법인 E-mail :' 줄(글 안에 <hp:fwSpace/>)."""
+    from quantdocs.fill import fill_hwpx
+
+    r = lambda t: f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>'
+    p = lambda *t: f'<hp:p paraPrIDRef="0">{"".join(r(x) for x in t)}</hp:p>'
+    body = (p("대표자", "                      (서명)")
+            + p("           <hp:fwSpace/>연락처", "(일반전화)", " :            <hp:fwSpace/>      법인 E-mail : "))
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    info = {"회사명": "(주)가상", "대표자": "홍길동", "이메일": "a@b.co", "전화번호": "033-000-0000"}
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info=info))
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    lines = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+    assert re.fullmatch(r"대표자  홍길동 +\(서명\)", lines[0]), lines
+    assert re.fullmatch(r" +연락처\(일반전화\) : 033-000-0000 +법인 E-mail : a@b\.co *", lines[1]), lines

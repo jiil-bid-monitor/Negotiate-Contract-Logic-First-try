@@ -1408,7 +1408,7 @@ def _line_width(xml: str, s: int, cells: list[tuple[int, int]]) -> int | None:
     return int(page.group(1)) - sum(int(v) for v in mg.values()) if len(mg) == 2 else None
 
 
-_MULTI_KEYS = {"회사명", "대표자", "주소", "전화번호", "팩스번호", "사업자등록번호", "법인등록번호"}
+_MULTI_KEYS = {"회사명", "대표자", "주소", "전화번호", "팩스번호", "사업자등록번호", "법인등록번호", "이메일"}  # 이메일: '연락처(일반전화) : … 법인 E-mail :'(12/22)
 _MULTI_LABEL = r"[^:：\s](?:[^:：]{0,14}[^:：\s])?"
 
 
@@ -1429,18 +1429,23 @@ def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, lis
     done: list[str] = []
 
     def fill_t(m):
-        body = m.group(2)
-        while todo:
-            lab, key = todo[0]
-            pat = r"\s*".join(re.escape(ch) for ch in re.sub(r"\s+", "", lab))
-            mm = re.search(rf"({pat}\s*[:：])( *)", body)
-            if not mm:
-                break
-            value = _value(key, vault)
-            pad = max(2, len(mm.group(2)) - len(value) - 1) if mm.end() < len(body) else 0
-            body = body[:mm.start()] + f"{mm.group(1)} {_mark(value)}" + " " * pad + body[mm.end():]
-            done.append(f"{_sq(lab)} {value[:20]}")
-            todo.pop(0)
+        # 줄에 이름표·빈칸뿐이라 n번째 ':' = n번째 이름표 — 이름표가 글자 조각 여러 개로 나뉘어 있어도 됨(12/22 '연락처' + '(일반전화)' + ' :')
+        parts = re.split(r"(<[^>]*>)", m.group(2))  # 태그(<hp:fwSpace/>) 속 ':'는 안 봄
+        for i, body in enumerate(parts):
+            at = 0
+            while todo and not body.startswith("<"):
+                mm = re.compile(r"([:：])( *)").search(body, at)
+                if not mm:
+                    break
+                lab, key = todo.pop(0)
+                value = _value(key, vault)
+                pad = max(2, len(mm.group(2)) - len(value) - 1) if mm.end() < len(body) or i + 1 < len(parts) else 0
+                put = f"{mm.group(1)} {_mark(value)}" + " " * pad
+                body = body[:mm.start()] + put + body[mm.end():]
+                at = mm.start() + len(put)
+                done.append(f"{_sq(lab)} {value[:20]}")
+            parts[i] = body
+        body = "".join(parts)
         return m.group(1) + body + m.group(3)
     new = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", fill_t, seg, flags=re.S)
     if done:
@@ -1891,11 +1896,17 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             name = _value("대표자", vault)
             gap = bare.group(2)
 
-            def put_name(mm, done=[]):
+            def put_name(mm, done=[], seen=[""]):
                 body = mm.group(2)
                 if done:
                     return mm.group(0)
+                before = re.sub(r"<[^<>]*>", "", seen[0])
+                seen[0] += body
                 m2 = re.search(r"((?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|대\s*표\s*(?:자|이\s*사)(?:(?:\s|<[^<>]*/>)*성\s*명)?|(?:신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)(?:\s*\((?!\s*(?:인|서명|날인|직인|서명\s*또는\s*(?:날)?인)\s*\))[^()]{1,10}\))?)(?:\s*\(\s*대\s*표\s*(?:자|이\s*사)?\s*\))?(?:\s*[:：])?)( {3,})", body)  # '(인)'은 덧붙임 괄호 아님
+                split = m2 is None
+                if not m2 and _sq(before) == _sq(bare.group(1)):
+                    # 이름표와 빈칸이 다른 글자 조각 — '대표자' + 밑줄 '      (서명)'(12/22 당인리 청렴서약)
+                    m2 = re.match(r"()( {3,})", body)
                 if not m2:
                     return mm.group(0)
                 done.append(1)
@@ -1914,7 +1925,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     lead = len(head) - len(head.lstrip(" "))
                     head = head[min(lead, cut):]
                 # 쌍점 뒤면 ': 이름'(값은 ':' 바로 옆 — 12/03 안전보건관리 준수 서약서 '대표자 :      인')
-                body = head + (" " if head.rstrip().endswith((":", "：")) else "  ") + _mark(name) + " " * max(1, room - need) + tail
+                body = head + (" " if (before if split else head).rstrip().endswith((":", "：")) else "  ") + _mark(name) + " " * max(1, room - need) + tail
                 return mm.group(1) + body + mm.group(3)
             seg = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)(.*?)(</(?:[\w.-]+:)?t>)", put_name, xml[s:e], flags=re.S)
             if seg != xml[s:e]:

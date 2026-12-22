@@ -46,6 +46,8 @@ class _Form:
     fixed: bool
     level: int = 0
     done: list[str] = field(default_factory=list)
+    before_cell: list[str] | None = None  # 표 안 빈 줄을 빼기 전 문단들 — 끝까지 안 맞으면 되돌림
+    cell_blanks: int = 0
 
     @property
     def name(self) -> str:
@@ -176,6 +178,20 @@ def _shrink(tables: list[str], amount: int, chars: _Chars) -> tuple[list[str], i
     return out, sum(cuts.values())
 
 
+def _drop_cell_blank(tbl: str) -> str | None:
+    """표 칸 안 잇단 빈 문단(앞도 빈 문단인 것) 하나를 뒤에서부터 뺌 — 빈 줄 한 칸은 늘 남아 서명 줄 사이 모양은 유지. 없으면 None."""
+    for cs, ce in reversed(_spans(tbl, "tc")):
+        cell = tbl[cs:ce]
+        if re.search(r"<(?:[\w.-]+:)?tbl\b", cell):
+            continue
+        paras = _spans(cell, "p")
+        for k in range(len(paras) - 1, 0, -1):
+            (a, b), (pa, pb) = paras[k], paras[k - 1]
+            if _blank_para(cell[a:b]) and _blank_para(cell[pa:pb]):
+                return tbl[:cs] + cell[:a] + cell[b:] + tbl[ce:]
+    return None
+
+
 def _para_align(header: str, seg: str) -> str:
     pid = re.match(r'<[^>]*\bparaPrIDRef="(\d+)"', seg)
     m = re.search(rf'<(?:[\w.-]+:)?paraPr\b[^>]*\bid="{pid.group(1)}".*?</(?:[\w.-]+:)?paraPr>', header, re.S) if pid else None
@@ -215,7 +231,9 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
     elif kind == "제목만":
         # 11/06 사용자 결정: 표는 그대로 두고 제목 아래에서 시작해 넘치는 부분만 다음 쪽으로(그 쪽은 그대로, 다음 서식은 새 쪽).
         # 나눌 수 없는 표(표지·4cm 미만)일 때만 빈 줄·칸 여유 줄이기로
-        plan = ["split"] + plan
+        # 그래도 제목만 남으면 표 칸 안의 잇단 빈 줄을 하나씩(12/22 사용자 — 당인리 입찰보증금 납부확약서: 큰 칸 하나짜리 표가
+        # 주소 한 줄만큼 길어져 통째로 다음 쪽). 맞을 때까지, 끝까지 안 맞으면 되돌림(fit)
+        plan = ["split"] + plan + ["cell_blank"]
     start = 1  # 이 문단부터만 빈 문단을 뺌
     if form.fixed:
         # 종이 기준 그림이 있는 서식(조직도·봉투 예시): 그림 아래 글은 그대로 두고, 마지막 그림 문단 다음 첫 내용 뒤의 빈 문단만
@@ -254,6 +272,19 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
             if len(kept) < len(form.paras):
                 form.done.append(f"빈 줄 {len(form.paras) - len(kept)}개 더 뺌")
                 form.paras = kept
+                return True
+        elif step == "cell_blank":
+            for k, p in enumerate(form.paras):
+                tbl = _top_table(p)
+                if not (tbl and lines[k] and lines[k][0].page == page):
+                    continue
+                new = _drop_cell_blank(tbl)
+                if new is None:
+                    break
+                form.before_cell = form.before_cell or list(form.paras)
+                form.paras[k] = _replace_table(p, new)
+                form.cell_blanks += 1
+                form.level -= 1  # 다시 가늠해 아직이면 하나 더
                 return True
         elif step == "split" and kind in ("제목만", "앞쪽 빔"):
             for k, p in enumerate(form.paras):
@@ -362,10 +393,25 @@ def fit(path: Path) -> list[str]:
                     changed = True
         if not changed:
             break
+    if any(f.before_cell for s in secs for f in s.forms):
+        # 표 안 빈 줄을 다 빼도 제목만 남는 서식은 되돌림
+        lines = _estimate(files, secs)
+        k = 0
+        for sec in secs:
+            for form in sec.forms:
+                fl = lines[k:k + len(form.paras)] if lines else []
+                k += len(form.paras)
+                if form.before_cell is None:
+                    continue
+                prob = _problem(form, fl, chars, sec.body) if lines else None
+                if prob and prob[0] == "제목만":
+                    form.paras, form.cell_blanks = form.before_cell, 0
+                else:
+                    form.done.append(f"표 안 빈 줄 {form.cell_blanks}개 뺌")
     notes = []
     for sec in secs:
         for form in sec.forms:
-            if id(form) in touched:
+            if id(form) in touched and form.done:
                 form.paras = [_LINESEGS.sub("", p) for p in form.paras]  # 한글이 다시 계산하게
                 notes.append(f"쪽 맞춤 — {form.name}: " + ", ".join(form.done))
     if not notes:

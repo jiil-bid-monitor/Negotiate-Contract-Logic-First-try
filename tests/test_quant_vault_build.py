@@ -6326,27 +6326,36 @@ def test_center_sign_block_aligned_ignoring_trailing_spaces(tmp_path: Path):
     assert len(xs) == 3 and max(xs) - min(xs) < 700, xs
 
 
-def test_tall_single_cell_table_drops_blank_line_when_value_wraps():
-    """12/22 당인리 입찰보증금 납부확약서 — 큰 칸 하나짜리 표(줄일 여유 칸 없음)에서 주소가 두 줄이 되면 표가 통째로 다음 쪽 → 잇단 빈 줄 하나를 뺌."""
-    from quantdocs.fill import FillReport, _Chars, _keep_table_heights
+def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch):
+    """12/22 당인리 입찰보증금 납부확약서 — 큰 칸 하나짜리 표(나눌 수도 줄일 수도 없음)가 주소 한 줄만큼 길어져 '[서식3]'만 남음 →
+    표 칸 안 잇단 빈 줄을 맞을 때까지 하나씩, 끝까지 안 맞으면 원래대로."""
+    import zipfile
+    from types import SimpleNamespace as L
 
-    def para(text):
-        return f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{text}</hp:t></hp:run></hp:p>'
+    from quantdocs import pagefit as pf
 
-    def doc(lines):
-        return ('<hp:pagePr width="59528" height="30000"><hp:margin header="1000" footer="1000" top="1000" bottom="1000"/></hp:pagePr>'
-                '<hp:p><hp:run><hp:tbl rowCnt="1" colCnt="1"><hp:sz width="40000" height="23000"/><hp:pos treatAsChar="1"/><hp:tr><hp:tc><hp:subList>'
-                + "".join(map(para, lines)) + '</hp:subList><hp:cellSz width="40000" height="1000"/></hp:tc></hp:tr></hp:tbl></hp:run>'
-                '<hp:run charPrIDRef="0"><hp:t/></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="2000" vertsize="23000"/></hp:linesegarray></hp:p>')
+    def p(t="", inner="", brk="0"):
+        return f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t>{inner}</hp:run></hp:p>'
 
-    chars = _Chars('<hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"><hh:ratio hangul="100"/></hh:charPr></hh:charProperties>')
-    lines = ["본 문", "", "", "업 체 명 :", "주 소 :", "", "대 표 자 :"]
-    rep = FillReport("x")
-    out = _keep_table_heights(doc(lines), doc(lines[:5] + ["64(공장1층)"] + lines[5:]), chars, rep)
-    assert "64(공장1층)" in out and out.count("<hp:t></hp:t>") == 2  # 잇단 빈 줄 둘 중 하나만 빠지고 서명 줄 사이 빈 줄은 그대로
-    assert any("빈 줄 1개" in f for f in rep.filled)
-    # 빈 줄이 잇달아 있지 않으면 빼지 않고 알림
-    lines = ["본 문", "", "업 체 명 :", "", "대 표 자 :"]
-    rep = FillReport("x")
-    after = doc(lines + ["64(공장1층)"])
-    assert _keep_table_heights(doc(lines), after, chars, rep) == after and rep.filled[0].startswith("⚠")
+    cell = "".join(p(t) for t in ["날짜", "", "", "업 체 명 :", "", "대 표 자 :"])
+    tbl = ('<hp:tbl rowCnt="1" colCnt="1" textWrap="TOP_AND_BOTTOM" pageBreak="NONE"><hp:sz width="40000" height="1000"/>'
+           f'<hp:pos treatAsChar="1"/><hp:tr><hp:tc><hp:subList>{cell}</hp:subList><hp:cellSz width="40000" height="1000"/></hp:tc></hp:tr></hp:tbl>')
+    section = "<hs:sec>" + p("[서식3]", brk="1") + p("", tbl) + "</hs:sec>"
+    path = tmp_path / "a.hwpx"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1000"></hh:charPr></hh:head>')
+        z.writestr("Contents/section0.xml", section)
+
+    def estimate(fits):
+        def fake(files, secs):
+            paras = [x for s in secs for f in s.forms for x in f.paras]
+            ok = fits and paras[1].count("<hp:t></hp:t>") < section.count("<hp:t></hp:t>")  # 빈 줄 하나를 빼면 들어감
+            return [[L(page=0, vertpos=0)], [L(page=0 if ok else 1, vertpos=2000 if ok else 0)]]
+        return fake
+
+    read = lambda: zipfile.ZipFile(path).read("Contents/section0.xml").decode()
+    monkeypatch.setattr(pf, "_estimate", estimate(False))
+    assert pf.fit(path) == [] and read() == section  # 끝까지 안 맞으면 그대로
+    monkeypatch.setattr(pf, "_estimate", estimate(True))
+    assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
+    assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1

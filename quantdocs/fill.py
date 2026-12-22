@@ -1466,15 +1466,18 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
     paras = list(_LEAF_P.finditer(xml))
     edits: list[tuple[int, int, str]] = []
     mode, left, done = "", 0, set()
+    joiner = False  # '서약서(참여자)' 서식 안(12/22 고려대 세종 서식 12) — 업체명 칸·빈 칸 처리는 여기서만
     for i, m in enumerate(paras):
         seg = m.group(0)
         text = _text(seg)
         sq = _sq(text)
         if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
-            mode = ""  # 다음 서식으로 넘어가면 앞 서식의 '누구용'은 끝
+            mode, joiner = "", False  # 다음 서식으로 넘어가면 앞 서식의 '누구용'은 끝
         f = _PLEDGE_FOR.search(text)
         if f:
             mode = _sq(f.group(1))
+        if re.search(r"(?:서약서|확약서|각서)\((?:업체)?참여자\)", sq):
+            joiner = True
         if sq.startswith(("확인자", "서약집행자", "집행자")) or "공무원" in sq[:14] or sq == "접수자":
             # 접수증 '접 수 자'·보안 서약서 '서약 집행자 (담당 공무원)' 줄은 발주기관이 적음(11/30)
             left = 0
@@ -1487,17 +1490,19 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
             left, done = 6, set()  # '년 월 일' 줄이 끼어도 마지막 '생년월일' 줄까지(11/26)
         elif re.fullmatch(r"소속[:：]직위[:：]성명\(대표자\)(?:\(인\))?", sq):
             left, done, mode = 1, set(), ""  # 앞에 '서약자'가 없는 한 줄 서명 '소속:   직위:   성명(대표자)   (인)'(12/21 전남도청 조형물 서식)
-        if left <= 0 or re.fullmatch(r"(?:\([^()]*\))?", sq):  # 표의 빈 칸·'(서명)' 칸은 줄 수에 안 셈(12/22 고려대 세종 서식 12 — 생년월일까지 못 감)
+        if left <= 0 or (joiner and re.fullmatch(r"(?:\([^()]*\))?", sq)):  # 이 서식은 표의 빈 칸·'(서명)' 칸을 줄 수에 안 셈(생년월일까지)
             continue
         left -= 1
         if re.search(r"인력|직원|개인", mode):
             continue
         new = seg
         colon = re.fullmatch(r"\s*(업\s*체\s*명|소\s*속|직\s*위|직급\s*/\s*직위|성\s*명|생\s*년\s*월\s*일)\s*[:：]\s*", text)
-        if colon and _sq(colon.group(1)) == "업체명":  # 서명 표의 '업 체 명 :'(12/22) — 옆 칸에 이미 넣었으면 그대로
+        if colon and _sq(colon.group(1)) == "업체명":  # '(참여자)' 서명 표의 '업 체 명 :' 한 번만 — 다른 서식의 구성원·공동제안자 칸은 건드리지 않음
             after = next((t for t in (_sq(_text(n.group(0))) for n in paras[i + 1:i + 4]) if t), "")
-            if vals["회사명"] and after != _sq(vals["회사명"]):
-                new = _after_colon(seg, vals["회사명"], False) or seg
+            if joiner and "회사명" not in done and vals["회사명"]:
+                if after != _sq(vals["회사명"]):  # 옆 칸에 이미 넣었으면 그대로
+                    new = _after_colon(seg, vals["회사명"], False) or seg
+                done.add("회사명")
         elif colon:  # ① 칸 안 '소 속 :' 문단
             key = next(k for rx, k in _SIGNER_INLINE if re.fullmatch(rx, colon.group(1).strip()))
             if key not in done and vals[key]:

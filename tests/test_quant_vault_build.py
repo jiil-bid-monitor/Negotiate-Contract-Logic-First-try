@@ -6177,6 +6177,11 @@ def test_participant_pledge_table_filled(tmp_path: Path):
     lines = [re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", sec, re.S)]
     got = [x for x in lines if x.startswith(("업체명", "직위", "성명", "생년월일"))]
     assert got == ["업체명:(주)가상", "직위:대표이사", "성명:홍길동", "생년월일:1970.01.01.", "직위:"], got
+    other = (p("청렴서약서") + p("서   약   자") + p("업 체 명 :") + p("대 표 자 :      (인)")
+             + p("○ 공동제안자") + p("업 체 명 :") + p("대 표 자 :      (인)"))
+    fill_hwpx(_mini_hwpx(tmp_path / "j.hwpx", other), tmp_path / "jo.hwpx", vault.Vault({}, info=info), sign_only=True)
+    sec = zipfile.ZipFile(tmp_path / "jo.hwpx").read("Contents/section0.xml").decode()
+    assert sec.count("(주)가상") <= 1, re.sub(r"<[^>]+>", " ", sec)
 
 
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):

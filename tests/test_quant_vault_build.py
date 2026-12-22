@@ -6184,6 +6184,26 @@ def test_participant_pledge_table_filled(tmp_path: Path):
     assert sec.count("(주)가상") <= 1, re.sub(r"<[^>]+>", " ", sec)
 
 
+def test_unfilled_check_sees_value_beside_label_in_framed_table():
+    """12/22 사용자 제보(고려대 세종 서식 12): 바깥 테두리 표 안 서명 표의 '업 체 명 : | 값'은 '채우지 못한 칸'이 아님, 옆 칸이 비면 알림."""
+    from quantdocs.fill import unfilled_slots
+
+    def tc(col, inner):
+        return (f'<hp:tc><hp:subList>{inner}</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="0"/>'
+                '<hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="1000" height="100"/></hp:tc>')
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    tbl = lambda cells: f'<hp:tbl rowCnt="1" colCnt="3"><hp:tr>{cells}</hp:tr></hp:tbl>'
+
+    def page(value, last):
+        inner = tbl(tc(0, p("업 체 명 :")) + tc(1, p(value)) + tc(2, p(last)))
+        outer = tbl(tc(0, p("보안서약서") + f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0">{inner}</hp:run></hp:p>' + p("귀하")))
+        return f'<hs:sec><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0">{outer}</hp:run></hp:p></hs:sec>'
+
+    assert unfilled_slots(page("(주)가상", ""), True) == []
+    assert set(unfilled_slots(page("", ""), True)) == {"문단: 업체명"}
+    assert set(unfilled_slots(page("(서명)", ""), True)) == {"문단: 업체명"}
+
+
 def test_bond_underscore_blanks_and_bid_price(tmp_path: Path):
     """12/22 사용자 제보(고려대 세종 입찰보증금 지급 확약서): '(용역예산) 금50,000,000원'을 기초금액으로 읽고 '입찰가격 : ______원'·'입찰보증금액 : ______원'을 채움.
     다음 줄이 보증금이 아닌 '입찰가격'(가격제안서)은 비움."""

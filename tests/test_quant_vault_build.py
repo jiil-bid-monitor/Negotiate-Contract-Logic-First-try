@@ -6463,3 +6463,18 @@ def test_unfilled_check_skips_personnel_pledge():
     p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
     xml = p("보안서약서(참여인력용)") + p("서 약 자            (인)") + p("대표자 :        (인)") + p("[서식 3]") + p("서 약 자            (인)")
     assert unfilled_slots(xml) == ["문단: 서약자"], unfilled_slots(xml)
+
+
+def test_vault_info_shows_source_folder(tmp_path: Path, monkeypatch):
+    """12/22 사용자: 지일 화면도 그리다처럼 근거 폴더를 표시."""
+    from quantdocs import web
+
+    sealed = tmp_path / "company.enc"
+    sealed.write_bytes(b"x")
+    (tmp_path / "jiil-quant-docs").mkdir()
+    monkeypatch.setattr(vault, "sealed_path", lambda: sealed)
+    monkeypatch.setattr(vault, "read_passphrase", lambda: "pw")
+    monkeypatch.setattr(vault, "loose_dir", lambda: tmp_path / "jiil-quant-docs")
+    assert re.fullmatch(r"지일 자료 폴더: jiil-quant-docs · 회사 자료 최근 갱신 \d{4}-\d\d-\d\d", web._vault_info()["msg"])
+    monkeypatch.setattr(vault, "loose_dir", lambda: None)
+    assert web._vault_info()["msg"].startswith("회사 자료 최근 갱신 ")

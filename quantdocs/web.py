@@ -111,7 +111,11 @@ def _vault_info(company: str = "jiil") -> dict:
         return {"ok": False, "msg": "이 PC에는 회사 자료가 없어 서류를 만들 수 없습니다 — 서버 PC 웹앱에서 만들어 주세요"}
     if not vault_mod.read_passphrase():
         return {"ok": False, "msg": f"서버 PC에 {vault_mod.ENV}가 설정되지 않았습니다"}
-    return {"ok": True, "msg": f"회사 자료 최근 갱신 {_sealed_date(p)}", "updated": _sealed_date(p)}
+    # 그리다처럼 근거 폴더도(12/22 사용자 — 어떤 파일 근거로 작성되는지)
+    folder = vault_mod.loose_dir()
+    head = f"지일 자료 폴더: {folder.name} · " if folder else ""
+    updated = _sealed_date(p)
+    return {"ok": True, "msg": f"{head}회사 자료 최근 갱신 {updated}", "updated": updated}
 
 
 def _sealed_date(p) -> str:

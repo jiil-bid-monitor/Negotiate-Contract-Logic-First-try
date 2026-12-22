@@ -6243,7 +6243,7 @@ def test_toc_rows_with_page_numbers_are_not_forms():
     from quantdocs.forms_cut import find_forms
 
     p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
-    toc = p("    [서식 17호] 질의서    45") + p('[서식 18호] 동의서<hp:tab width="100"/>46')
+    toc = p("    [서식 17호] 질의서    45") + p('[서식 18호] 동의서<hp:tab width="100"/>46') + p("[서식 19호] 확인서 ········ 47")
     body = p("Ⅰ. 제안공모 개요") + p("사업명")
     real = p("[서식 16호] ") + p("개인정보 동의서") + p("국립경주박물관장 귀하")
     for xml in (real + toc + body, toc + body + real):

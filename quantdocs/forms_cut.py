@@ -301,7 +301,8 @@ def _toc_row(xml: str, p: Para) -> bool:
     if "tbl " in seg or len(_squash(p.text)) > 60:
         return False
     gap = r"\s*" if re.search(r"<(?:[\w.-]+:)?tab\b", seg) else r"\s{2,}"
-    return bool(re.search(rf"[가-힣)\]」』]{gap}\d{{1,3}}\s*$", p.text))
+    leader = r"(?:[.·․…‥]\s*){2,}"  # '질의서 ········ 45'
+    return bool(re.search(rf"(?:[가-힣)\]」』]{gap}|{leader})\d{{1,3}}\s*$", p.text))
 
 
 def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, source: str = "") -> list[CutForm]:

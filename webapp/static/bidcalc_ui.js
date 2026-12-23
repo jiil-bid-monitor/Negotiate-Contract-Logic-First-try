@@ -178,7 +178,33 @@
     box.innerHTML = html;
   }
 
+  // ── 최저가낙찰제(12/23 사용자 요청) — 낙찰하한율이 없어 추천 대신 '원가·이익률 → 투찰금액'. 하한율 칸에 50 이상을 넣으면 평소 계산
+  let LOWEST = false, LOW_RANGE_OK = true;  // 불러온 공고가 최저가낙찰제인가 · 복수예가(예정가격 범위를 말할 수 있는가)
+  const lowestMode = () => LOWEST && !(numIn("#cRate") >= 50);
+  const REC_TITLE = "추천 투찰금액: 비슷한 과거 공고의 개찰 결과 기준";
+  function syncLowest() {
+    const on = lowestMode();
+    $("#cLow").hidden = !on;
+    $("#cRec").hidden = on;
+    if (NEGO) return;  // 협상 공고의 제목·추천 줄은 lookup이 정함
+    document.querySelector(".calc-rec-bar").hidden = on;
+    document.querySelector(".calc-rec .calc-h").textContent = on ? "최저가낙찰제" : REC_TITLE;
+  }
+  // 패널 값을 채우고 원가 기준 투찰금액을 돌려줌
+  function renderLowest() {
+    const bid = C.lowestBid({ cost: numIn("#cLowCost"), margin: numIn("#cLowMargin"), addVat: $("#cLowVat").checked, unit: rounding().unit });
+    const range = LOW_RANGE_OK ? C.lowestRange({ basis: numIn("#cBasis"), lo: numIn("#cLo"), hi: numIn("#cHi") }) : null;
+    $("#cLowBid").textContent = bid != null ? `${won(bid)}원` : "-";
+    $("#cLowSafe").textContent = range ? `${won(range.safe)}원 이하` : "-";
+    $("#cLowMax").textContent = range ? `${won(range.max)}원` : "-";
+    const warn = !range || bid == null ? "" : bid > range.max ? "예정가격 초과" : bid > range.safe ? "예정가격 초과 가능" : "";
+    $("#cLowWarn").textContent = warn;
+    $("#cLowWarn").hidden = !warn;
+    return bid;
+  }
+
   function renderResult() {
+    syncLowest();
     const take = radio("cTake");
     const basis = numIn("#cBasis");
     const nos = [...SELECTED].sort((a, b) => a - b);
@@ -200,6 +226,18 @@
     const netApplies = netBid != null && NET_RULE && !(NET_RULE.limit && planned >= NET_RULE.limit);
     const gate = floor != null && netApplies ? Math.max(floor, netBid) : floor;
     const gateName = netApplies && netBid > floor ? `순공사원가 ${NET_RULE.rate}% 선` : "하한선";
+    if (lowestMode()) {
+      const low = renderLowest();
+      CURRENT = low == null ? null : { bid: low, rate: null, method: "최저가 원가 기준", planned: planned || null };
+      fillRecordBid();
+      const under = netApplies && low != null && low < netBid;
+      $("#cBid").innerHTML = low != null ? `<span class="calc-final">${won(low)}</span>${under ? `<div class="calc-sub ng">순공사원가 ${NET_RULE.rate}% 선 아래</div>` : ""}` : "원가·이익률 필요";
+      $("#cNetBid").innerHTML = netBid != null ? `<span>${won(netBid)}</span>` : "-";
+      const lowRows = [["기초금액", basis, basis ? "100.0000" : "-"], ["예정가격 (모의 추첨 1회)", planned, basis && planned ? p4((planned / basis) * 100) : "-"], ["투찰금액", low, ""]]
+        .filter(([, v]) => v != null);
+      $("#cSummary").innerHTML = lowRows.map(([k, v, rate]) => `<tr><td>${esc(k)}</td><td class="num">${won(v)}</td><td class="num">${rate}</td></tr>`).join("");
+      return;
+    }
     // 하한선 조건(10/29 사용자 결정): 추천 순서(REC_PICK.order — 고른 방식 → 통과 조건을 만족하는 나머지 → 그 밖)대로 보며
     // 모의 예정가격 하한선 이상인 첫 방식의 금액을 투찰금액으로. 모두 아래면 고른 방식 그대로 두고 미달로 표시
     let used = REC_PICK, fallback = false, allBelow = false;
@@ -268,8 +306,9 @@
     while (pos < out.length && seen < digitsBefore) { if (/[\d.]/.test(out[pos])) seen++; pos++; }
     el.setSelectionRange(pos, pos);
   }
-  ["#cBasis", "#cA", "#cNet"].forEach((id) => $(id).addEventListener("input", (e) => commaInput(e.target)));
-  ["#cRate", "#cA", "#cNet"].forEach((id) => $(id).addEventListener("input", renderResult));
+  ["#cBasis", "#cA", "#cNet", "#cLowCost"].forEach((id) => $(id).addEventListener("input", (e) => commaInput(e.target)));
+  ["#cRate", "#cA", "#cNet", "#cLo", "#cHi", "#cLowCost", "#cLowMargin"].forEach((id) => $(id).addEventListener("input", renderResult));
+  $("#cLowVat").addEventListener("change", renderResult);
   ["#cAOn", "#cDecimal", "#cRoundMode", "#cRoundUnit"].forEach((id) => $(id).addEventListener("change", renderResult));
   $("#cBasis").addEventListener("input", render);
 
@@ -281,7 +320,8 @@
   // 못 찾은 공고면 앞 공고 값이 남지 않게 위 표·입력칸을 비움
   const clearForm = () => {
     ["#cTitle", "#cInst", "#cNoShow", "#cLicense", "#cEst", "#cStd", "#cContract"].forEach((id) => { $(id).textContent = "-"; });
-    ["#cBasis", "#cRate", "#cA", "#cNet"].forEach((id) => { $(id).value = ""; });
+    ["#cBasis", "#cRate", "#cA", "#cNet", "#cLowCost", "#cLowMargin"].forEach((id) => { $(id).value = ""; });
+    $("#cLowVat").checked = false; LOWEST = false;
     $("#cAOn").checked = false;
     $("#cAItems").innerHTML = "";
     $("#cNotes").innerHTML = "";
@@ -306,8 +346,13 @@
       if (d.found === false) { clearForm(); badNo(`공고번호 ${d.notice_no || no}를 나라장터에서 찾지 못했습니다. 공고번호를 확인해 다시 입력하세요`); return; }
       const text = (id, v) => { $(id).textContent = v || "-"; };
       LAST_NOTICE = { noticeNo: d.notice_no || no.replace(/-\d+$/, ""), noticeOrd: d.notice_ord || "", title: d.title || "",
-        institution: d.institution || "", workType: d.work_type || "", contractMethod: d.contract_method || "", openingAt: d.opening_at || "", closingAt: d.closing_at || "" };
+        institution: d.institution || "", workType: d.work_type || "", contractMethod: d.contract_method || "", awardMethod: d.award_method || "", openingAt: d.opening_at || "", closingAt: d.closing_at || "" };
       REC_BID_EDITED = false; recordMsg("");
+      $("#cRecBid").value = ""; CURRENT = null;
+      LOWEST = !d.nego && /최저가/.test(`${d.award_method || ""} ${d.standard || ""}`);
+      LOW_RANGE_OK = !d.price_method || /복수/.test(d.price_method);
+      $("#cLowCost").value = ""; $("#cLowMargin").value = ""; $("#cLowVat").checked = false;
+      NEGO = null;
       REC_PICK = null; REC_OPTIONS = [];  // 앞 공고의 추천 사정률이 하한율 없는 공고 금액에 남지 않게(11/25)
       text("#cTitle", d.title);
       text("#cInst", d.institution);
@@ -354,9 +399,10 @@
       // 협상 공고면 사정률 추천 줄(경쟁 규모·추천 보기)을 숨기고 제목도 바꿈
       document.querySelector(".calc-rec-bar").hidden = !!NEGO;
       document.querySelector(".calc-rec .calc-h").textContent = NEGO
-        ? "가격 점수표: 협상에 의한 계약(제안요청서 입찰가격 평정산식)" : "추천 투찰금액: 비슷한 과거 공고의 개찰 결과 기준";
+        ? "가격 점수표: 협상에 의한 계약(제안요청서 입찰가격 평정산식)" : REC_TITLE;
+      renderResult();  // 협상·최저가 여부가 정해진 뒤 패널·제목을 맞춤
       if (NEGO) renderNego();  // 협상 공고 — 하한율이 없어 사정률 추천 대신 가격 점수표(11/12)
-      else if (d.basis != null && d.lower_rate != null) recommend();
+      else if (!lowestMode() && d.basis != null && d.lower_rate != null) recommend();
     } catch (err) {
       if (!d) clearForm();  // 웹앱에 못 닿음 — 앞 공고 값이 남지 않게
       lookupMsg(`실패: ${err.message}`, true);
@@ -693,7 +739,7 @@
   const pct3 = (v) => (v == null ? "-" : `${Number(v).toFixed(3)}%`);
   const signed = (v, unit, d = 3) => (v == null ? "" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${unit === "원" ? won(Math.abs(v)) : Math.abs(v).toFixed(d)}${unit}`);
   const webRank = (res) => { const o = webOwn(res); return o ? (o.rank != null ? o.rank : o.underRank) : null; };
-  const shortPlace = (rank) => (rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : "하한선 미달");
+  const shortPlace = (rank, over) => (over ? "예가초과" : rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : "하한선 미달");
   // 외주 금액이 하한선이 되는 사정률(투찰 업체 표 '사정률'과 같은 식) — 개찰 전엔 어림으로 보여 줌
   function outRate(r) {
     const a = r.aValue || 0, lower = r.lowerRate, basis = r.basis, amt = r.outsource;
@@ -746,7 +792,7 @@
     // 실제로 낸 쪽(투찰금액·외주 금액) 등수는 오른쪽 '지일 등수' 칸에만 — 왼쪽엔 안 낸 쪽 줄만(11/20 사용자 요청 — 같은 등수가 두 번 보였음)
     const a = actualSide(r), sent = a && !a.plan ? a.kind : null;
     const lines = (sent !== "web" ? `<span class="sub nowrap">웹앱 <b class="${cls(w)}">${shortPlace(w)}</b></span>` : "")
-      + (s && sent !== "out" ? `<span class="sub nowrap">외주 <b class="${cls(s.rank)}">${shortPlace(s.rank)}</b></span>` : "");
+      + (s && sent !== "out" ? `<span class="sub nowrap">외주 <b class="${cls(s.rank)}">${shortPlace(s.rank, s.over)}</b></span>` : "");
     // '▶ 웹앱이 나음·외주가 나음·같음' 줄은 뺌(11/18 사용자 요청)
     return lines ? `<span class="vs-lines">${lines}</span>` : "";
   }
@@ -764,7 +810,7 @@
     const money = (v) => (v == null ? "-" : `${v >= 0 ? "+" : "−"}${won(Math.abs(v))}원`);
     return `<details class="res-compare" ${cmpTag(r.id + ":out")}><summary class="res-compare-head">외주 금액(${won(s.amount)}원)으로 투찰 시</summary>
       <div class="res-grid">
-        <div><span>외주 금액 순위</span><b>${s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${s.total}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
+        <div><span>외주 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${s.total}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
         <div><span>외주 금액 − 낙찰하한가</span><b>${money(s.gapToFloor)}</b></div>
         <div><span>외주 금액 − 실제 1순위</span><b>${money(s.gapToWinner)}</b></div>
         <div><span>외주 금액 사정률</span><b>${s.rate != null ? pct3(s.rate) : "-"}</b></div>
@@ -794,12 +840,12 @@
     const s = res && res.recorded;
     if (!s) return res && res.own;
     return { rank: s.rank > 0 ? s.rank : null, underRank: s.rank < 0 ? s.rank : null, amount: s.amount, rate: s.bidRate,
-      remark: s.rank < 0 ? "낙찰하한선미달" : "", recorded: true };
+      remark: s.over ? "예가초과" : s.rank < 0 ? "낙찰하한선미달" : "", recorded: true };
   }
   // 표·펼침 칸의 '지일' 숫자(등수·투찰금액·투찰률) = 지일이 실제로 투찰한 금액 기준(11/20 사용자 요청 — 11/13 '비교 기록은 웹앱 금액 기준'을 대체),
   // 지일이 참가하지 않은 공고만 웹앱 기록 금액 기준(웹앱 금액은 비교 상자·'웹앱 N등' 줄에)
   const mine = (res) => (res && res.own) || webOwn(res);
-  const simPlace = (s) => (s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}등` : `하한선 미달(${s.rank}등)`);
+  const simPlace = (s) => (s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}등` : `하한선 미달(${s.rank}등)`);
   // 비교 기록 펼침 칸 — 기록 금액으로 투찰했다면 순위·낙찰하한가와 차이·1순위와 차이(11/13)
   function compareBlock(r) {
     const res = r.result || {}, s = res.recorded;
@@ -808,7 +854,7 @@
     const real = res.own, fl = s.floor;
     if (real) return `<details class="res-compare" ${cmpTag(r.id + ":web")}><summary class="res-compare-head">웹앱 금액(${won(s.amount)}원)으로 투찰 시</summary>
       <div class="res-grid">
-        <div><span>웹앱 금액 순위</span><b>${s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${res.bidderCount}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
+        <div><span>웹앱 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${res.bidderCount}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
         <div><span>웹앱 금액 − 낙찰하한가</span><b>${s.gapToFloor != null ? `${s.gapToFloor >= 0 ? "+" : "−"}${won(Math.abs(s.gapToFloor))}원` : "-"}</b></div>
         ${gap(s.gapToWinner, "웹앱 금액 − 실제 1순위")}
         <div><span>웹앱 금액 투찰률</span><b>${s.bidRate != null ? pct3(s.bidRate) : "-"}</b></div>

@@ -184,6 +184,17 @@
     return (w * low) / upper + (rule.bonus * (upper - price)) / (upper - lower);
   }
 
+  // 최저가낙찰제(12/23 사용자 요청) — 하한율이 없어 원가에서 금액을 정함: (원가 ÷ (1 − 이익률)), 원가가 부가세 별도면 ×1.1, 단위 올림
+  function lowestBid({ cost, margin, addVat = false, unit = 1 }) {
+    if (!(cost > 0) || margin == null || !(margin >= 0 && margin < 100)) return null;
+    return roundAmount((cost * (addVat ? 11 : 10)) / (10 * (100 - margin) / 100), "ceil", unit);
+  }
+  // 예정가격이 나올 수 있는 범위 — safe 이하면 추첨과 상관없이 예정가격을 안 넘고, max를 넘으면 반드시 넘음
+  function lowestRange({ basis, lo, hi }) {
+    if (!(basis > 0) || lo == null || hi == null) return null;
+    return { safe: roundAmount((basis * (100 + lo)) / 100, "floor", 1), max: roundAmount((basis * (100 + hi)) / 100, "floor", 1) };
+  }
+
   // 재현 가능한 난수(테스트용) — mulberry32
   function seeded(seed) {
     let t = seed >>> 0;
@@ -195,7 +206,7 @@
     };
   }
 
-  const api = { METHODS, METHOD_NAMES, PPS_TABLE, MOIS_TABLE, roundPrice, roundAmount, rates, makePrices, shuffle, pickRandom, autoPlan, plannedPrice, bidAmount, netCostBid, negoScore, seeded };
+  const api = { METHODS, METHOD_NAMES, PPS_TABLE, MOIS_TABLE, roundPrice, roundAmount, rates, makePrices, shuffle, pickRandom, autoPlan, plannedPrice, bidAmount, netCostBid, lowestBid, lowestRange, negoScore, seeded };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BidCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -483,7 +483,8 @@ def lookup(client: DataGoKrClient, notice_no: str, fetch: Callable = attachments
             _read_nego_rule(notice, out, fetch)
     if out.get("basis") is None:
         out["notes"].append("기초금액을 나라장터·첨부 공고문에서 찾지 못함 (아직 비공개일 수 있음) — 직접 입력하세요")
-    if notice and out.get("lower_rate") is None and "nego" not in out:
+    lowest = "최저가" in f"{out.get('award_method', '')} {out.get('standard', '')}"   # 최저가낙찰제는 하한율이 없는 게 정상
+    if notice and out.get("lower_rate") is None and "nego" not in out and not lowest:
         out["notes"].append("낙찰하한율을 나라장터·첨부 공고문에서 찾지 못함 — 협상·최저가 등 하한율 방식이 아닐 수 있음")
     if notice and out.get("range_lo") is None and "nego" not in out:
         out["notes"].append("변동폭을 나라장터·첨부 공고문에서 찾지 못함 — 공고문 확인 후 직접 입력하세요")

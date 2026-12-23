@@ -1629,6 +1629,10 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .calc-rec { background: var(--panel); border-top: 2px solid var(--accent); padding: 10px 12px; margin: 4px 0 12px; }
 .calc-rec-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .calc-rec-bar select { color: var(--ink); font-size: 13px; padding: 4px 8px; }
+.calc-rec .low-bid .res-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }
+.calc-rec .low-bid .res-grid span { display: block; font-size: 12px; color: var(--muted); }
+.calc-rec .low-bid .res-grid b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.calc-rec .low-bid #cLowBid { color: var(--accent); font-size: 24px; }
 /* 추천 칸(10/29 사용자 요청: 보기 쉽게) — 숫자는 크게, 설명은 ? 팝업(.qual/.qtip 재사용) */
 .calc-rec .rec-scroll { overflow-x: auto; }
 .calc-rec .rec-i { vertical-align: middle; margin-left: 2px; }
@@ -2691,6 +2695,19 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
         <span id="cRecMsg" class="job"></span>
       </div>
       <div id="cRec" class="why"></div>
+      <div id="cLow" class="low-bid" hidden>
+        <div class="calc-record-row">
+          <label>원가 <input id="cLowCost" inputmode="numeric"> 원</label>
+          <label class="chk"><input type="checkbox" id="cLowVat"> 원가 부가세 별도</label>
+          <label>이익률 <input id="cLowMargin" inputmode="decimal" style="width:5.5em"> %</label>
+        </div>
+        <div class="res-grid">
+          <div><span>원가 기준 투찰금액</span><b id="cLowBid">-</b></div>
+          <div><span>예정가격 안 넘는 금액</span><b id="cLowSafe">-</b></div>
+          <div><span>예정가격 최대</span><b id="cLowMax">-</b></div>
+        </div>
+        <div id="cLowWarn" class="rec-warn" hidden></div>
+      </div>
     </div>
 
 

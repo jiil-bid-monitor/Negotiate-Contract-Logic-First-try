@@ -142,7 +142,7 @@ def test_sigungu_of(tmp_path):
     assert sigungu_of(row("B2", "서울", "서울특별시", "경찰청"), tmp_path) == "중구"  # 조달청 '주소' 줄(서초)은 안 봄
     assert sigungu_of(row("B3", "경기 · 다산 인근", "", "경기도의정부교육청 녹양초등학교"), tmp_path) == "의정부"
     assert sigungu_of(row("B4", "인천", "", "인천광역시 검단구"), tmp_path) == "검단구"
-    assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == ""
+    assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == "세종"
 
 
 def test_no_tel_reason():

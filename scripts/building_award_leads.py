@@ -58,6 +58,7 @@ EXCLUDE = ["전기", "통신", "소방", "기계설비", "설비공사", "조경
            "축구장", "게이트볼", "묘지", "봉안", "경로당", "마을회관", "문화거리", "특화거리", "통학로", "트렌치"]
 NEAR = ["남양주", "구리", "하남", "의정부", "양주", "포천", "가평", "양평", "경기도광주", "광주시", "동두천", "연천"]
 SIDO = {"서울", "인천", "경기", "강원", "충청북도", "충북", "충청남도", "충남", "대전", "세종"}
+NEAR_SGG = {w for w in NEAR if not w.startswith("경기도") and w != "광주시"} | {"광주"}  # 시·군 칸 이름으로
 _PREFIX = re.compile(r"^(?:국립|재단법인|사단법인|경기도|강원특별자치도|강원도|충청북도|충청남도|서울특별시|인천광역시|대전광역시|세종특별자치시)+")
 REGIONS = [  # (지역, 알아볼 글자) — 기관 이름에 시·도가 없을 때를 위해 시·군 이름도
     ("서울", ["서울"]),
@@ -301,6 +302,8 @@ def sigungu_of(r: dict, cache: Path) -> str:
     """줄의 시·군·구 — 공사현장 → 지역 근거 → 공고서 사업 장소 줄(그 줄의 시·도가 이 줄 지역과 같을 때만) → 발주기관 → 공고기관 → 공사명.
     교육지원청('강동송파') 같은 묶음 기관 이름보다 공사 장소가 먼저. 못 찾으면 빈 값(세종은 늘 빈 값)."""
     sido = "경기" if r["지역"].startswith("경기") else r["지역"]
+    if sido == "세종":
+        return "세종"  # 아래 시·군이 없는 시
     names = sorted(SIGUNGU.get(sido, []), key=len, reverse=True)
     if not names:
         return ""
@@ -325,6 +328,9 @@ def fill_phones(rows: list[dict], cache: Path) -> None:
     표기를 맞추고 공고서 원문의 번호 오타(phone_fix.json, 근거와 함께)를 바로잡음."""
     path = cache / "phone_fix.json"
     fixes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    # 공고서에 번호가 없는 부서 — 기관 공식 누리집에서 찾아 원문 대조한 번호 {"기관|부서": {phone, url, kind, quote}} (12/23 사용자)
+    web = cache / "dept_phone_web.json"
+    webtel = json.loads(web.read_text(encoding="utf-8")) if web.exists() else {}
     for r in rows:
         text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((cache / "text").glob(f"{r['공고번호']}*.txt")))
         note = [r["비고"]] if r.get("비고") else []
@@ -351,6 +357,10 @@ def fill_phones(rows: list[dict], cache: Path) -> None:
             if wrong in dept or wrong in r["연락처"]:
                 dept, r["연락처"] = dept.replace(wrong, right), r["연락처"].replace(wrong, right)
                 note.append(why)
+        w = webtel.get(f"{r['발주기관(수요기관)']}|{dept}") if "☎" not in dept else None
+        if w:
+            dept = f"{dept} (☎ {tidy_tel(w['phone'], area)})"
+            note.append(f"부서 전화는 기관 누리집에서({w['kind']}): {w['url']}")
         r["발주 부서"] = dept
         if not ("☎" in dept or (r["연락처"] and not _MASKED.search(r["연락처"]))):
             got = ""
@@ -736,6 +746,9 @@ def main(argv: list[str] | None = None) -> int:
         skipped["지역 밖"] += fix_regions(rows, cache)
         for r in rows:
             r["시·군"] = sigungu_of(r, cache)
+            if r["지역"] == "경기" and r["시·군"] in NEAR_SGG:  # 기관 이름으론 몰랐는데 공고서 장소가 다산 인근(용문고 → 양평 등)
+                r["지역"], r["순위"] = "경기 · 다산 인근", 0
+        rows.sort(key=lambda r: (r["순위"], r["지역"], r["개찰일"]))  # 지역이 바뀐 줄을 제자리로
         school = [r for r in rows if r["건물 용도"] == "학교·교육" and r["순위"] < 9]
         unknown = [r for r in rows if r["순위"] == 9]
         sheets[sheet] = [r for r in rows if r not in school and r not in unknown]

@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, write_web  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, write_web  # noqa: E402
 
 
 def test_building_filter():
@@ -119,3 +119,15 @@ def test_write_web(tmp_path):
     assert write_web(tmp_path / "a.xlsx", tmp_path / "w.json") == 1
     rows = json.loads((tmp_path / "w.json").read_text(encoding="utf-8"))["rows"]
     assert rows == [{"구분": "건축설계", "지역": "서울", "공사·용역명": "○○도서관 설계", "공고번호": "R26BK00000001-000"}]
+
+
+def test_fix_regions(tmp_path):
+    import json
+    (tmp_path / "text").mkdir()
+    (tmp_path / "text" / "A1.txt").write_text("주 소 : 대전광역시 서구 청사로 189\n대지위치 : 경기도 안양시 만안구 안양동 400-31", encoding="utf-8")
+    (tmp_path / "text" / "A2.txt").write_text("소재지가 서울특별시인 업체\n 위 치 : 전라남도 진도군 임회면", encoding="utf-8")
+    (tmp_path / "region_fix.json").write_text(json.dumps({"A3": ["서울", "박물관(서울 종로)"]}, ensure_ascii=False), encoding="utf-8")
+    rows = [{"순위": 9, "지역": "확인 필요", "공고번호": f"A{i}-000", "비고": ""} for i in (1, 2, 3, 4)]
+    assert fix_regions(rows, tmp_path) == 1  # A2(진도)는 지역 밖이라 뺌, '주소'·'소재지가' 줄은 안 봄
+    assert [(r["공고번호"], r["지역"], r["순위"]) for r in rows] == [("A1-000", "경기", 1), ("A3-000", "서울", 1), ("A4-000", "확인 필요", 9)]
+    assert "안양시" in rows[0]["비고"]

@@ -252,6 +252,39 @@ def tidy_tel(tel: str, area: str = "") -> str:
     return t if len(re.sub(r"\D", "", t)) >= 7 else ""
 
 
+# 공고서의 사업 장소 줄 — '대지위치 : 경기도 안양시 …'·'용역현장 : 경기도 김포시'·'대상 : 수린빌딩(인천시 서구 …)'.
+# 발주기관 '주소'·참가자격 '소재지가 …인 업체' 줄은 공사 장소가 아니라 안 봄. 그냥 '위치'는 ':'가 붙을 때만('위치나 구축 규모는'은 아님)
+_SITE = re.compile(r"(?:대지\s*위치|(?:사업|건립|공사|과업|설치)\s*위\s*치|사업\s*(?:장소|대상지)|용역\s*현장|용역대상\s*\(장소\)|대상지\s*위치)"
+                   r"\s*[:：|]?\s*([^\n]{4,60})|(?<![가-힣])(?:위\s*치|대\s*상)\s*[:：|]\s*([^\n]{4,60})")
+
+
+def fix_regions(rows: list[dict], cache: Path) -> int:
+    """지역을 못 정한 줄(설계 용역은 나라장터에 현장 칸이 없음, 12/23) — 공고서의 사업 장소 줄로, 없으면 cache/region_fix.json
+    (공고서에 주소가 없어 사람이 확인한 값 {공고번호: [지역, 근거]}). 지역 밖이면 목록에서 뺌. 뺀 줄 수."""
+    path = cache / "region_fix.json"
+    fix = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    keep, dropped = [], 0
+    for r in rows:
+        if r["순위"] == 9:
+            no = r["공고번호"].split("-")[0]
+            text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((cache / "text").glob(f"{no}*.txt")))
+            hit = next(((reg, near, re.sub(r"\s+", " ", m.group(0)).strip()) for m in _SITE.finditer(text)
+                        for reg, near in [region_of(m.group(1) or m.group(2))] if reg), None)
+            if hit is None and no in fix:
+                hit = (fix[no][0], False, fix[no][1])
+            if hit:
+                reg, near, why = hit
+                if reg == "그 밖":
+                    dropped += 1
+                    continue
+                r["순위"] = 0 if near else 1 if reg in ("서울", "인천", "경기") else 2 if reg == "강원" else 3
+                r["지역"] = "경기 · 다산 인근" if near else reg
+                r["비고"] = "; ".join(x for x in [r["비고"], f"지역: {why[:60]}"] if x)
+        keep.append(r)
+    rows[:] = keep
+    return dropped
+
+
 def fill_phones(rows: list[dict], cache: Path) -> None:
     """전화가 빈 줄을 공고서로 메움(12/16 사용자 — 부서 전화가 없고 계약 담당 전화가 ***면 연락을 못 함).
     ① 부서 이름만 있으면 그 이름 바로 뒤 번호 ② 계약 담당 전화가 가려졌거나 비면 공고서의 계약·입찰 문의 번호
@@ -657,6 +690,7 @@ def main(argv: list[str] | None = None) -> int:
             fill_depts(rows, cache)
             resolve_depts(rows, cache)
             fill_phones(rows, cache)
+        skipped["지역 밖"] += fix_regions(rows, cache)
         school = [r for r in rows if r["건물 용도"] == "학교·교육" and r["순위"] < 9]
         unknown = [r for r in rows if r["순위"] == 9]
         sheets[sheet] = [r for r in rows if r not in school and r not in unknown]

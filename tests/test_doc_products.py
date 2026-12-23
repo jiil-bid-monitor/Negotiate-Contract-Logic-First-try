@@ -129,7 +129,7 @@ class FakeScan:
     def __init__(self):
         self.got = None
 
-    def start(self, notices, held, words=None):
+    def start(self, notices, held, words=None, **kw):
         self.got = (notices, held, words)
 
 

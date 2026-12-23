@@ -1892,7 +1892,7 @@ def test_pagefit_only_fixes_forms_wasting_a_page():
     prob = pf._problem(f, lines, chars, body)
     assert prob[0] == "넘침"
     assert pf._step(f, prob, lines, chars, "", body) and len(f.paras) == 4  # 잇단 빈 줄 → 하나
-    assert pf._step(f, prob, lines, chars, "", body) and len(f.paras) == 3 and "더 뺌" in f.done[-1]  # 표가 없어 줄이기는 건너뜀
+    assert pf._step(f, prob, lines, chars, "", body) and len(f.paras) == 3  # 표가 없어 줄이기는 건너뜀
     assert not pf._step(f, prob, lines, chars, "", body)  # 넘침엔 표 나누기 없음
     # 두 쪽이 다 차 있으면 손대지 않음
     full = [[L(page=0, vertpos=0)], [L(page=0, vertpos=mm(200))], [L(page=1, vertpos=mm(100))]]
@@ -6362,6 +6362,42 @@ def test_pagefit_drops_blank_line_in_tall_cover_like_table(tmp_path, monkeypatch
     monkeypatch.setattr(pf, "_estimate", estimate(True))
     assert pf.fit(path) == ["쪽 맞춤 — [서식3]: 표 안 빈 줄 1개 뺌"]
     assert read().count("<hp:t></hp:t>") == section.count("<hp:t></hp:t>") - 1
+
+
+def test_pagefit_takes_only_as_many_blank_lines_as_overflow(tmp_path, monkeypatch):
+    """12/23 사용자 제보(남원 서식 3): 한 줄 넘쳤는데 쪽 맞춤이 빈 줄을 다 빼 '남원시장 귀하'가 위로 올라옴 → 넘친 만큼만."""
+    from types import SimpleNamespace as L
+
+    from quantdocs import pagefit as pf
+
+    p = lambda t="": f'<hp:p paraPrIDRef="0" pageBreak="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    texts = ["[서식 3]", "본문", "", "", "", "2026.  .  .", "", "업체명", "", "", "", "남원시장 귀하"]
+    section = "<hs:sec>" + "".join(p(t) for t in texts) + "</hs:sec>"
+    path = tmp_path / "a.hwpx"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1000"></hh:charPr></hh:head>')
+        z.writestr("Contents/section0.xml", section)
+
+    def estimate(room):  # 한 쪽에 room 문단, 넘치면 다음 쪽
+        def fake(files, secs):
+            paras = [x for s in secs for f in s.forms for x in f.paras]
+            return [[L(page=k // room, vertpos=(k % room) * 1600)] for k in range(len(paras))]
+        return fake
+
+    def after(room):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1000"></hh:charPr></hh:head>')
+            z.writestr("Contents/section0.xml", section)
+        monkeypatch.setattr(pf, "_estimate", estimate(room))
+        pf.fit(path)
+        xml = zipfile.ZipFile(path).read("Contents/section0.xml").decode()
+        return re.findall(r"<hp:t>(.*?)</hp:t>", xml)
+
+    got = after(11)  # 한 문단 넘침 — 빈 줄 몇 개만(쓴 높이 6mm = 빈 줄 둘), 나머지 빈 줄은 그대로
+    assert got[-1] == "남원시장 귀하" and got.count("") == texts.count("") - 2, got
+    got = after(8)  # 더 많이 넘치면 더 빼되 들어갈 만큼만
+    assert len(got) <= 8 and got.count("") >= 2, got
+    assert after(3) == texts  # 빈 줄을 다 빼도 안 들어가면 그대로
 
 
 def test_split_run_signer_and_phone_email_line(tmp_path: Path):

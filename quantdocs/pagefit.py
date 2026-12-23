@@ -6,7 +6,8 @@
 그 서식만 아래 순서로 한 단계씩 손보고 다시 가늠한다.
   - 제목만 남을 때: 표는 그대로 두고 쪽에서 나뉘게 — 제목 아래에서 표가 시작해 넘치는 부분만 다음 쪽으로 이어지고,
     다음 서식은 원래대로 새 쪽에서(사용자 결정). 나눌 수 없는 표(표지·4cm 미만)면 아래 순서로.
-  - 끝 1~2줄 넘침: ① 잇단 빈 문단을 하나로 ② 표에서 글보다 칸이 큰 줄(여유)을 넘친 만큼만 줄임 ③ 남은 빈 문단도 뺌.
+  - 끝 1~2줄 넘침: ① 잇단 빈 문단(묶음마다 하나는 남김) ② 표에서 글보다 칸이 큰 줄(여유) ③ 남은 빈 문단 — 모두 넘친 만큼만
+    (12/23 사용자 — 빈 줄을 다 빼 '남원시장 귀하'가 위로 올라옴). 끝까지 안 맞으면 빼거나 줄인 것은 되돌림.
 쪽 가늠은 한글 없이 python-hwpx(`hwpx.layout.pages.estimate_pages`)로 — 필암서원 통합서식을 가늠하면 실제 한글 화면과 같은
 자리(2쪽 한 줄·3쪽 제목만)에서 쪽이 넘어간다. 라이브러리가 없거나 가늠을 못 하는 문서면 아무것도 바꾸지 않는다.
 종이·쪽 기준 위치에 고정된 그림(봉투 예시 날인 원·조직도 선)이 있는 서식은 글을 옮기면 그림과 어긋나서 손대지 않는다.
@@ -21,7 +22,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .fill import _ROWSPAN, _Chars, _row_info, _spans
+from .fill import _ROWSPAN, _Chars, _para_need, _row_info, _spans
 from .forms_cut import _blank_para, _text, _top_paragraphs
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ MM = 7200 / 25.4
 SMALL = round(30 * MM)    # 이 높이 이하만 쓴 쪽 = 1~2줄(제목) — 낭비로 봄
 LINE = round(6 * MM)      # 글 한 줄 높이 어림(간격 포함)
 MARGIN = round(1.5 * MM)  # 줄일 때 더 줄여 두는 여유(어림 오차)
-MAX_ROUNDS = 10
+MAX_ROUNDS = 20
 SPLIT_MIN_HEIGHT = 11339  # 4cm — 이보다 낮은 표는 나누지 않음
 
 _SEC = re.compile(r"Contents/section\d+\.xml")
@@ -46,7 +47,7 @@ class _Form:
     fixed: bool
     level: int = 0
     done: list[str] = field(default_factory=list)
-    before_cell: list[str] | None = None  # 표 안 빈 줄을 빼기 전 문단들 — 끝까지 안 맞으면 되돌림
+    undo: tuple[list[str], int] | None = None  # (빈 줄을 빼기 전 문단, 그때까지의 알림 수) — 끝까지 안 맞으면 되돌림
     cell_blanks: int = 0
 
     @property
@@ -218,6 +219,33 @@ def _replace_table(seg: str, new_tbl: str) -> str:
     return seg[:s] + new_tbl + seg[e:]
 
 
+def _trim_blanks(paras: list[str], start: int, need: int, chars: _Chars, singles: bool) -> list[str] | None:
+    """빈 문단을 높이 합이 need에 닿을 만큼만 뺌 — 긴 묶음의 뒤에서부터, singles가 아니면 묶음마다 하나는 남김. 뺄 것이 없으면 None."""
+    runs: list[list[int]] = []
+    for k in range(start, len(paras)):
+        if _blank_para(paras[k]) and "secPr" not in paras[k] and (singles or _blank_para(paras[k - 1])):
+            if runs and runs[-1][-1] == k - 1:
+                runs[-1].append(k)
+            else:
+                runs.append([k])
+    drop: set[int] = set()
+    for k in (k for run in sorted(runs, key=lambda r: (-len(r), -r[0])) for k in reversed(run)):
+        if need <= 0:
+            break
+        drop.add(k)
+        need -= _para_need(paras[k], 1 << 30, chars)[0]
+    return [p for k, p in enumerate(paras) if k not in drop] if drop else None
+
+
+def _overflow(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, body: int) -> int:
+    """한 쪽에 들어가려면 덜어야 할 높이."""
+    kind, used, page = prob
+    if kind == "넘침":
+        return used
+    moved = next((tb for p, ls in zip(form.paras, lines) if ls and ls[0].page == page and (tb := _top_table(p))), None)
+    return used + _table_height(moved, chars) - body if moved else used
+
+
 SHRINK_TRIES = (0, 3, 6, 10)  # 표 줄이기를 다시 할 때마다 더 줄이는 양(mm) — 표 높이 어림이 한글보다 작을 수 있어서
 
 
@@ -246,12 +274,13 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
     while form.level < len(plan):
         step = plan[form.level]
         form.level += 1
-        if step == "blank1":
-            kept = [p for k, p in enumerate(form.paras)
-                    if not (k >= start and _blank_para(p) and _blank_para(form.paras[k - 1]) and "secPr" not in p)]
-            if len(kept) < len(form.paras):
+        if step in ("blank1", "blank_all"):
+            kept = _trim_blanks(form.paras, start, max(1, _overflow(form, prob, lines, chars, body)), chars, step == "blank_all")
+            if kept is not None:
+                form.undo = form.undo or (list(form.paras), len(form.done))
                 form.done.append(f"빈 줄 {len(form.paras) - len(kept)}개 뺌")
                 form.paras = kept
+                form.level -= 1  # 다시 가늠해 아직이면 더
                 return True
         elif step.startswith("shrink"):
             extra = round(SHRINK_TRIES[int(step[6:])] * MM)
@@ -267,12 +296,6 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
                     form.paras[k] = _replace_table(form.paras[k], tb)
                 form.done.append(f"표 칸 여유 {got[1] / MM:.1f}mm 줄임")
                 return True
-        elif step == "blank_all":
-            kept = [p for k, p in enumerate(form.paras) if not (k >= start and _blank_para(p) and "secPr" not in p)]
-            if len(kept) < len(form.paras):
-                form.done.append(f"빈 줄 {len(form.paras) - len(kept)}개 더 뺌")
-                form.paras = kept
-                return True
         elif step == "cell_blank":
             for k, p in enumerate(form.paras):
                 tbl = _top_table(p)
@@ -281,7 +304,7 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
                 new = _drop_cell_blank(tbl)
                 if new is None:
                     break
-                form.before_cell = form.before_cell or list(form.paras)
+                form.undo = form.undo or (list(form.paras), len(form.done))
                 form.paras[k] = _replace_table(p, new)
                 form.cell_blanks += 1
                 form.level -= 1  # 다시 가늠해 아직이면 하나 더
@@ -293,6 +316,7 @@ def _step(form: _Form, prob: tuple[str, int, int], lines: list, chars: _Chars, h
                         and 'textWrap="TOP_AND_BOTTOM"' in tbl[:tbl.find(">")] and _table_height(tbl, chars) >= SPLIT_MIN_HEIGHT):
                     form.paras[k] = _replace_table(p, _make_split(tbl, _para_align(header, p)))
                     form.done.append("표를 쪽에서 나뉘게(제목 아래에서 시작해 다음 쪽으로 이어짐)")
+                    form.undo = None  # 나눈 것은 남김
                     return True
     return False
 
@@ -393,8 +417,8 @@ def fit(path: Path) -> list[str]:
                     changed = True
         if not changed:
             break
-    if any(f.before_cell for s in secs for f in s.forms):
-        # 표 안 빈 줄을 다 빼도 제목만 남는 서식은 되돌림
+    if any(f.undo for s in secs for f in s.forms):
+        # 빈 줄을 빼도 쪽이 안 맞는 서식은 되돌림
         try:
             lines = _estimate(files, secs)
         except Exception as err:  # noqa: BLE001 — 확인하지 못하면 되돌림
@@ -405,12 +429,11 @@ def fit(path: Path) -> list[str]:
             for form in sec.forms:
                 fl = lines[k:k + len(form.paras)] if lines else []
                 k += len(form.paras)
-                if form.before_cell is None:
+                if form.undo is None:
                     continue
-                prob = _problem(form, fl, chars, sec.body) if lines else None
-                if not lines or (prob and prob[0] == "제목만"):
-                    form.paras, form.cell_blanks = form.before_cell, 0
-                else:
+                if not lines or _problem(form, fl, chars, sec.body):
+                    form.paras, form.done, form.cell_blanks = form.undo[0], form.done[:form.undo[1]], 0
+                elif form.cell_blanks:
                     form.done.append(f"표 안 빈 줄 {form.cell_blanks}개 뺌")
     notes = []
     for sec in secs:

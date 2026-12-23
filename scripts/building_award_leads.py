@@ -254,8 +254,10 @@ def tidy_tel(tel: str, area: str = "") -> str:
 
 # 공고서의 사업 장소 줄 — '대지위치 : 경기도 안양시 …'·'용역현장 : 경기도 김포시'·'대상 : 수린빌딩(인천시 서구 …)'.
 # 발주기관 '주소'·참가자격 '소재지가 …인 업체' 줄은 공사 장소가 아니라 안 봄. 그냥 '위치'는 ':'가 붙을 때만('위치나 구축 규모는'은 아님)
-_SITE = re.compile(r"(?:대지\s*위치|(?:사업|건립|공사|과업|설치)\s*위\s*치|사업\s*(?:장소|대상지)|용역\s*현장|용역대상\s*\(장소\)|대상지\s*위치)"
-                   r"\s*[:：|]?\s*([^\n]{4,60})|(?<![가-힣])(?:위\s*치|대\s*상)\s*[:：|]\s*([^\n]{4,60})")
+_SITE = re.compile(r"(?:대지\s*위치|(?:사업|건립|공사|과업|설치)\s*위\s*치|사업\s*(?:장소|대상지|현장)|(?:용역|공사)\s*(?:현장|장소)|현장\s*위치|용역\s*대상(?:\s*\(장소\))?|대상지\s*위치|공간적\s*범위)"
+                   r"\s*[:：|]?\s*([^\n]{4,60})|(?<![가-힣])(?:위\s*치|대\s*상)\s*[:：|]\s*([^\n]{4,60})"
+                   r"|(?<![가-힣])위\s*치\s+((?:서울|인천|경기|강원|충청|충북|충남|대전|세종)[^\n]{4,60})")  # '위치 충청북도 충주시 …'(':' 없음)
+_site_text = lambda m: next(g for g in m.groups() if g)
 
 
 def fix_regions(rows: list[dict], cache: Path) -> int:
@@ -269,7 +271,7 @@ def fix_regions(rows: list[dict], cache: Path) -> int:
             no = r["공고번호"].split("-")[0]
             text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((cache / "text").glob(f"{no}*.txt")))
             hit = next(((reg, near, re.sub(r"\s+", " ", m.group(0)).strip()) for m in _SITE.finditer(text)
-                        for reg, near in [region_of(m.group(1) or m.group(2))] if reg), None)
+                        for reg, near in [region_of(_site_text(m))] if reg), None)
             if hit is None and no in fix:
                 hit = (fix[no][0], False, fix[no][1])
             if hit:
@@ -283,6 +285,37 @@ def fix_regions(rows: list[dict], cache: Path) -> int:
         keep.append(r)
     rows[:] = keep
     return dropped
+
+
+# 시·군·구 이름(12/23 사용자 '경기 - 의정부처럼 세분화') — 경기·강원·충청은 REGIONS 글자에서, 특별·광역시는 구 이름(인천은 2026 개편 구 포함)
+SIGUNGU = {
+    "서울": "종로 중구 용산 성동 광진 동대문 중랑 성북 강북 도봉 노원 은평 서대문 마포 양천 강서 구로 금천 영등포 동작 관악 서초 강남 송파 강동".split(),
+    "인천": "중구 동구 미추홀 연수 남동 부평 계양 서구 강화 옹진 검단 서해 영종 제물포".split(),
+    "대전": "동구 중구 서구 유성 대덕".split(),
+    **{reg: [w for w in ws if w not in SIDO and w not in ("충청북도", "충청남도")] + {"경기": ["광주"], "강원": ["고성"]}.get(reg, [])
+       for reg, ws in REGIONS if reg in ("경기", "강원", "충북", "충남")},
+}
+
+
+def sigungu_of(r: dict, cache: Path) -> str:
+    """줄의 시·군·구 — 공사현장 → 지역 근거 → 공고서 사업 장소 줄(그 줄의 시·도가 이 줄 지역과 같을 때만) → 발주기관 → 공고기관 → 공사명.
+    교육지원청('강동송파') 같은 묶음 기관 이름보다 공사 장소가 먼저. 못 찾으면 빈 값(세종은 늘 빈 값)."""
+    sido = "경기" if r["지역"].startswith("경기") else r["지역"]
+    names = sorted(SIGUNGU.get(sido, []), key=len, reverse=True)
+    if not names:
+        return ""
+    no = r["공고번호"].split("-")[0]
+    text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((cache / "text").glob(f"{no}*.txt")))
+    site = [t for m in _SITE.finditer(text) for t in [_site_text(m)] if region_of(t)[0] in (sido, None)]  # 다른 시·도 줄은 안 씀
+    note = re.search(r"지역: (.*)", r.get("비고", ""))
+    for t in [r.get("공사현장", ""), note[1] if note else "", *site, r.get("발주기관(수요기관)", ""), r.get("공고기관", ""), r["공사·용역명"]]:
+        toks = [x for tok in re.findall(r"[가-힣]+", t or "") for x in (tok, _PREFIX.sub("", tok))]
+        hit = next((n for tok in toks for n in names if tok.startswith(n)), None)
+        if hit:
+            if sido not in ("서울", "인천", "대전") or hit.endswith("구"):
+                return hit
+            return hit + ("군" if hit in ("강화", "옹진") else "구")
+    return ""
 
 
 def fill_phones(rows: list[dict], cache: Path) -> None:
@@ -536,7 +569,7 @@ def build_rows(opened: dict[str, dict], notices: dict[str, dict], work: str) -> 
 
 # 엑셀 칸 (제목, 줄 안 이름, 너비, 모양) — 앞은 전화 영업에 쓰는 칸, 뒤 '참고' 칸은 접어 둠(맨 위 + 를 누르면 보임)
 COLUMNS = [
-    ("지역", "지역", 13, ""), ("건물 용도", "건물 용도", 11, ""), ("공사·용역명", "공사·용역명", 44, "wrap"),
+    ("지역", "지역", 13, ""), ("시·군", "시·군", 9, ""), ("건물 용도", "건물 용도", 11, ""), ("공사·용역명", "공사·용역명", 44, "wrap"),
     ("발주기관", "발주기관(수요기관)", 20, "wrap"), ("발주 부서", "_부서", 20, "wrap"), ("부서 전화", "_부서 전화", 14, ""),
     ("계약 담당자", "담당자", 10, ""), ("계약 담당 전화", "연락처", 14, ""), ("추정가격(원)", "추정가격(원)", 14, "money"),
     ("개찰일", "개찰일", 11, ""), ("1순위 업체", "1순위 업체", 18, "wrap"), ("공고 보기", "공고 보기", 9, "link"),
@@ -557,11 +590,11 @@ def split_tel(dept: str) -> tuple[str, str]:
     return m[1], re.sub(r"^\(?(0\d{1,2})\)\s*", r"\1-", m[2].strip())  # '(02)860-2585'·'042)585-2778' → 02-860-2585
 
 
-WEB_KEYS = ["지역", "건물 용도", "공사·용역명", "발주기관", "발주 부서", "부서 전화", "계약 담당자", "계약 담당 전화",
+WEB_KEYS = ["지역", "시·군", "건물 용도", "공사·용역명", "발주기관", "발주 부서", "부서 전화", "계약 담당자", "계약 담당 전화",
             "추정가격(원)", "개찰일", "1순위 업체", "참고 사항", "공고번호"]
 
 
-def write_web(xlsx: Path, dest: Path) -> int:
+def write_web(xlsx: Path, dest: Path, period: str = "") -> int:
     """웹앱 '건축 발주처' 탭용 사본(12/23) — 엑셀 시트 줄을 그대로 옮김(공고서 파일 경로·부서 근거는 뺌). 옮긴 줄 수."""
     from openpyxl import load_workbook
     wb = load_workbook(xlsx, read_only=True)
@@ -572,9 +605,18 @@ def write_web(xlsx: Path, dest: Path) -> int:
         rows += [{"구분": ws.title, **{k: v for k, v in zip(head, r) if k in WEB_KEYS and v not in (None, "")}} for r in it]
     wb.close()
     tmp = dest.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"made": xlsx.name, "rows": rows}, ensure_ascii=False, default=str), encoding="utf-8")
+    tmp.write_text(json.dumps({"made": xlsx.name, "period": period, "rows": rows}, ensure_ascii=False, default=str), encoding="utf-8")
     tmp.replace(dest)  # 웹앱이 반쯤 쓴 파일을 읽지 않게
     return len(rows)
+
+
+def no_tel_reason(r: dict, dept: str) -> str:
+    """부서 전화가 없는 줄의 사유 — 빈칸 대신 짧은 말(12/23 사용자)."""
+    if dept.startswith(("후보", "사업부서")):
+        return "후보 여럿(부서 칸에 번호)" if "☎" in dept else "후보 여럿"
+    if dept.startswith("없음"):
+        return "공고서 없음" if "첨부 0건" in r.get("부서 근거", "") else "사업 부서 없음"
+    return "공고서에 번호 없음"
 
 
 def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, str]]) -> None:
@@ -616,7 +658,7 @@ def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, 
         ws.row_dimensions[1].height = 30
         for r in rows:
             dept, tel = split_tel(r.get("발주 부서", ""))
-            r = {**r, "_부서": dept, "_부서 전화": tel}
+            r = {**r, "_부서": dept, "_부서 전화": tel or no_tel_reason(r, dept)}
             ws.append([ILLEGAL_CHARACTERS_RE.sub(" ", v) if isinstance(v, str) else v for v in (r.get(c[1]) for c in cols)])
             row = ws.max_row
             for (_, key, _, kind), cell in zip(cols, ws[row]):
@@ -627,7 +669,8 @@ def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, 
                 elif kind == "link" and cell.value:
                     cell.hyperlink, cell.value, cell.font = cell.value, "열기", link
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                elif key == "_부서" and str(cell.value).startswith(("없음", "부서 표기 없음", "기관 자체")):
+                elif (key == "_부서" and str(cell.value).startswith(("없음", "부서 표기 없음", "기관 자체"))) or \
+                        (key == "_부서 전화" and cell.value and not str(cell.value)[0].isdigit()):  # 번호 대신 사유
                     cell.font = grey
                 if r["순위"] == 0:
                     cell.fill = near_fill
@@ -691,6 +734,8 @@ def main(argv: list[str] | None = None) -> int:
             resolve_depts(rows, cache)
             fill_phones(rows, cache)
         skipped["지역 밖"] += fix_regions(rows, cache)
+        for r in rows:
+            r["시·군"] = sigungu_of(r, cache)
         school = [r for r in rows if r["건물 용도"] == "학교·교육" and r["순위"] < 9]
         unknown = [r for r in rows if r["순위"] == 9]
         sheets[sheet] = [r for r in rows if r not in school and r not in unknown]
@@ -723,7 +768,7 @@ def main(argv: list[str] | None = None) -> int:
     write_xlsx(out, sheets, note)
     print(f"\n→ {out}")
     if args.web:
-        print(f"→ 웹앱 사본 {write_web(out, Path(args.web))}줄: {args.web}")
+        print(f"→ 웹앱 사본 {write_web(out, Path(args.web), f'{begin} ~ {end}')}줄: {args.web}")
     return 0
 
 

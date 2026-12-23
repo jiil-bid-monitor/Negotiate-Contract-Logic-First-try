@@ -1,0 +1,321 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-23",
+ "reportedAt": "2026-12-23T00:08:18+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01919020",
+   "title": "2027년 서울시립과학관 보건관리 업무위탁 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 서울시립과학관",
+    "budgetAmount": 7854545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "과학관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 36,
+    "deadline": "2026-12-23T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919020&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919100",
+   "title": "2027년 서울시립과학관 안전관리 업무위탁 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 서울시립과학관",
+    "budgetAmount": 7854545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "과학관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 36,
+    "deadline": "2026-12-23T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919100&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01920712",
+   "title": "[수의시담] 신봉도서관 사인물 제작·설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경기도 용인시",
+    "budgetAmount": 50000000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "안내판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 49,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01920712&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01920600",
+   "title": "서부장애인복지관 내부사인물 추가 제작 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경기도 평택시",
+    "budgetAmount": 49790000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "안내판"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 42,
+    "deadline": "2026-12-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01920600&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919492",
+   "title": "(긴급) 유일여고 공간조성공사(정보통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "전북특별자치도교육청 유일여자고등학교",
+    "budgetAmount": 49610909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간",
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 19,
+    "deadline": "2026-12-27T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919492&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01918535",
+   "title": "기술보증기금 서울사옥 내장공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "기술보증기금",
+    "budgetAmount": 1476620909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 58,
+    "deadline": "2026-12-27T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01918535&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "2026UMM20712026-23056",
+   "title": "26-A-00부대 통신공사(1450)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "국군재정관리단",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2026-12-28T11:00",
+    "detailUrl": "https://www.d2b.go.kr/peb/bid/announceList.do"
+   }
+  },
+  {
+   "noticeNo": "R26BK01910586",
+   "title": "구)헤드오피스 사무공간 이전공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "(주)강원랜드",
+    "budgetAmount": 146543636.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 61,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01910586&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919548",
+   "title": "[대학혁신] 강화캠퍼스 강당 환경개선 공사(LED전광판)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 66818182.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 55,
+    "deadline": "2027-01-05T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919548&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919630",
+   "title": "[대학혁신] 강화캠퍼스 강당 환경개선 공사(음향설비)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 108181818.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 52,
+    "deadline": "2027-01-05T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919630&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01915694",
+   "title": "청년농업인 스마트팜 창업 지원사업",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "산야농장",
+    "budgetAmount": 437295658.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 38,
+    "deadline": "2027-01-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01915694&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919845",
+   "title": "[대학혁신] 강화캠퍼스 강당 환경개선 공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 736363636.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 63,
+    "deadline": "2027-01-07T14:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919845&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01919865",
+   "title": "대학혁신] AI-NTree 운영을 위한 강화캠퍼스 기숙사 환경 개선 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "가천대학교",
+    "budgetAmount": 160363636.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 43,
+    "deadline": "2027-01-07T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01919865&bidPbancOrd=000"
+   }
+  }
+ ]
+}

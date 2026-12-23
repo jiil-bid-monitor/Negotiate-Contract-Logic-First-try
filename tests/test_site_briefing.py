@@ -51,5 +51,5 @@ def test_bid_begin_in_schedule_popup():
     raw = fixtures.notice("R26BK01855683", bidBeginDt="2026-12-04 00:00:00", bidClseDt="2026-12-08 10:00:00")
     n = notice_from_raw(raw, "공사")
     s = build_schedule(n)
-    assert dict(s.all_deadlines)["투찰 시작"] == datetime(2026, 12, 4, 0, 0)
-    assert s.earliest[0] != "투찰 시작"
+    assert dict(s.all_deadlines)["투찰 개시"] == datetime(2026, 12, 4, 0, 0)
+    assert s.earliest[0] != "투찰 개시"

@@ -114,6 +114,15 @@ class TestCollect(unittest.TestCase):
             _, _, errors = extsites.collect(None, datetime(2026, 12, 19), datetime(2026, 12, 20, 23))  # 토·일
         self.assertEqual(errors, {})
 
+    def test_skipped_site_not_called_and_not_warned(self):
+        with mock.patch.dict("os.environ", {"EXTSITES_SKIP": "한국전력공사"}), \
+                mock.patch.object(extsites, "fetch_d2b", return_value=[]), \
+                mock.patch.object(extsites, "fetch_kepco", side_effect=AssertionError("불리면 안 됨")), \
+                mock.patch.object(extsites, "fetch_kwater", return_value=[extsites.kwater_notice(KWATER_ROW)]):
+            _, counts, errors = extsites.collect(None, datetime(2026, 12, 19), datetime(2026, 12, 20, 23))
+        self.assertNotIn("한국전력공사", counts)
+        self.assertEqual(errors, {})
+
 
 def prespec(no: str, title: str, org: str, ref: str = "") -> Notice:
     return Notice(work_type="용역", notice_no=no, notice_ord="000", title=title, notice_institution=org,

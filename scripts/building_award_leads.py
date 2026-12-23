@@ -244,6 +244,7 @@ def tidy_tel(tel: str, area: str = "") -> str:
     '02–500' 긴 줄표, 자릿수가 모자란 값('02590')은 빈 값."""
     t = re.sub(r"[–—]", "-", (tel or "").strip())
     t = re.sub(r"^\(?(0\d{1,2})\)\s*(?=\d)", r"\1-", t)
+    t = re.sub(r"^(0\d{1,2})\*(\d{3,4})\*(\d{4})$", r"\1-\2-\3", t)  # 괴산군 공고서 '043*830*3557' (가린 번호 '***'는 그대로)
     if "*" in t:
         return t
     if area and re.fullmatch(r"\d{3,4}-\d{4}", t):
@@ -471,6 +472,9 @@ def resolve_depts(rows: list[dict], cache: Path) -> None:
     ② 자동 추출 + 전화 국번이 기관과 같음 ③ 공고 문서번호의 부서 ④ 없음 + 이유."""
     path = cache / "dept_checked.json"
     checked: dict[str, dict] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    web = cache / "dept_web.json"  # 공고서가 없는 공고 — 나라장터 담당 번호를 기관 직원 안내에서 찾은 사업 부서(12/23 사용자), 출처 주소는 이 파일에만
+    if web.exists():
+        checked.update(json.loads(web.read_text(encoding="utf-8")))
     texts = cache / "text"
     for r in rows:
         no, c = r["공고번호"], checked.get(r["공고번호"])
@@ -478,6 +482,9 @@ def resolve_depts(rows: list[dict], cache: Path) -> None:
         tel = f" (☎ {c['phone']})" if c and c.get("phone") else ""
         if st == "확인":
             r["발주 부서"], r["부서 근거"], r["부서 출처"] = c["dept"] + tel, c["quote"], "공고서 원문"
+            continue
+        if st == "누리집":
+            r["발주 부서"], r["부서 근거"], r["부서 출처"] = c["dept"] + tel, c["quote"], "기관 누리집"
             continue
         if st in ("담당자만", "기관직접", "모호"):
             show = {"담당자만": "부서 표기 없음(담당자만)" + tel, "기관직접": "기관 자체 연락처" + tel}.get(st) or c["dept"] or "후보 여럿"

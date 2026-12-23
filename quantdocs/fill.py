@@ -2272,8 +2272,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if not key and memo_signer(label, seal) and not any(cs <= s and e <= ce for cs, ce in single):
             key = "대표자"
         value = _value(key, vault) if key else ""
-        # 공고번호 줄 바로 옆 '○ 사 업 명 :' = 공고명(12/22 접수증). 그 밖의 '사업명'은 실적 이름일 수 있어 그대로 비움
-        if not value and re.fullmatch(r"\s*[○●◦□■▪·\-❍]?\s*사\s*업\s*명\s*[:：]\s*", _text(xml[s:e])) \
+        # 공고번호 줄 바로 옆 '○ 사 업 명 :'·'2. 사 업 명 :' = 공고명(12/22 접수증, 12/23 번호 머리). 그 밖의 '사업명'은 실적 이름일 수 있어 그대로 비움
+        if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍①-⑳]|\(?\s*(?:\d{1,2}|[가-하])\s*[.)])?\s*사\s*업\s*명\s*[:：]\s*", _text(xml[s:e])) \
                 and any(0 <= i < len(order) and re.search(_NOTICE_NO_LABEL, _text(xml[order[i][0]:order[i][1]])) for i in (n - 1, n + 1)):
             label, value = "사업명", _value("_title", vault)
         agent = getattr(vault, "agent", None) or {}

@@ -6625,6 +6625,24 @@ def test_company_goes_to_content_cell_with_tel_slot(tmp_path: Path):
     assert unfilled_slots(filled) == [], unfilled_slots(filled)  # '채우지 못한 칸 (전화번호:)' 알림도 없어야 함(비고 칸이 빈 표)
 
 
+@pytest.mark.parametrize("head", ["2. ", "2) ", "(2) ", "② ", "나. "])
+def test_numbered_business_name_next_to_notice_no(tmp_path: Path, head: str):
+    """12/23 사용자 제보(접수증): '2. 사 업 명 :'처럼 번호 머리가 붙으면 공고명이 비었음. 공고번호 줄과 떨어진 줄은 그대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    body = (p("1. 입찰공고번호 : R26BK00000000-000") + p(f"{head}사   업   명 : ") + p("3. 제   출   자 : ")
+            + p("본문") * 3 + p("실적증명서") + p(f"{head}사 업 명 : "))
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1100"></hh:charPr></hh:head>')
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), title="가상 사업")
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    ts = [re.sub("[\ue000-\uf8ff]", "", x) for x in re.findall(r"<hp:t>(.*?)</hp:t>", out)]
+    assert f"{head}사   업   명 : 가상 사업" in ts, ts
+    assert f"{head}사 업 명 : " in ts and "3. 제   출   자 : " in ts, ts
+
+
 def test_receipt_company_rep_slot_notice_guide_and_business_name(tmp_path: Path):
     """12/22 입찰참가 신청 접수증: ① '회 사 명 | : | (대표자  )' — 회사명이 좁은 ':' 칸에 세로로 쌓임 ② '입찰공고번호 : (… 기입)'
     ③ 그 옆 '사업명 :'. 공고번호 줄과 떨어진 '사업명 :'(실적증명서)은 그대로 비움."""

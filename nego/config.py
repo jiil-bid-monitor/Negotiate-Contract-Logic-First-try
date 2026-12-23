@@ -104,6 +104,8 @@ def load_config(config_dir: Path | None = None, company: str | None = None) -> A
         exclude_exceptions=dict(keywords.get("excludeKeywordExceptions", {})),
         keyword_skip_when=dict(keywords.get("keywordSkipWhen", {})),
         keyword_work_types={k: list(v) for k, v in dict(keywords.get("keywordWorkTypes", {})).items()},
+        loose_keywords={k: list(v) for k, v in dict(keywords.get("looseKeywords", {})).items()},
+        loose_fillers=list(keywords.get("looseKeywordFillers", [])),
         license_work_types=list(keywords.get("licenseRouteWorkTypes", [])),
         license_keep_words=list(keywords.get("licenseRouteKeepWords", [])),
         task_scope_words=list(keywords.get("taskScopeWords", [])),

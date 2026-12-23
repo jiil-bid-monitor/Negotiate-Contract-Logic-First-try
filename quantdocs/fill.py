@@ -3598,6 +3598,31 @@ def _seal_keep(cell: str, name: str, chars: "_Chars", label_h: int = 0, colon: b
     return chars.left_at(pm.group(1), max(0, int(round(margin)))), gap
 
 
+def _para_need(para: str, avail: int, chars: "_Chars") -> tuple[int, int, int]:
+    """너비 avail에 놓인 문단의 (높이 어림, 줄 수, 한 줄 높이)."""
+    pm = re.search(r'paraPrIDRef="(\d+)"', para)
+    spacing = chars.spacing(pm.group(1)) if pm else 1.6
+    width, cur, in_t, tallest = 0.0, "0", False, 0
+    for part in re.split(r"(<[^>]+>)", para):
+        if part.startswith("<"):
+            run = re.match(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', part)
+            if run:
+                cur = run.group(1)
+                tallest = max(tallest, chars.height(cur))
+            elif re.match(r"<(?:[\w.-]+:)?t\b", part):
+                in_t = True
+            elif re.match(r"</(?:[\w.-]+:)?t>", part):
+                in_t = False
+            elif re.match(r"<(?:[\w.-]+:)?tab\b", part):
+                tw = re.search(r'\bwidth="(\d+)"', part)
+                width += int(tw.group(1)) if tw else chars.height(cur) * 2
+        elif in_t:
+            width += sum(chars.char_width(cur, ch) for ch in unescape(part))
+    lines = max(1, -(-int(width) // avail))
+    one = int((tallest or 1000) * (spacing if spacing else 1.0))
+    return lines * one + (chars.para_gap(pm.group(1)) if pm else 0), lines, one
+
+
 def _cell_need(cell: str, chars: "_Chars") -> int | None:
     """칸 안 글이 차지할 높이 어림(HWPUNIT) — 문단마다 (줄 수 × 가장 큰 글자 × 줄 간격) + 칸 위아래 여백. 표가 든 칸은 None."""
     if re.search(r"<(?:[\w.-]+:)?tbl\b", cell[cell.find(">") + 1:]):
@@ -3610,27 +3635,7 @@ def _cell_need(cell: str, chars: "_Chars") -> int | None:
         return None
     need = int(mg.get("top", 141)) + int(mg.get("bottom", 141))
     for ps, pe in _spans(cell, "p"):
-        para = cell[ps:pe]
-        pm = re.search(r'paraPrIDRef="(\d+)"', para)
-        spacing = chars.spacing(pm.group(1)) if pm else 1.6
-        width, cur, in_t, tallest = 0.0, "0", False, 0
-        for part in re.split(r"(<[^>]+>)", para):
-            if part.startswith("<"):
-                run = re.match(r'<(?:[\w.-]+:)?run\b[^>]*charPrIDRef="(\d+)"', part)
-                if run:
-                    cur = run.group(1)
-                    tallest = max(tallest, chars.height(cur))
-                elif re.match(r"<(?:[\w.-]+:)?t\b", part):
-                    in_t = True
-                elif re.match(r"</(?:[\w.-]+:)?t>", part):
-                    in_t = False
-                elif re.match(r"<(?:[\w.-]+:)?tab\b", part):
-                    tw = re.search(r'\bwidth="(\d+)"', part)
-                    width += int(tw.group(1)) if tw else chars.height(cur) * 2
-            elif in_t:
-                width += sum(chars.char_width(cur, ch) for ch in unescape(part))
-        lines = max(1, -(-int(width) // avail))
-        need += int(lines * (tallest or 1000) * (spacing if spacing else 1.0)) + (chars.para_gap(pm.group(1)) if pm else 0)
+        need += _para_need(cell[ps:pe], avail, chars)[0]
     return need
 
 
@@ -3954,6 +3959,93 @@ def _keep_table_heights(before: str, after: str, chars: "_Chars", rep: FillRepor
         rep.filled.append(f"채운 글로 표가 길어져 쪽을 넘지 않게 {names} 줄을 {total / 283.46:.1f}mm 줄임")
         if extra > 300:
             rep.filled.append(f"⚠ 줄일 여유가 모자라 표가 쪽을 넘을 수 있음({(extra - 300) / 283.46:.1f}mm) — 제목과 표가 다른 쪽이면 확인")
+    return after
+
+
+def _form_chunks(xml: str) -> list[list[tuple[int, int]]]:
+    """바깥 문단을 새 쪽('pageBreak=1')마다 나눈 덩어리."""
+    from .forms_cut import _top_paragraphs
+    chunks: list[list[tuple[int, int]]] = [[]]
+    for p in _top_paragraphs(xml):
+        if re.match(r'<(?:[\w.-]+:)?p\b[^>]*\bpageBreak="1"', xml[p.start:p.end]) and chunks[-1]:
+            chunks.append([])
+        chunks[-1].append((p.start, p.end))
+    return chunks
+
+
+def _table_lines(tbl: str, chars: "_Chars") -> list[int] | None:
+    """표 줄마다 높이 — 적힌 높이와 글 높이 중 큰 쪽. 모르면 None."""
+    rows = _row_info(tbl, chars)
+    return None if rows is None else [max(h, n) for h, n in rows]
+
+
+def _absorb_growth(before: str, after: str, chars: "_Chars", rep: FillReport) -> str:
+    """값을 넣어 서식이 길어진 만큼 그 서식의 빈 문단을 뺌(12/23 사용자 고정 규칙 — 표지 용역명이 두 줄이 되며 아래 '제안업체명'이
+    다음 쪽으로). 쪽 가늠 도구 없이 채우기 전·후 높이 차이만 봄 — 줄이 안 늘었으면 그대로. 글자는 줄이지 않음."""
+    from .forms_cut import _blank_para
+    from .pagefit import _FIXED_OBJ
+    width = _line_width(before, 0, [])
+    old, new = _form_chunks(before), _form_chunks(after)
+    if not width or len(old) != len(new):
+        return after
+    drop: list[tuple[int, int]] = []
+    for before_form, form in zip(old, new):
+        segs = [after[a:b] for a, b in form]
+        if any(_FIXED_OBJ.search(x) for x in segs):
+            continue
+
+        def measure(xml: str, spans: list[tuple[int, int]]) -> tuple[int, int, list]:
+            text, lines, tables = 0, 0, []
+            for a, b in spans:
+                seg = xml[a:b]
+                tbls = _spans(seg, "tbl")
+                if tbls:
+                    tables += [seg[x:y] for x, y in tbls]
+                else:
+                    need, n, _one = _para_need(seg, width, chars)
+                    text, lines = text + need, lines + n
+            return text, lines, tables
+
+        t0, n0, tb0 = measure(before, before_form)
+        t1, n1, tb1 = measure(after, form)
+        grown = max(0, t1 - t0) if n1 > n0 else 0  # 글자만 커진 차이는 무시 — 줄 수가 늘었을 때만
+        if len(tb0) == len(tb1):
+            for x, y in zip(tb0, tb1):
+                head = y[:y.find(">")]
+                if x == y or 'pageBreak="TABLE"' in head or len(_spans(x, "tr")) != len(_spans(y, "tr")):
+                    continue  # 연혁·실적처럼 줄을 늘린 표, 쪽에서 나뉘게 한 표는 빼고
+                r0, r1 = _table_lines(x, chars), _table_lines(y, chars)
+                if r0 and r1:
+                    grown += max(0, sum(r1) - sum(r0))
+        if grown < 500:
+            continue
+        blank = [_blank_para(x) and not re.match(r'<(?:[\w.-]+:)?p\b[^>]*\bpageBreak="1"', x) for x in segs]
+        was = {_text(before[a:b]) for a, b in before_form}
+        first = next((i for i, x in enumerate(segs) if _text(x) not in was), 0)
+        runs, i = [], 0
+        while i < len(segs):
+            j = i
+            while j < len(segs) and blank[j]:
+                j += 1
+            if j - i >= 2:
+                runs.append(list(range(i + 1, j)))  # 묶음마다 하나는 남김
+            i = j + 1
+        runs.sort(key=lambda r: (r[0] < first, -len(r)))  # 늘어난 곳 아래, 긴 묶음부터
+        need = grown
+        for run in runs:
+            for k in reversed(run):
+                high = _para_need(segs[k], width, chars)[0]
+                if need < max(500, high // 2):  # 반 줄이 안 되게 남으면 더 안 뺌(한 줄 더 빼 위로 당겨지지 않게)
+                    break
+                drop.append(form[k])
+                need -= high
+        taken = len([1 for x in drop if form[0][0] <= x[0] <= form[-1][0]])
+        if taken:
+            rep.filled.append(f"값을 넣어 늘어난 만큼 빈 줄 {taken}개 뺌")
+        if need >= 2000:  # 한 줄(약 7mm) 넘게 남으면 알림
+            rep.filled.append(f"⚠ 값을 넣어 {need / 283.46:.1f}mm 늘었는데 뺄 빈 줄이 모자람 — 쪽 넘어감 확인")
+    for a, b in sorted(drop, reverse=True):
+        after = after[:a] + after[b:]
     return after
 
 
@@ -5219,6 +5311,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                 xml = _shrink_seal_values(orig_sec, xml, chars)  # 빈칸이 모자라면 그 줄의 채운 값 글자를 줄여서(11/27)
                 rep.seal_moved += seal_moves(orig_sec, xml, chars)  # 그래도 남은 줄은 알림(11/27 공통 검사)
                 rep.seal_wrapped += seal_wraps(orig_sec, xml, chars)
+                xml = _absorb_growth(orig_sec, xml, chars, rep)  # 값 때문에 늘어난 줄만큼 빈 줄을 뺌(12/23)
             data = xml.encode("utf-8")
         out_entries[name] = data
     if chars is not None:

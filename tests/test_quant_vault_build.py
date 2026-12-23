@@ -6513,6 +6513,37 @@ def test_project_name_blanks_in_quotes_and_oath_table(tmp_path: Path):
     assert "『" + gap + "사업자』 안내" in text and "위 「" + gap + "용역」" in text, text
 
 
+def test_blank_lines_absorb_growth_from_values(tmp_path: Path):
+    """12/23 사용자 고정 규칙: 값을 넣어 줄이 늘면 그 서식의 빈 줄을 그만큼 뺌 — 표지 용역명이 두 줄이 되어 아래가 다음 쪽으로 넘어갔음.
+    줄이 안 늘면 그대로, 다음 서식의 빈 줄은 안 건드림, 잇단 빈 줄마다 하나는 남김."""
+    from quantdocs.fill import fill_hwpx
+
+    para = lambda t, pb="0": f'<hp:p paraPrIDRef="0" pageBreak="{pb}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    blank = '<hp:p paraPrIDRef="0" pageBreak="0"><hp:run charPrIDRef="0"/></hp:p>'
+    gap = " " * 12
+    cover = ('<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:tbl rowCnt="1" colCnt="1"><hp:tr><hp:tc><hp:subList>'
+             f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>『{gap}용역』</hp:t></hp:run></hp:p></hp:subList>'
+             '<hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="20000" height="2000"/>'
+             "</hp:tc></hp:tr></hp:tbl></hp:run></hp:p>")
+    body = ('<hs:pagePr width="59528" height="84188"><hs:margin left="5670" right="5670"/></hs:pagePr>'
+            + para("표지") + cover + blank * 8 + para("제안업체명") + para("다음 서식", "1") + blank * 4 + para("끝"))
+
+    def run(title):
+        src = _mini_hwpx(tmp_path / "a.hwpx", body)
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="2400"></hh:charPr></hh:head>')
+        rep = fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), title=title)
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        first, second = out.split("다음 서식")
+        return first.count('<hp:run charPrIDRef="0"/>'), second.count('<hp:run charPrIDRef="0"/>'), rep.filled
+
+    assert run("")[:2] == (8, 4)
+    assert run("짧음 용역")[:2] == (8, 4)  # 줄이 안 늘면 그대로
+    first, second, notes = run("아주 긴 이름의 가상 로컬관광거점공간 조성 및 운영 지원 용역")
+    assert 1 <= first < 8 and second == 4, (first, second, notes)
+    assert any("빈 줄" in n for n in notes), notes
+
+
 def test_edit_t_keeps_pieces_and_tabs():
     """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
     from quantdocs.fill import _edit_t, _sub_t

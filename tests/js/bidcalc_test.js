@@ -193,4 +193,15 @@ assert.strictEqual(C.autoPlan({ method: "", lo: -2, hi: 2 }).method, "pps");
 assert.throws(() => C.makePrices({ basis: 0, lo: -3, hi: 3 }), /기초금액/);
 assert.throws(() => C.makePrices({ basis: 1e8, lo: 3, hi: -3 }), /변동폭/);
 
+// 최저가낙찰제(12/23): 원가 ÷ (1 − 이익률), 단위 올림, 부가세 별도면 ×1.1
+assert.strictEqual(C.lowestBid({ cost: 90000000, margin: 10 }), 100000000);
+assert.strictEqual(C.lowestBid({ cost: 90000000, margin: 10, addVat: true }), 110000000);
+assert.strictEqual(C.lowestBid({ cost: 100000000, margin: 7.5 }), 108108109);
+assert.strictEqual(C.lowestBid({ cost: 100000000, margin: 7.5, unit: 1000 }), 108109000);
+assert.strictEqual(C.lowestBid({ cost: 100000000, margin: 0 }), 100000000);
+[{ cost: 1, margin: 100 }, { cost: 1, margin: -1 }, { cost: null, margin: 5 }, { cost: 1, margin: null }]
+  .forEach((x) => assert.strictEqual(C.lowestBid(x), null));
+assert.deepStrictEqual(C.lowestRange({ basis: 175670000, lo: -2, hi: 0 }), { safe: 172156600, max: 175670000 });
+assert.strictEqual(C.lowestRange({ basis: null, lo: -2, hi: 0 }), null);
+
 console.log("bidcalc ok");

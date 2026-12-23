@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from nego.pipeline import PRESPEC_KEEP_DAYS
 
 STATUSES = ["검토중", "참가", "보류", "불참"]
 
@@ -126,9 +128,18 @@ class Store:
         with self._lock:
             for c in payload.get("candidates") or []:
                 no, cut = c.get("notice_no"), c.get("deadline")
+                if cut and c.get("kind") == "사전규격":  # 마감 뒤 4주까지 둠(카드의 마감은 그대로)
+                    try:
+                        cut = (datetime.fromisoformat(cut) + timedelta(days=PRESPEC_KEEP_DAYS)).isoformat(timespec="seconds")
+                    except ValueError:
+                        pass
                 if no and cut and cut >= now:
                     self._db.execute("INSERT OR REPLACE INTO open_pool(notice_no, deadline, format, card) VALUES (?,?,?,?)",
                                      (no, cut, fmt, json.dumps(c, ensure_ascii=False)))
+            # 본공고가 나온 사전규격은 결과를 받은 쪽(NAS ↔ 서버 PC) 보관함에서도 뺀다
+            for c in payload.get("rejected") or []:
+                if str(c.get("excluded_reason") or "").startswith("본공고 게시됨"):
+                    self._db.execute("DELETE FROM open_pool WHERE notice_no=?", (c.get("notice_no"),))
             self._db.execute("DELETE FROM open_pool WHERE deadline < ? OR deadline IS NULL", (now,))
             self._db.commit()
 

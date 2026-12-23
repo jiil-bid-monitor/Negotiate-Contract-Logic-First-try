@@ -483,7 +483,8 @@ def lookup(client: DataGoKrClient, notice_no: str, fetch: Callable = attachments
             _read_nego_rule(notice, out, fetch)
     if out.get("basis") is None:
         out["notes"].append("기초금액을 나라장터·첨부 공고문에서 찾지 못함 (아직 비공개일 수 있음) — 직접 입력하세요")
-    if notice and out.get("lower_rate") is None and "nego" not in out:
+    lowest = is_lowest(f"{out.get('award_method', '')} {out.get('standard', '')}")   # 최저가낙찰제는 하한율이 없는 게 정상
+    if notice and out.get("lower_rate") is None and "nego" not in out and not lowest:
         out["notes"].append("낙찰하한율을 나라장터·첨부 공고문에서 찾지 못함 — 협상·최저가 등 하한율 방식이 아닐 수 있음")
     if notice and out.get("range_lo") is None and "nego" not in out:
         out["notes"].append("변동폭을 나라장터·첨부 공고문에서 찾지 못함 — 공고문 확인 후 직접 입력하세요")
@@ -499,6 +500,11 @@ def lookup(client: DataGoKrClient, notice_no: str, fetch: Callable = attachments
     if notice:
         out["agency"], out["agency_note"] = j["kind"], j["note"]
     return out
+
+
+def is_lowest(text: str) -> bool:
+    """최저가낙찰제(하한선 없음)인가 — 하한율이 있는 '제한적최저가'는 아님."""
+    return "최저가" in "".join(str(text or "").split()).replace("제한적최저가", "")
 
 
 def make_client(api_config) -> DataGoKrClient:

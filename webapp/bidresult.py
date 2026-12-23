@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 from nego.bidprice import BidResult
+from nego.bidcalc import is_lowest
 
 KST = timezone(timedelta(hours=9))
 RETRY_AFTER = timedelta(hours=1)   # '개찰 전'·'오류'로 남은 기록을 다시 받아 보는 간격
@@ -92,8 +93,13 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     bid = round(float(amount))
     own = res.get("own")
     others = [b for b in bidders if not b.get("own") and b.get("amount") is not None]
-    floor = floor_price(res.get("plannedPrice"), entry.get("lowerRate"), res.get("aValue") if res.get("aValue") is not None else entry.get("aValue"))
-    if floor is None:  # 하한가를 못 구하면 순위 있는 업체 중 가장 싼 금액을 선으로 어림
+    # 최저가낙찰제(하한율 없음)는 하한선이 없고 예정가격 이하면 통과 — 가장 싼 금액을 선으로 어림하면 1위보다 싼 금액이 미달로 나옴(12/23)
+    lowest = is_lowest(entry.get("awardMethod") or "") and not float(entry.get("lowerRate") or 0) >= 50
+    floor = None if lowest else floor_price(res.get("plannedPrice"), entry.get("lowerRate"), res.get("aValue") if res.get("aValue") is not None else entry.get("aValue"))
+    if lowest:
+        planned_at = res.get("plannedPrice")
+        passed = None if not planned_at else bid <= round(float(planned_at))
+    elif floor is None:  # 하한가를 못 구하면 순위 있는 업체 중 가장 싼 금액을 선으로 어림
         ranked = [b["amount"] for b in others if b.get("rank") is not None]
         floor_est = min(ranked) if ranked else None
         passed = None if floor_est is None else bid >= floor_est
@@ -102,6 +108,8 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     out: dict[str, Any] = {"amount": bid, "floor": floor, "total": len(bidders) - (1 if own else 0) + 1}
     if passed is None:
         out["rank"] = None
+    elif lowest and not passed:
+        out["rank"], out["over"] = None, True
     elif passed:
         out["rank"] = 1 + sum(1 for b in others if b.get("rank") is not None and b["amount"] < bid)
     else:
@@ -118,7 +126,7 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     if planned:
         out["bidRate"] = round(bid / float(planned) * 100, 5)   # 투찰률(예정가격 대비) — 나라장터 투찰률과 같은 기준
     lower, a = entry.get("lowerRate"), float((res.get("aValue") if res.get("aValue") is not None else entry.get("aValue")) or 0)
-    if basis and lower:   # 이 금액이 낙찰하한선이 되는 사정률(투찰 업체 표 '사정률'과 같은 식)
+    if basis and lower and not lowest:   # 이 금액이 낙찰하한선이 되는 사정률(투찰 업체 표 '사정률'과 같은 식)
         out["rate"] = round((a + (bid - a) / (float(lower) / 100)) / float(basis) * 100, 5)
     return out
 
@@ -131,7 +139,7 @@ def effective_own(res: dict[str, Any]) -> dict[str, Any] | None:
     rank = sim.get("rank")
     return {"rank": rank if rank is not None and rank > 0 else None, "underRank": rank if rank is not None and rank < 0 else None,
             "amount": sim.get("amount"), "rate": sim.get("bidRate"),
-            "remark": "낙찰하한선미달" if rank is not None and rank < 0 else "", "recorded": True}
+            "remark": "예가초과" if sim.get("over") else "낙찰하한선미달" if rank is not None and rank < 0 else "", "recorded": True}
 
 
 def summarize(result: BidResult, entry: dict[str, Any], own_bizno: str, now: datetime | None = None) -> dict[str, Any]:

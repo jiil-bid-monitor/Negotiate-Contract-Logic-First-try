@@ -3412,7 +3412,7 @@ function bigCardHead(n, markWord) {
     if (at >= 0) titleHtml = titleHtml.slice(0, at) + `<mark class="kw">${k}</mark>` + titleHtml.slice(at + k.length);
   }
   const title = n.detailUrl ? `<a href="${esc(n.detailUrl)}" target="_blank" rel="noopener">${titleHtml}</a><span class="ext" aria-hidden="true">↗</span>` : titleHtml;
-  const due = n.deadline ? dueCell(n) + dueKind(n) : "일정 미상";
+  const due = bidBeginOf(n) || n.deadline ? dueCell(n) + dueKind(n) : "일정 미상";
   const facts = [
     ["마감", due],
     ["수요기관", esc(n.demandInstitution || n.institution || "기관 미상")],
@@ -3972,7 +3972,7 @@ const dueKind = () => "";
 function factsBlock(n) {
   const demand = n.demandInstitution || n.institution || "기관 미상";
   const facts = [
-    ["마감", n.deadline ? dueCell(n) + dueKind(n) : "일정 미상"],
+    ["마감", bidBeginOf(n) || n.deadline ? dueCell(n) + dueKind(n) : "일정 미상"],
     ["수요기관", esc(demand)],
     ["사업금액", esc(money(n))],
   ].filter(Boolean);
@@ -5830,7 +5830,7 @@ function renderExcludedCard(n) {
     if (at >= 0) titleHtml = titleHtml.slice(0, at) + `<mark class="kw">${k}</mark>` + titleHtml.slice(at + k.length);
   }
   const title = n.detailUrl ? `<a href="${esc(n.detailUrl)}" target="_blank" rel="noopener">${titleHtml}</a><span class="ext" aria-hidden="true">↗</span>` : titleHtml;
-  const due = n.deadline ? dueCell(n) + dueKind(n) : "일정 미상";
+  const due = bidBeginOf(n) || n.deadline ? dueCell(n) + dueKind(n) : "일정 미상";
   const demand = n.demandInstitution || n.institution || "기관 미상";
   const facts = [
     ["마감", due],
@@ -5879,7 +5879,7 @@ function renderDiagnosed(n, openSteps = false) {
       ${businessTypeBadge(n)}
     </div>
     <h3>${title}</h3>
-    <div class="meta">${esc(n.institution || "기관 미상")} · ${esc(money(n))}${n.deadline ? " · " + diagnosedDue(n) : ""} · <code>${esc(n.noticeNo)}</code></div>
+    <div class="meta">${esc(n.institution || "기관 미상")} · ${esc(money(n))}${bidBeginOf(n) || n.deadline ? " · " + diagnosedDue(n) : ""} · <code>${esc(n.noticeNo)}</code></div>
     ${n.excludedDetail ? `<div class="meta">자세히: <b>${esc(n.excludedDetail)}</b></div>` : ""}
     <details class="body" ${openSteps ? "open" : ""}><summary>조건별 확인 결과 보기</summary>${renderSteps(diagnosedSteps(n), n.excludedAt)}</details>
   </div>`;

@@ -44,7 +44,7 @@
   12/22 '채우기 때 높이 어림으로 빼면 … 쓰지 않음'을 대체. 표가 통째로 넘어가는 것은 쪽 맞춤(`pagefit`)이 그대로 맡음. 높이는 어림 — 한글 화면 미확인.
   시험 `test_blank_lines_absorb_growth_from_values`. 서버 코드 바뀜 — 웹앱 다시 켜기.
   **(이어서 사용자 '띄어쓰기가 아니라 늘어난 줄만큼 다시 줄이도록') 쪽 맞춤(`pagefit`)도 빈 줄은 넘친 만큼만** — 예전엔 한 줄만 넘쳐도 그 서식의 빈 줄을 다 빼
-  '남원시장 귀하'가 위로 올라옴. 끝까지 안 맞으면 뺀 것은 되돌림. 시험 `test_pagefit_takes_only_as_many_blank_lines_as_overflow`(python-hwpx 없이도 돎).
+  '남원시장 귀하'가 위로 올라옴. 끝까지 안 맞으면 뺀 것은 되돌림. 시험 `test_pagefit_takes_only_as_many_blank_lines_as_overflow`(python-hwpx 필요).
 
 ## 2026-12-22 — 다른 이유로 빠진 공고의 '세부품명번호 미달' 칩 (브랜치 `claude/magical-lovelace-7x8wel`, 사용자 제보 — 신창급수분구 실시설계)
 

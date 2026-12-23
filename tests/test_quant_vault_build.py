@@ -6370,6 +6370,7 @@ def test_pagefit_takes_only_as_many_blank_lines_as_overflow(tmp_path, monkeypatc
 
     from quantdocs import pagefit as pf
 
+    pytest.importorskip("hwpx")
     p = lambda t="": f'<hp:p paraPrIDRef="0" pageBreak="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
     texts = ["[서식 3]", "본문", "", "", "", "2026.  .  .", "", "업체명", "", "", "", "남원시장 귀하"]
     section = "<hs:sec>" + "".join(p(t) for t in texts) + "</hs:sec>"

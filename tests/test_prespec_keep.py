@@ -41,10 +41,30 @@ def test_pool_keeps_closed_prespec_and_drops_posted_one(tmp_path):
 
 def test_posted_prespec_cards_are_dropped():
     cards = [{"notice_no": "R26BD1", "kind": "사전규격", "title": "전시 제작"},
-             {"notice_no": "R26BD2", "kind": "사전규격", "title": "댐 홍보관 제작", "demand_institution": "한국수자원공사"},
+             {"notice_no": "R26BD2", "kind": "사전규격", "title": "댐 전시관 제작", "demand_institution": "한국수자원공사"},
              {"notice_no": "R26BD3", "kind": "사전규격", "title": "남는 것"},
              {"notice_no": "R26BD4", "kind": "본공고", "title": "본공고"}]
     kept, dropped = drop_prespec_with_bid(cards, {"R26BD1": "R26BK1", "R26BD4": "X"},
-                                          [("댐홍보관제작", "한국수자원공사", "K-1")])
+                                          [("댐전시관제작", "한국수자원공사", "K-1")])
     assert [c["notice_no"] for c in kept] == ["R26BD3", "R26BD4"]
     assert [c["excluded_reason"] for c in dropped] == ["본공고 게시됨 (R26BK1)", "본공고 게시됨 (K-1)"]
+
+
+def test_serialized_card_links_to_outside_bid_and_fetch_collects_refs(monkeypatch):
+    from nego.config import load_config
+    from webapp import collect
+
+    config = load_config()
+    raw = {"bfSpecRgstNo": "R26BD1", "prdctClsfcNoNm": "댐 전시관 제작", "orderInsttNm": "한국수자원공사",
+           "rlDminsttNm": "한국수자원공사", "opninRgstClseDt": "2026-12-01 18:00:00"}
+    found = pipeline.build_candidates([pipeline.prespec_from_raw(raw, "용역")], config, {}, {}, datetime(2026, 12, 2), pipeline.RunStats())
+    serialized = collect.serialize(found[0], SimpleNamespace(score=lambda *a, **k: {}))
+    _, dropped = drop_prespec_with_bid([serialized], {}, [("댐전시관제작", "한국수자원공사", "K-1")])
+    assert len(dropped) == 1
+
+    bid = pipeline.notice_from_raw({"bidNtceNo": "R26BK9", "bidNtceNm": "x", "bfSpecRgstNo": "R26BD7"}, "용역")
+    monkeypatch.setattr(pipeline, "collect_notices", lambda *a, **k: [bid], raising=True)
+    monkeypatch.setattr(pipeline.qualify, "fetch_license_groups", lambda *a, **k: ({}, None))
+    monkeypatch.setattr(pipeline.qualify, "fetch_region_limits", lambda *a, **k: ({}, None))
+    fetched = pipeline.fetch(config, datetime(2026, 12, 2))
+    assert fetched.stats.prespec_refs == {"R26BD7": "R26BK9"}

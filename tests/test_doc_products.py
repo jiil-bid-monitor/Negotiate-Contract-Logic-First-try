@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -103,6 +104,30 @@ class TestDocScan(unittest.TestCase):
             self._wait(again)
         self.assertEqual(calls, ["A", "B"], "한 번 읽은 공고는 파일에 남아 다시 읽지 않는다")
         self.assertEqual(again.codes(), {"A": ["8214150201"]})
+
+    def test_two_companies_read_one_at_a_time(self):
+        """지일·그리다 공고문 확인은 한 번에 한 회사만 — 같은 큰 첨부를 동시에 읽어 NAS 메모리가 찼음(12/23 17시)."""
+        now, most = [0], [0]
+        guard = threading.Lock()
+
+        def finder(n, held, session):
+            with guard:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            time.sleep(0.05)
+            with guard:
+                now[0] -= 1
+            return [], None
+
+        tmp = Path(tempfile.mkdtemp())
+        with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
+            scans = [DocScan(tmp / f"{co}.json", finder=finder) for co in ("jiil", "grida")]
+            for scan in scans:
+                scan.start([SimpleNamespace(notice_no=f"N{i}", work_type="용역") for i in range(3)], HELD_CODES)
+            for scan in scans:
+                self._wait(scan)
+        self.assertEqual([s.state["done"] for s in scans], [3, 3])
+        self.assertEqual(most[0], 1)
 
 
 class TestNoticesWithDocProducts(unittest.TestCase):

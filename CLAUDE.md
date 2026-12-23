@@ -68,6 +68,9 @@
   다시 받았는데 과업 범위 대상이 아니면(`seen`) `judged: {gone}`으로 그만 받음. 실제 두 공고로 확인: 감리업·소방공사감리업(·건축사사무소) 미보유 = 자격 미달,
   공고문에 공동수급 줄이 없어 목록엔 남는 규칙(오늘 '건설사업관리' 무조건 제외라 다음 회차에 제외 탭으로). 시험 `OutsideTaskJudgeTest`·`test_task_scope_outside_notice_judged_like_collection`.
   서버 코드 바뀜 — 서버 PC 웹앱 다시 켜기, NAS는 저절로.
+- (같은 날 17시 회차 확인, 브랜치 `claude/docscan-one-at-a-time`) ① A314가 안 옮겨짐 — 12/23 전 기록엔 게시일이 없어 `pipeline._recheck_external`이 범위 계산에서 버리고
+  다른 공고(12/17) 날짜부터 받았음 → 게시일 모르는 공고는 14일 전부터. ② NAS 웹앱 1.96GB — '공고문 확인'에서 지일·그리다가 같은 국방 기계공사 '참고자료.zip'(이 PC 155초·0.36GB)을
+  동시에 읽음 → **공고문 확인은 회사를 통틀어 한 번에 한 회사만**(`docscan._ONE_AT_A_TIME`, 그리다는 지일이 끝난 뒤 — 시간은 더 걸림). 시험 `test_two_companies_read_one_at_a_time`.
 
 ## 2026-12-23 — 수집 공고 '건축 발주처' 탭 (브랜치 `claude/building-leads-tab`, 사용자 요청)
 

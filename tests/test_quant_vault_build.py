@@ -6443,6 +6443,76 @@ def test_company_memo_table_rank_and_name(tmp_path: Path, colon: str):
         assert "대표이사" not in out and "홍길동" not in out, out
 
 
+@pytest.mark.parametrize("spaces,tabs", [(13, True), (19, True), (26, True), (40, False)])
+def test_address_wraps_before_contact_column(tmp_path: Path, spaces: int, tabs: bool):
+    """12/23 사용자(서약서): '주 소: (빈칸·탭) 연 락 처:'에 긴 주소를 넣으면 '연 락 처'가 다음 줄로 밀렸음 — '연 락 처'는 원래 자리,
+    주소는 그 앞까지 넣고 나머지는 값 시작 자리의 다음 문단. 연락처는 비움."""
+    from quantdocs.fill import _Chars, _prefix_width, fill_hwpx
+
+    address = "강원특별자치도 정선군 남면 무릉2로 64(공장1층)"
+    gap = " " * spaces + ('<hp:tab width="724" leader="0" type="1"/><hp:tab width="4000" leader="0" type="1"/>' if tabs else "")
+    body = ('<hs:pagePr width="59528" height="84188"><hs:margin left="5670" right="5670"/></hs:pagePr>'
+            f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>  주    소:{gap} 연    락    처: </hp:t></hp:run></hp:p>')
+    header = '<hh:head><hh:charPr id="0" height="1300"></hh:charPr></hh:head>'
+    src = _mini_hwpx(tmp_path / "a.hwpx", body)
+    with zipfile.ZipFile(src, "a") as z:
+        z.writestr("Contents/header.xml", header)
+    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"주소": address}))
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    paras = [re.sub("[\ue000-\uf8ff]", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", out, re.S)]
+    text = [re.sub(r"<[^>]+>", "", p) for p in paras]
+    assert "연    락    처:" in text[0] and "<hp:tab" not in paras[0], text
+    joined = re.sub(r"\s", "", "".join(text)).replace("연락처:", "")  # 주소 글자는 빠짐없이
+    assert joined == re.sub(r"\s", "", f"주소:{address}"), text
+    chars = _Chars(header)
+    column = lambda p: _prefix_width(p[p.index(">") + 1:p.index("연    락")], chars)[0]
+    assert abs(column(paras[0]) - column(body[body.index("<hp:p "):])) <= 1300, text
+    for line in text[1:]:  # 넘어간 줄은 값 시작 자리(':' 오른쪽)
+        assert len(line) - len(line.lstrip(" ")) >= 10, text
+
+
+def test_address_contact_line_same_however_split(tmp_path: Path):
+    """12/23: '주 소: … 연 락 처:' 줄은 글 조각이 어디서 나뉘어도 같은 결과."""
+    from quantdocs.fill import fill_hwpx
+
+    line = "  주    소:" + " " * 19 + "연    락    처: "
+
+    def filled(parts):
+        runs = "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts)
+        src = _mini_hwpx(tmp_path / "s.hwpx", '<hs:pagePr width="59528" height="84188"><hs:margin left="5670" right="5670"/></hs:pagePr>'
+                         f'<hp:p paraPrIDRef="0">{runs}</hp:p>')
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1300"></hh:charPr></hh:head>')
+        fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"주소": "강원특별자치도 정선군 남면 무릉2로 64(공장1층)"}))
+        sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        return [re.sub("<[^>]+>|[\ue000-\uf8ff]", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", sec, re.S)]
+
+    whole = filled([line])
+    assert len(whole) == 2, whole
+    for i in range(1, len(line)):
+        if line[i] != line[i - 1]:
+            assert filled([line[:i], line[i:]]) == whole, (line[:i], line[i:])
+
+
+def test_project_name_blanks_in_quotes_and_oath_table(tmp_path: Path):
+    """12/23 사용자(영산포 서약서·이행각서·보안각서·동의서): '『   용역』'·'｢   ｣ 용역' 빈칸과 '입찰건명 | ___ 용역'·'입찰공고번호 | 2026- 호'.
+    실적증명서의 그 자리는 과거 실적 이름이라 비움. 글 조각이 나뉘어도 같음."""
+    from quantdocs.fill import fill_hwpx
+
+    para = lambda *parts: '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{x}</hp:t></hp:run>' for x in parts) + "</hp:p>"
+    gap = " " * 12
+    body = (para("추진하는 『" + gap, "용역", "』 입찰") + para("조합의 ｢" + gap + "｣ 용역 제안")
+            + _tbl([[_c(0, 0, "입찰공고번호"), _c(1, 0, "   2026- 호")], [_c(0, 1, "입 찰 건 명"), _c(1, 1, gap + "용역")]])
+            + para("『" + gap + "사업자』 안내") + para("【서식 제9호】") + para("용역 실적증명서") + para("위 「" + gap + "용역」"))
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}),
+              title="가상 조성 용역 ", g2b_no="R26BK00000000-000")
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    text = [re.sub("<[^>]+>|[\ue000-\uf8ff]", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", out, re.S)]
+    assert "추진하는 『가상 조성 용역』 입찰" in text and "조합의 ｢가상 조성｣ 용역 제안" in text, text
+    assert "R26BK00000000-000" in text and "가상 조성 용역" in text, text
+    assert "『" + gap + "사업자』 안내" in text and "위 「" + gap + "용역」" in text, text
+
+
 def test_edit_t_keeps_pieces_and_tabs():
     """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
     from quantdocs.fill import _edit_t, _sub_t

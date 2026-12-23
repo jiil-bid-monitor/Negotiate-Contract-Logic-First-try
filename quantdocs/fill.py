@@ -1522,6 +1522,45 @@ def _multi_labels(text: str) -> list[tuple[str, str]] | None:
     return list(zip(labels, keys))
 
 
+def _keep_next_column(seg: str, multi: list[tuple[str, str]], vault, chars: "_Chars | None", line_w: int | None) -> str | None:
+    """'주 소 : (빈칸·탭) 연 락 처 :' 줄 — '연 락 처'를 원래 가로 자리에 두고 주소는 그 앞까지, 넘는 만큼은 값 시작 자리의 다음 문단으로
+    (12/23 사용자 — 긴 주소 뒤에 탭이 그대로 남아 '연 락 처'가 다음 줄로 밀림). 글자는 줄이지 않음. 이 모양이 아니거나 너비를 모르면 None."""
+    value = _value("주소", vault)
+    open_m = re.match(r'<([\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"[^>]*>', seg)
+    colon = _colon_cut(seg)
+    label = re.compile(r"연(?:\s|<[^<>]*>)*락(?:\s|<[^<>]*>)*처").search(seg, colon or 0)
+    if [k for _, k in multi] != ["주소", "_skip"] or not (value and chars and line_w and open_m and colon and label):
+        return None
+    prefix = seg[open_m.end():colon]
+    blank = _blank_prefix(prefix, chars)
+    if blank is None:
+        return None
+    pw, cur = _prefix_width(prefix, chars)
+    column = _prefix_width(seg[open_m.end():label.start()], chars)[0]  # 채우기 전 '연 락 처' 시작 자리
+    h, sw = max(chars.height(cur), FILL_HEIGHT), chars.char_width(cur, " ") or 1
+
+    def width(t: str) -> float:
+        return max(_cjk_width(t, h), sum(chars.char_width(cur, ch) for ch in t) * h / max(1, chars.height(cur)))
+    full = line_w - chars.margins(open_m.group(2))[1] - pw
+    lines, avail = [""], column - pw - 2 * sw  # 첫 줄은 '연 락 처' 앞까지(값 앞뒤 한 칸)
+    for word in value.split(" "):
+        test = f"{lines[-1]} {word}".strip()
+        if lines[-1] and width(test) > avail:
+            lines.append(word)
+            avail = full * 0.95
+        else:
+            lines[-1] = test
+    gap = max(1, round((column - pw - sw - width(lines[0])) / sw))
+    # 사이의 빈칸·탭은 걷어내고(태그는 그대로) 원래 자리만큼 빈칸
+    middle = "".join(x for x in re.split(r"(<[^>]+>)", seg[colon:label.start()])
+                     if x.startswith("<") and not re.match(r"<(?:[\w.-]+:)?(?:tab|fwSpace|nbSpace)\b", x))
+    first = seg[:colon] + " " + _mark(lines[0]) + " " * gap + middle + seg[label.start():]
+    ns = open_m.group(1) or ""
+    again = re.sub(r'\b(pageBreak|columnBreak)="1"', r'\1="0"', open_m.group(0))
+    rest = "".join(f"{again}{blank} {_mark(x)}</{ns}t></{ns}run></{ns}p>" for x in lines[1:])
+    return re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", first, flags=re.S) + rest
+
+
 def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, list[str]]:
     """_multi_labels 줄의 이름표마다 쌍점 뒤에 값 — 빈칸 수는 값 길이만큼 줄여 줄 모양 유지."""
     todo = list(multi)
@@ -2012,6 +2051,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if multi and all(_value(k, vault) for _, k in multi if k != "_skip") and not any(k in multi_done for _, k in multi):
             seg, done = _fill_multi(xml[s:e], multi, vault)
             if done:
+                seg = _keep_next_column(xml[s:e], multi, vault, chars, _line_width(xml, s, cells)) or seg
                 multi_done.update(k for _, k in multi if k != "_skip")
                 edits.append((s, e, seg))
                 rep.filled.append("한 줄 이름표 → " + " · ".join(done))
@@ -3917,7 +3957,7 @@ def _keep_table_heights(before: str, after: str, chars: "_Chars", rep: FillRepor
     return after
 
 
-_NO_SLOT = re.compile(r"\s*(?:공\s*고\s*)?제\s*(?:\d{4}\s*[-–]?\s*)?호\s*")  # 서식에 미리 적힌 '제 2026 - 호'·'공고 제   호'(11/06 청주)
+_NO_SLOT = re.compile(r"\s*(?:(?:공\s*고\s*)?제\s*(?:\d{4}\s*[-–]?\s*)?|20\d{2}\s*[-–]\s*)호\s*")  # 서식에 미리 적힌 '제 2026 - 호'·'공고 제   호'(11/06 청주)
 
 
 # 기관 이름이 앞에 붙고 번호·'호'가 빈 자리표시 '평창군 공고 제2026-'(11/18 봉평) — 글은 그대로 두고 '-' 뒤에 번호만
@@ -4043,6 +4083,46 @@ def _fill_notice_no_para(xml: str, number: str, rep: FillReport, agency: tuple[s
                      r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", r"\1", new, flags=re.S)
         rep.filled.append(f"공고번호(문단) → {done[0]}")
     return new
+
+
+def _title_before(title: str, word: str) -> str:
+    """'『      용역』'처럼 빈칸 뒤에 '용역'·'사업'이 적힌 자리에 넣을 공고명 — 끝말이 같으면 뗌('… 조성 용역 용역' 방지)."""
+    return re.sub(rf"\s*{word}\s*$", "", title.strip())
+
+
+# 여는 괄호 뒤 긴 빈칸 + (닫는 괄호 안이나 바로 뒤의) '용역'·'사업' — '사업자'·'사업수행'은 아님
+_TITLE_BLANK = re.compile(r"(?<=[『「｢“])[ \u3000]{5,}(?=[』」｣”]?\s*(?:용\s*역|사업(?!자|수행)))")
+
+
+def _fill_quoted_title(xml: str, title: str, rep: FillReport) -> str:
+    """본문·표지의 '『      용역』'·'｢      ｣ 용역' 빈칸 = 공고명(12/23 사용자 — 서약서·이행각서·보안각서·동의서).
+    실적증명서의 그 자리는 과거 실적 이름이라 비움."""
+    if not title:
+        return xml
+    edits, certificate = [], False
+    for m in _LEAF_P.finditer(xml):
+        seg = m.group(0)
+        sq = _sq(_text(seg))
+        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
+            certificate = False
+        if re.fullmatch(r".{0,20}실적.{0,6}증명(?:서|원)(?:\(.*\))?", sq):
+            certificate = True
+        if certificate:
+            continue
+
+        def put(mm):
+            after = re.match(r"([』」｣”]?)\s*(용\s*역|사업)", mm.string[mm.end():])
+            word = r"용\s*역" if after.group(2).startswith("용") else "사업"
+            return _mark(_title_before(title, word)) + ("" if after.group(1) else " ")
+        new = _sub_t(seg, _TITLE_BLANK.pattern, put)
+        if new != seg:
+            new = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", new, flags=re.S)
+            edits.append((m.start(), m.end(), new))
+    for a, b, new in reversed(edits):
+        xml = xml[:a] + new + xml[b:]
+    if edits:
+        rep.filled.append(f"괄호 안 사업명 빈칸 {len(edits)}곳 → {title[:40]}")
+    return xml
 
 
 def _plain_title(xml: str, title: str) -> str:
@@ -4812,6 +4892,13 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             edits.append((target, None, hit[0]))
                             rep.filled.append(f"{_sq(c.text)} → {hit[1]}")
                             continue
+                    blank_word = re.fullmatch(r"[ \u3000]{3,}(용\s*역|사업)\s*", target.text) if key == "_title" else None
+                    if blank_word:  # '입 찰 건 명 |        용역'(12/23 이행각서) — 빈칸만 공고명으로(칸 안 조판 부호는 그대로)
+                        word = r"용\s*역" if blank_word.group(1).startswith("용") else "사업"
+                        head = _mark(_title_before(value, word)) + " "
+                        edits.append((target, None, _sub_t(xml[target.start:target.end], r"^[ \u3000]{3,}", lambda mm, h=head: h)))
+                        rep.filled.append(f"{_sq(c.text)} → {value[:40]}")
+                        continue
                     seal = _sq(target.text)
                     ref = _REF_SLOT.search(xml[target.start:target.end])
                     # 기관 이름 없는 '제2026-   호'는 이름표에 '번호'가 없는 칸('입찰(제안) 공고' — 11/18)만 — '…공고번호 | 제 2026 - 호'는 11/04대로 나라장터 번호
@@ -5116,6 +5203,8 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
             xml = _fill_bond(xml, basis, rep, title)
             xml = _fill_notice_no_para(xml, no_text, rep, notice_no)
             xml = _plain_title(xml, title)
+            if not sign_only:
+                xml = _fill_quoted_title(xml, title, rep)
             xml = _fill_label_paragraphs(xml, vault, rep, chars, sign_only)
             xml = _fill_pledge_signer(xml, vault, rep)
             xml = _move_overflow_values(xml, chars, rep)

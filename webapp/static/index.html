@@ -1891,11 +1891,25 @@ table.bidders { width: 100%; table-layout: fixed; border-collapse: collapse; fon
 .lead-table td:first-child a { font-weight: 600; color: inherit; }
 .lead-table td.tel { white-space: nowrap; }
 .lead-table tr.near td { background: var(--brand-tint); }
+.lead-table tr.lead-region td { background: var(--bg); font-family: var(--head); font-weight: 600; font-size: 14px; color: var(--ink-strong); padding: 8px 14px; }
+.lead-table tr.lead-region span { font-weight: 400; font-size: 12px; color: var(--muted); }
+.lead-table .notice-no { margin-left: 0; margin-right: 6px; }
+.lead-table .no-copy { font-size: 11px; line-height: 16px; padding: 0 6px; min-height: 0; }
+@media (min-width: 761px) { .lead-table th:first-child { width: 36%; } }
+.lead-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.lead-lab { min-width: 34px; font-size: 12px; color: var(--muted); }
+.lead-chip { font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; border-radius: 16px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); }
+.lead-chip b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lead-chip:hover { border-color: var(--brand); }
+.lead-chip.on { border-color: var(--brand); background: var(--brand-tint); color: var(--brand); font-weight: 600; }
+.lead-chip.on b { color: var(--brand); }
 @media (max-width: 760px) {
   .lead-table thead { display: none; }
   .lead-table, .lead-table tbody, .lead-table tr, .lead-table td { display: block; width: 100%; }
   .lead-table tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
   .lead-table td { border: 0; padding: 4px 12px; }
+  .lead-table td.tel:empty, .lead-table td.num:empty { display: none; }
+  .lead-table td.num { text-align: left; }
 }
 .award-name a { font-weight: 600; color: inherit; text-decoration: none; }
 .award-name a:hover { text-decoration: underline; }
@@ -3419,7 +3433,7 @@ function renderArch() {
 /**
  * 탭 '건축 발주처'(설계 용역 오른쪽, 12/23 사용자) — 가구 배치 컨설팅 영업용 관공서 건축공사·건축설계 낙찰 건 발주처 목록.
  * 공고가 아니라 끝난 낙찰 건이라 참가 판단 없음. 자료는 scripts/building_award_leads.py가 만든 엑셀 사본(/api/building-leads), 없으면 탭도 없음.
- * 필터 = 구분·지역(다른 탭 필터 대신), 순서 = 다산 인근 먼저 → 최근 개찰, 50건씩.
+ * 위에 구분·지역 칩(건수, 누르면 거름 — 12/23 사용자 '한 번에 잘 보이게'), 표는 지역 순(다산 인근 → 서울 … 세종)으로 묶고 지역 안은 최근 개찰 먼저, 50건씩.
  */
 const LEAD_CAT = "건축 발주처";
 const LEAD_PAGE = 50;
@@ -3428,40 +3442,55 @@ const LEAD_REGIONS = ["경기 · 다산 인근", "서울", "경기", "인천", "
 let leads = [], leadsAsked = false, leadLimit = LEAD_PAGE, leadKey = "";
 const leadView = () => filters.cat === LEAD_CAT && !prodView;
 const leadKindPass = (r, v) => v === "all" || r["구분"] === v || (v === "지역확인" && String(r["구분"]).endsWith(v));
+const leadRegionPass = (r, v) => v === "all" || r["지역"] === v;
 function renderLeads() {
-  const near = (r) => (r["지역"] === LEAD_REGIONS[0] ? 0 : 1);
   const found = leads.filter((r) => matchesLiveQuery({ title: r["공사·용역명"], demandInstitution: r["발주기관"], institution: r["발주 부서"], noticeNo: r["공고번호"] }));
-  $("filters").innerHTML = [
-    dropdown("leadKind", "구분", [["all", "전체", found.length], ...LEAD_KINDS.map(([v, label]) => [v, label, found.filter((r) => leadKindPass(r, v)).length])]),
-    dropdown("leadRegion", "지역", [["all", "전체", found.length], ...LEAD_REGIONS.map((v) => [v, v, found.filter((r) => r["지역"] === v).length])]),
-  ].join("");
+  $("filters").innerHTML = "";
   $("activeFilters").hidden = true;
-  $("filterOpenN").textContent = String(["leadKind", "leadRegion"].filter((k) => filters[k] !== "all").length || "");
+  // 칩 건수는 다른 줄에서 고른 것 안에서 셈(이 지역의 설계가 몇 건인지 바로 보이게), 0건 칩은 안 보임
+  const chips = (key, name, opts, pass, other) => {
+    const base = found.filter(other);
+    const one = ([v, label]) => {
+      const n = base.filter((r) => pass(r, v)).length;
+      return v !== "all" && !n ? "" : `<button type="button" class="lead-chip ${filters[key] === v ? "on" : ""}" aria-pressed="${filters[key] === v}" data-lead="${key}" data-value="${esc(v)}">${esc(label)} <b>${num(n)}</b></button>`;
+    };
+    return `<div class="lead-chips" role="group" aria-label="${name}"><span class="lead-lab">${name}</span>${[["all", "전체"], ...opts].map(one).join("")}</div>`;
+  };
+  const bar = chips("leadKind", "구분", LEAD_KINDS, leadKindPass, (r) => leadRegionPass(r, filters.leadRegion)) +
+    chips("leadRegion", "지역", LEAD_REGIONS.map((v) => [v, v]), leadRegionPass, (r) => leadKindPass(r, filters.leadKind));
+  const at = (r) => { const i = LEAD_REGIONS.indexOf(r["지역"]); return i < 0 ? LEAD_REGIONS.length : i; };
   const list = found
-    .filter((r) => leadKindPass(r, filters.leadKind) && (filters.leadRegion === "all" || r["지역"] === filters.leadRegion))
-    .sort((a, b) => near(a) - near(b) || String(b["개찰일"]).localeCompare(String(a["개찰일"])));
+    .filter((r) => leadKindPass(r, filters.leadKind) && leadRegionPass(r, filters.leadRegion))
+    .sort((a, b) => at(a) - at(b) || String(b["개찰일"]).localeCompare(String(a["개찰일"])));
   const key = [filters.leadKind, filters.leadRegion, $("liveQ").value].join("|");
   if (key !== leadKey) [leadKey, leadLimit] = [key, LEAD_PAGE];
+  const perRegion = {};
+  for (const r of list) perRegion[r["지역"]] = (perRegion[r["지역"]] || 0) + 1;
+  let last = null;
   const row = (r) => {
     const [no, ord] = String(r["공고번호"] || "").split("-");
     const name = no ? `<a href="https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=${esc(no)}&bidPbancOrd=${esc(ord || "000")}" target="_blank" rel="noopener">${esc(r["공사·용역명"])}</a>` : esc(r["공사·용역명"]);
-    const sub = [r["지역"], r["건물 용도"], (LEAD_KINDS.find(([v]) => leadKindPass(r, v)) || [])[1], `개찰 ${String(r["개찰일"] || "").slice(0, 10)}`, r["추정가격(원)"] ? `${num(r["추정가격(원)"])}원` : ""].filter(Boolean).map(esc).join(" · ");
-    const person = [r["계약 담당자"], r["계약 담당 전화"]].filter(Boolean).map(esc).join(" ");
-    return `<tr class="${near(r) ? "" : "near"}"><td>${name}<div class="sub">${sub}</div>${r["참고 사항"] ? `<div class="sub">${esc(r["참고 사항"])}</div>` : ""}</td>` +
-      `<td>${esc(r["발주기관"] || "")}<div class="sub">${esc(r["발주 부서"] || "")}</div></td>` +
-      `<td class="tel">${esc(r["부서 전화"] || "")}${person ? `<div class="sub">계약 ${person}</div>` : ""}</td><td>${esc(r["1순위 업체"] || "")}</td></tr>`;
+    const sub = [`개찰 ${String(r["개찰일"] || "").slice(0, 10)}`, r["건물 용도"], filters.leadKind === "all" ? (LEAD_KINDS.find(([v]) => leadKindPass(r, v)) || [])[1] : ""].filter(Boolean).map(esc).join(" · ");
+    const head = r["지역"] !== last ? `<tr class="lead-region"><td colspan="6">${esc(r["지역"])} <span>${num(perRegion[r["지역"]])}건</span></td></tr>` : "";
+    last = r["지역"];
+    return head + `<tr class="${r["지역"] === LEAD_REGIONS[0] ? "near" : ""}"><td>${name}<div class="sub">${noticeNoTag(r["공고번호"])} ${sub}</div>${r["참고 사항"] ? `<div class="sub">${esc(r["참고 사항"])}</div>` : ""}</td>` +
+      `<td class="num">${r["추정가격(원)"] ? `${num(r["추정가격(원)"])}원` : ""}</td><td>${esc(r["발주기관"] || "")}<div class="sub">${esc(r["발주 부서"] || "")}</div></td>` +
+      `<td class="tel">${esc(r["부서 전화"] || "")}</td>` +
+      `<td class="tel">${esc(r["계약 담당자"] || "")}<div class="sub">${esc(r["계약 담당 전화"] || "")}</div></td><td>${esc(r["1순위 업체"] || "")}</td></tr>`;
   };
   const more = list.length - leadLimit;
-  $("liveResults").innerHTML = list.length
-    ? `<div class="group" id="grpLead"><div class="group-head"><h2>${LEAD_CAT} <span class="group-n">${num(list.length)}건</span></h2></div>` +
-      `<div class="scroll"><table class="lead-table"><thead><tr><th>공사·용역</th><th>발주기관 · 부서</th><th>전화</th><th>1순위 업체</th></tr></thead>` +
-      `<tbody>${list.slice(0, leadLimit).map(row).join("")}</tbody></table></div>` +
-      (more > 0 ? `<button type="button" class="ex-more" id="leadMore">${num(Math.min(more, LEAD_PAGE))}건 더 보기 (남은 ${num(more)}건)</button>` : "") + "</div>"
-    : '<div class="empty">이 조건에 맞는 발주처가 없습니다.</div>';
+  $("liveResults").innerHTML = `<div class="group" id="grpLead"><div class="group-head"><h2>${LEAD_CAT} <span class="group-n">${num(list.length)}건</span></h2></div>${bar}` +
+    (list.length
+      ? `<div class="scroll"><table class="lead-table"><thead><tr><th>공사·용역</th><th class="num">추정가격</th><th>발주기관 · 부서</th><th>부서 전화</th><th>계약 담당</th><th>1순위 업체</th></tr></thead>` +
+        `<tbody>${list.slice(0, leadLimit).map(row).join("")}</tbody></table></div>` +
+        (more > 0 ? `<button type="button" class="ex-more" id="leadMore">${num(Math.min(more, LEAD_PAGE))}건 더 보기 (남은 ${num(more)}건)</button>` : "")
+      : '<div class="empty">이 조건에 맞는 발주처가 없습니다.</div>') + "</div>";
 }
 $("liveResults").addEventListener("click", (ev) => {
-  if (!ev.target.closest("#leadMore")) return;
-  leadLimit += LEAD_PAGE;
+  const chip = ev.target.closest("[data-lead]");
+  if (chip) filters[chip.dataset.lead] = chip.dataset.value;
+  else if (ev.target.closest("#leadMore")) leadLimit += LEAD_PAGE;
+  else return;
   renderLeads();
 });
 
@@ -3569,7 +3598,8 @@ function applyFilters() {
   // 첨부로 뺀 공고는 '제외된 공고' 탭으로 간다 — 탭을 다시 열 때 새로 받게 비운다
   if (offKeyOf() !== lastOffKey) exData = null;
   lastOffKey = offKeyOf();
-  $("liveSort").closest(".sort-box").style.visibility = leadView() ? "hidden" : "";  // 공고 정렬이라 '건축 발주처'에선 안 씀(자리는 둠 — '세부품명 공고' 칩 폭이 이 칸에 맞춰짐)
+  // 공고 정렬·필터라 '건축 발주처'에선 안 씀(자리는 둠 — '세부품명 공고' 칩 폭이 이 칸들에 맞춰짐), 구분·지역은 목록 위 칩으로
+  for (const el of [$("liveSort").closest(".sort-box"), $("filterOpen")]) el.style.visibility = leadView() ? "hidden" : "";
   // '사전규격 포함'을 끄면 사전규격은 목록·건수에서 모두 뺀다
   if (!includePre() && filters.cat === "사전규격") filters.cat = "all";
   const listed = lastItems.filter((n) => includePre() || n.sourceType !== "사전규격");

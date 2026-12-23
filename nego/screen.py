@@ -46,6 +46,29 @@ _DESIGN_SERVICE_VARIANT_RE = re.compile(r"공사(?:기본및실시|기본[·ㆍ.
 _DESIGN_GAP_RE = re.compile(r"디자인.*용역")
 
 
+# 사전규격과 거기서 이어진 본공고의 관심 키워드는 두 조각 사이에 정해 둔 낱말(1~2개)이 껴도 맞음(2026-12-23 사용자 —
+# '전시영상콘텐츠'·'역사문화관'). 띄어쓰기를 지우지 않은 공고명에서 봄. 뒤 조각이 '관'이면 '관광·관리·관련'처럼 다른 낱말은 뺌.
+_LOOSE_SEP = r"[\s·ㆍ‧•,/]*"
+_NOT_HALL = r"(?!광|리(?!모델|뉴)|련|람객|계|제(?!작)|점|내(?!부)|심|측|세|할|한|악|절|찰|급|로)"
+_LINKED_PRESPEC_RE = re.compile(r"R\d{2}BD\d+")
+
+
+def _from_prespec(notice: Notice) -> bool:
+    """사전규격이거나, 나라장터가 사전규격 번호(bfSpecRgstNo)를 적어 준 본공고."""
+    return notice.kind == "사전규격" or bool(
+        _LINKED_PRESPEC_RE.fullmatch(str((notice.raw or {}).get("bfSpecRgstNo") or "").strip()))
+
+
+def _loose_hit(title: str | None, parts: list[str], fillers: list[str]) -> bool:
+    if len(parts) != 2 or not fillers:
+        return False
+    head, tail = (re.escape(x) for x in parts)
+    between = "(?:" + "|".join(re.escape(x) for x in fillers) + ")"
+    after = _NOT_HALL if parts[1] == "관" else ""
+    pattern = f"{head}{_LOOSE_SEP}(?:{between}{_LOOSE_SEP}){{1,2}}{tail}{after}"
+    return re.search(pattern, title or "") is not None
+
+
 def _canonical_title(text: str | None) -> str:
     return _DESIGN_SERVICE_VARIANT_RE.sub("공사설계용역", _squash(text))
 
@@ -65,6 +88,9 @@ class ScreenConfig:
     # 관심 키워드를 이 업무(공사·물품·용역) 공고에서만 셈 — {"통신": ["공사"]}(2026-11-23 판단 기록 26건: '통신' 참가 3건은 모두 공사,
     # 물품·용역의 '통신'은 장비·실험실·배부 등 불참). 비면 모든 업무
     keyword_work_types: dict[str, list[str]] = field(default_factory=dict)
+    # 사전규격·이어진 본공고에서만 사이 낱말을 허용할 키워드 {"체험관": ["체험", "관"]}와 그 낱말(keywords.json, 비면 꺼짐)
+    loose_keywords: dict[str, list[str]] = field(default_factory=dict)
+    loose_fillers: list[str] = field(default_factory=list)
     # '보유 면허' 경로(키워드 없이 공사 면허로 수집)를 이 업무 공고에서만 — ["공사"](2026-11-23: 보유 면허로 들어온 12건이 모두 불참,
     # 그중 11건이 정보통신공사업을 요구하는 물품·용역의 장비 납품·유지보수). 비면 모든 업무(11/12 처음 규칙)
     license_work_types: list[str] = field(default_factory=list)
@@ -154,12 +180,16 @@ def _skipped(word: str, notice: Notice, skip_when: dict[str, list[str]] | None,
 
 
 def _match_keywords(notice: Notice, keywords: list[str], skip_when: dict[str, list[str]] | None = None,
-                    work_types: dict[str, list[str]] | None = None) -> list[str]:
+                    work_types: dict[str, list[str]] | None = None, loose: dict[str, list[str]] | None = None,
+                    fillers: list[str] | None = None) -> list[str]:
     title = _canonical_title(notice.title)
     if "디자인용역" not in title and _DESIGN_GAP_RE.search(title):
         title += "|디자인용역|"
     haystack = title + _squash(notice.product_class_name)
-    return [w for w in keywords if _squash(w) and _squash(w) in haystack and not _skipped(w, notice, skip_when, work_types)]
+    loose = loose if loose and _from_prespec(notice) else {}
+    return [w for w in keywords if _squash(w)
+            and (_squash(w) in haystack or _loose_hit(notice.title, loose.get(w, []), fillers or []))
+            and not _skipped(w, notice, skip_when, work_types)]
 
 
 OVERSEAS_CONFIG = Path(__file__).resolve().parent.parent / "config" / "overseas.json"
@@ -349,7 +379,8 @@ def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
                 design.matched_industry_codes = result.matched_industry_codes
             return design
         return result
-    if excluded_word and config.review_conflicts and _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types):
+    if excluded_word and config.review_conflicts and _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types,
+                                                                  config.loose_keywords, config.loose_fillers):
         # 관심 키워드도 있다 — 제외하지 않고 아래 해외 조건만 거친 뒤 "검토 필요"로 둔다.
         # (품명코드 일치만으로 올리는 건 2026-10-01 넣었다가 사용자 결정으로 뺌 — 관심 키워드가 있을 때만.)
         result = screen(notice, replace(config, exclude_keywords=[], review_conflicts=False))
@@ -377,7 +408,8 @@ def screen(notice: Notice, config: ScreenConfig) -> ScreenResult:
         )
 
     product_hits, industry_hits = _match_codes(notice, config)
-    keyword_hits = _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types)
+    keyword_hits = _match_keywords(notice, config.keywords, config.keyword_skip_when, config.keyword_work_types,
+                                   config.loose_keywords, config.loose_fillers)
 
     # 업종코드 단독 매칭은 결과에 포함하지 않는다 (기존 정책). 단, 몽골 해외관은
     # 키워드·코드가 하나도 안 맞아도 조용히 빼지 않는다 — 플래그를 달아 사람이

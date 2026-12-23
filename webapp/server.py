@@ -537,6 +537,12 @@ def make_handler(app: App):
                 if res is not None and res.headers.get("Content-Type", "").startswith("image/"):
                     return self._send(200, res.content, res.headers["Content-Type"])
                 return self._error(HTTPStatus.NOT_FOUND, "사진이 없습니다")
+            if url.path == "/api/building-leads":  # '건축 발주처' 탭(12/23) — scripts/building_award_leads.py가 NAS data/에 둔 사본, 서버 PC는 NAS 것
+                got = app.store.path.parent / "building_leads.json"
+                if got.exists():
+                    return self._send(200, got.read_bytes(), "application/json; charset=utf-8")
+                res = self._remote_get("/api/building-leads") if app.team_remote else None
+                return self._send(200, res.content, "application/json; charset=utf-8") if res is not None else self._json({"rows": []})
             if url.path == "/api/meta":
                 years: dict[str, int] = {}
                 for p in app.past.projects:

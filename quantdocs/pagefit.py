@@ -7,7 +7,7 @@
   - 제목만 남을 때: 표는 그대로 두고 쪽에서 나뉘게 — 제목 아래에서 표가 시작해 넘치는 부분만 다음 쪽으로 이어지고,
     다음 서식은 원래대로 새 쪽에서(사용자 결정). 나눌 수 없는 표(표지·4cm 미만)면 아래 순서로.
   - 끝 1~2줄 넘침: ① 잇단 빈 문단(묶음마다 하나는 남김) ② 표에서 글보다 칸이 큰 줄(여유) ③ 남은 빈 문단 — 모두 넘친 만큼만
-    (12/23 사용자 — 빈 줄을 다 빼 '남원시장 귀하'가 위로 올라옴). 끝까지 안 맞으면 빼거나 줄인 것은 되돌림.
+    (12/23 사용자 — 빈 줄을 다 빼 '남원시장 귀하'가 위로 올라옴). 끝까지 안 맞으면 뺀 빈 줄은 되돌림.
 쪽 가늠은 한글 없이 python-hwpx(`hwpx.layout.pages.estimate_pages`)로 — 필암서원 통합서식을 가늠하면 실제 한글 화면과 같은
 자리(2쪽 한 줄·3쪽 제목만)에서 쪽이 넘어간다. 라이브러리가 없거나 가늠을 못 하는 문서면 아무것도 바꾸지 않는다.
 종이·쪽 기준 위치에 고정된 그림(봉투 예시 날인 원·조직도 선)이 있는 서식은 글을 옮기면 그림과 어긋나서 손대지 않는다.
@@ -220,7 +220,7 @@ def _replace_table(seg: str, new_tbl: str) -> str:
 
 
 def _trim_blanks(paras: list[str], start: int, need: int, chars: _Chars, singles: bool) -> list[str] | None:
-    """빈 문단을 높이 합이 need에 닿을 만큼만 뺌 — 긴 묶음의 뒤에서부터, singles가 아니면 묶음마다 하나는 남김. 뺄 것이 없으면 None."""
+    """빈 문단을 need 높이만큼(적어도 하나) 뺌 — 긴 묶음의 뒤에서부터, singles가 아니면 묶음마다 하나는 남김. 뺄 것이 없으면 None."""
     runs: list[list[int]] = []
     for k in range(start, len(paras)):
         if _blank_para(paras[k]) and "secPr" not in paras[k] and (singles or _blank_para(paras[k - 1])):
@@ -230,10 +230,11 @@ def _trim_blanks(paras: list[str], start: int, need: int, chars: _Chars, singles
                 runs.append([k])
     drop: set[int] = set()
     for k in (k for run in sorted(runs, key=lambda r: (-len(r), -r[0])) for k in reversed(run)):
-        if need <= 0:
+        high = _para_need(paras[k], 1 << 30, chars)[0]
+        if drop and need < high // 2:  # 반 줄이 안 되게 남으면 더 안 뺌 — 모자라면 다시 가늠해 하나 더
             break
         drop.add(k)
-        need -= _para_need(paras[k], 1 << 30, chars)[0]
+        need -= high
     return [p for k, p in enumerate(paras) if k not in drop] if drop else None
 
 

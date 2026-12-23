@@ -6394,8 +6394,8 @@ def test_pagefit_takes_only_as_many_blank_lines_as_overflow(tmp_path, monkeypatc
         xml = zipfile.ZipFile(path).read("Contents/section0.xml").decode()
         return re.findall(r"<hp:t>(.*?)</hp:t>", xml)
 
-    got = after(11)  # 한 문단 넘침 — 빈 줄 몇 개만(쓴 높이 6mm = 빈 줄 둘), 나머지 빈 줄은 그대로
-    assert got[-1] == "남원시장 귀하" and got.count("") == texts.count("") - 2, got
+    got = after(11)  # 한 문단 넘침 — 빈 줄 하나만
+    assert got[-1] == "남원시장 귀하" and got.count("") == texts.count("") - 1, got
     got = after(8)  # 더 많이 넘치면 더 빼되 들어갈 만큼만
     assert len(got) <= 8 and got.count("") >= 2, got
     assert after(3) == texts  # 빈 줄을 다 빼도 안 들어가면 그대로

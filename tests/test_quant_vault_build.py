@@ -6494,6 +6494,25 @@ def test_address_contact_line_same_however_split(tmp_path: Path):
             assert filled([line[:i], line[i:]]) == whole, (line[:i], line[i:])
 
 
+def test_project_name_blanks_in_quotes_and_oath_table(tmp_path: Path):
+    """12/23 사용자(영산포 서약서·이행각서·보안각서·동의서): '『   용역』'·'｢   ｣ 용역' 빈칸과 '입찰건명 | ___ 용역'·'입찰공고번호 | 2026- 호'.
+    실적증명서의 그 자리는 과거 실적 이름이라 비움. 글 조각이 나뉘어도 같음."""
+    from quantdocs.fill import fill_hwpx
+
+    para = lambda *parts: '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{x}</hp:t></hp:run>' for x in parts) + "</hp:p>"
+    gap = " " * 12
+    body = (para("추진하는 『" + gap, "용역", "』 입찰") + para("조합의 ｢" + gap + "｣ 용역 제안")
+            + _tbl([[_c(0, 0, "입찰공고번호"), _c(1, 0, "   2026- 호")], [_c(0, 1, "입 찰 건 명"), _c(1, 1, gap + "용역")]])
+            + para("『" + gap + "사업자』 안내") + para("【서식 제9호】") + para("용역 실적증명서") + para("위 「" + gap + "용역」"))
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}),
+              title="가상 조성 용역 ", g2b_no="R26BK00000000-000")
+    out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    text = [re.sub("<[^>]+>|[\ue000-\uf8ff]", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", out, re.S)]
+    assert "추진하는 『가상 조성 용역』 입찰" in text and "조합의 ｢가상 조성｣ 용역 제안" in text, text
+    assert "R26BK00000000-000" in text and "가상 조성 용역" in text, text
+    assert "『" + gap + "사업자』 안내" in text and "위 「" + gap + "용역」" in text, text
+
+
 def test_edit_t_keeps_pieces_and_tabs():
     """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
     from quantdocs.fill import _edit_t, _sub_t

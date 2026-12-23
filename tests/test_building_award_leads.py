@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason, resolve_depts  # noqa: E402
 
 
 def test_building_filter():
@@ -94,6 +94,7 @@ def test_tidy_tel():
     assert tidy_tel("02–500-1257") == "02-500-1257"
     assert tidy_tel("02590", "02") == ""  # 자릿수가 모자란 값
     assert tidy_tel("***********") == "***********"
+    assert tidy_tel("043*830*3557") == "043-830-3557"
 
 
 def test_region_whole_words():
@@ -142,6 +143,17 @@ def test_fix_places(tmp_path):
     assert fix_places(rows, tmp_path) == 1  # C3는 지역 밖
     assert [(r["지역"], r["순위"], r["공사현장"][:7]) for r in rows] == [("충남", 3, "충청남도 보령"), ("경기 · 다산 인근", 0, "경기도 양주시"), ("경기", 1, "경기도 시흥시")]
     assert sigungu_of({**rows[0], "발주기관(수요기관)": "서울특별시교육청", "공고기관": "", "공사·용역명": "대천임해교육원", "비고": ""}, tmp_path) == "보령"
+
+
+def test_resolve_depts_web(tmp_path):
+    import json
+    (tmp_path / "text").mkdir()
+    (tmp_path / "dept_web.json").write_text(json.dumps({"D1-000": {"status": "누리집", "dept": "아동보육과", "phone": "031-123-4567",
+                                                                   "quote": "아동보육과 보육시설팀 031-123-4567"}}, ensure_ascii=False), encoding="utf-8")
+    rows = [{"공고번호": f"D{i}-000", "발주 부서": "", "_ref": ""} for i in (1, 2)]
+    resolve_depts(rows, tmp_path)
+    assert [(r["발주 부서"], r["부서 출처"]) for r in rows] == [("아동보육과 (☎ 031-123-4567)", "기관 누리집"), ("없음", "")]
+    assert no_tel_reason(rows[1], rows[1]["발주 부서"]) == "공고서 없음"
 
 
 def test_sigungu_of(tmp_path):

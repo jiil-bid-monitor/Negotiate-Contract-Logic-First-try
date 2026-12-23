@@ -33,6 +33,24 @@
 
 - 화면·일정 창·리포트의 이름은 '투찰 개시'(예전 저장 결과는 `mview.item`이 바꿔 내줌). 일정 창에서 굵은 줄은 자격등록 마감 대신 투찰 개시(없는 공고는 기준 마감). D-day·정렬·마감 판정은 그대로. 서버 코드 바뀜 — 웹앱 다시 켜기.
 
+## 2026-12-23 — '과업 범위로 수집'한 나라장터 밖 공고도 공고문 자격 판정 (브랜치 `claude/task-scope-outside-qual`, 사용자 결정 B안)
+
+- 계기: 국방 26-A-00부대 건설사업관리용역 A314·A338이 '자격 미확인' — 관심 키워드가 없어 제외됐다가 과업지시서 과업 범위의 '건축'으로
+  수집 공고 목록에 올라온 공고(DocScan `fromTask`)는 참가자격을 판정하지 않았음(나라장터 공고는 API 면허 정보라도 있음).
+- DocScan이 과업 범위가 맞은 나라장터 밖 공고는 본 수집과 같은 판정(`collect.task_judge` — `save_attachment_texts` → `drop_region_unmet`·
+  `drop_joint_forbidden_unmet`)으로 `judged`(카드 칸 + 빠지면 `excluded_reason`)를 `data/doc_products.json`에 남김. 화면(`mview`)은 판정 결과로 카드를 보이고,
+  빠질 공고는 제외된 공고 탭에 그 사유로. 예전 회차에서 이어 붙은 카드는 `DocScan.unjudged_external` → `Collector.recheck_targets`로 다음 회차에 다시 받음,
+  다시 받았는데 과업 범위 대상이 아니면(`seen`) `judged: {gone}`으로 그만 받음. 실제 두 공고로 확인: 감리업·소방공사감리업(·건축사사무소) 미보유 = 자격 미달,
+  공고문에 공동수급 줄이 없어 목록엔 남는 규칙(오늘 '건설사업관리' 무조건 제외라 다음 회차에 제외 탭으로). 시험 `OutsideTaskJudgeTest`·`test_task_scope_outside_notice_judged_like_collection`.
+  서버 코드 바뀜 — 서버 PC 웹앱 다시 켜기, NAS는 저절로.
+
+## 2026-12-23 — 수집 공고 '건축 발주처' 탭 (브랜치 `claude/building-leads-tab`, 사용자 요청)
+
+- '설계 용역' 오른쪽에 가구 배치 컨설팅 영업용 건축공사·건축설계 낙찰 건 발주처 목록(12/16 엑셀, 1,553건) — **(사용자) 입찰팀 모두 봐도 됨**(009 폴더는 4명만이었음).
+  끝난 낙찰 건이라 참가 판단 없음, 필터 = 구분(건축공사·학교 공사·건축설계·학교 설계·지역 확인)·지역, 순서 = 다산 인근 → 최근 개찰, 50건씩 '더 보기', 찾기 칸 같이 걸림, 공고명 = 나라장터 링크.
+- 자료 = `scripts/building_award_leads.py`(이 PC, 미커밋)가 엑셀과 함께 NAS 웹앱 `data/building_leads.json`에 사본(`--web`, `write_web`), 서버 PC는 NAS 것을 받아 씀(`/api/building-leads`). 파일이 없으면 탭도 안 보임.
+  목록을 다시 만들면 저절로 바뀜(웹앱 F5). 서버 코드 바뀜 — 웹앱 다시 켜기.
+
 ## 2026-12-23 — 카드 날짜 = 투찰 시작 (브랜치 `claude/focused-keller-2nub9p`, 사용자 결정)
 
 - 수집 공고·검토필요·제외된 공고 카드에 대표로 보이는 일시 = **투찰 시작**(없는 공고는 예전처럼 기준 마감). **D-day·마감순 정렬·마감 지난 판정은 기준 마감 그대로**(사용자 선택),

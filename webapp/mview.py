@@ -189,6 +189,12 @@ def held_products(held_raw: dict[str, Any]) -> list[dict[str, str]]:
             for p in (held_raw or {}).get("heldProducts", []) or [] if p.get("code")]
 
 
+def _judged(task: dict[str, Any] | None) -> dict[str, Any]:
+    """과업 범위 공고의 공고문 자격 판정(webapp/docscan.py `judged`) — 카드 칸 + 빠지면 excluded_reason. 다시 받아 대상이 아니게 된 공고({'gone'})는 없음."""
+    judged = (task or {}).get("judged") or {}
+    return {} if judged.get("gone") else judged
+
+
 def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict[str, Any],
             doc_products: dict[str, list[str]] | None = None,
             doc_tasks: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
@@ -226,7 +232,10 @@ def notices(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dict
         stage, _ = stage_of(c.get("excluded_reason"))
         task = (doc_tasks or {}).get(no)
         if stage == "키워드·품목" and c.get("only_keyword_miss") and task:
-            items.append({**item(c, names), "fromTask": task})
+            judged = _judged(task)
+            if judged.get("excluded_reason"):  # 공고문 자격까지 보니 빠질 공고(12/23) — 제외된 공고 탭에(excluded)
+                continue
+            items.append({**item({**c, **judged}, names), "fromTask": {k: v for k, v in task.items() if k != "judged"}})
             continue
         doc_codes = [p for p in (doc_products or {}).get(no) or [] if p in names]
         if stage == "키워드·품목" and c.get("only_keyword_miss") and doc_codes:
@@ -284,9 +293,14 @@ def excluded(run: dict[str, Any] | None, promoted: dict[str, Any], held_raw: dic
     payload = run
     # 키워드·품목 단계는 다른 조건은 모두 통과한 공고(only_keyword_miss)만 '세부품명 미달'로 싣는다 — 다른 조건에도 걸린
     # 미매칭은 수천 건이라 싣지 않는다(2026-10-20 팀원 레포 10/19 이식, 기본 '전체' 보기에 함께)
-    rows = [item(c, names) for c in payload.get("rejected") or [] if c.get("notice_no") not in promoted]
+    tasks = doc_tasks or {}
+    # 과업 범위로 올라왔다가 공고문 자격까지 보고 빠진 나라장터 밖 공고는 그 사유로(12/23)
+    dropped = {no: j for no, t in tasks.items() if (j := _judged(t)).get("excluded_reason")}
+    rows = [item({**c, **dropped[c["notice_no"]]} if c.get("notice_no") in dropped and c.get("only_keyword_miss")
+                 and stage_of(c.get("excluded_reason"))[0] == "키워드·품목" else c, names)
+            for c in payload.get("rejected") or [] if c.get("notice_no") not in promoted]
     keep = {c.get("notice_no") for c in payload.get("rejected") or []
-            if c.get("only_keyword_miss") and c.get("notice_no") not in (doc_tasks or {})}
+            if c.get("only_keyword_miss") and c.get("notice_no") not in tasks}
     rows = [r for r in rows if r["excludedAt"] not in HIDDEN_STAGES or (r["excludedAt"] == "키워드·품목" and r["noticeNo"] in keep)]
     by_stage: dict[str, int] = {}
     for r in rows:

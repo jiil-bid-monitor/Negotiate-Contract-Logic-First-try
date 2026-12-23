@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from webapp.collect import auto_due
+from webapp.collect import Collector, auto_due
 from webapp.mview import notices
 
 
@@ -184,6 +184,8 @@ def test_auto_step_starts_due_slot_one_company_at_a_time(tmp_path):
     from webapp.store import Store
 
     class Col:
+        docscan, recheck_targets = None, Collector.recheck_targets
+
         def __init__(self, name, busy=False):
             self.company_name, self.busy, self.calls = name, busy, []
             self.store = Store(tmp_path / f"{name}.sqlite3")
@@ -269,6 +271,7 @@ def test_unknown_external_notices_rechecked(tmp_path, monkeypatch):
 
     class Col:
         company_name = "지일"
+        docscan, recheck_targets = None, Collector.recheck_targets
 
         def __init__(self):
             self.store, self.calls = Store(tmp_path / "s.sqlite3"), []

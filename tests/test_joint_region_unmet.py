@@ -125,3 +125,30 @@ class D2bJointFromNoticeTest(unittest.TestCase):
         stats = RunStats(screened_in=1, candidates=1)
         self.assertEqual(drop_region_unmet([c], stats), [])
         self.assertIn("공동수급 불허", c.excluded_reason)
+
+    def test_task_scope_outside_notice_judged_like_collection(self):
+        """(12/23) 과업 범위로 올라온 국방 공고도 본 수집과 같은 판정 — 공고문을 읽어 빠질 사유까지(webapp.collect.task_judge)."""
+        import json
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from nego import attachments
+        from nego.models import Notice
+        from webapp import collect
+
+        c = cand()
+        c.notice = Notice(work_type="공사", notice_no="2026UMM20182026-21952", notice_ord="001", title="26-A-00부대 통신공사(1466)",
+                          source="국방전자조달")
+        c.qualification = qualify.QualificationResult(total_groups=0, missing_groups=[], passes=True, checked=False)
+        c.is_candidate, c.excluded_reason = False, "미매칭 (키워드·품명코드 모두 불일치)"
+        doc = attachments.AttachmentText(seq="d2b1", file_name="입찰공고문.hwpx", url="", ext="hwpx", text=D2B_NOTICE)
+        held = json.loads((Path(__file__).resolve().parent.parent / "config/held_qualifications.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            config = SimpleNamespace(output_dir=Path(tmp), held_raw=held, code_names={})
+            judge = collect.task_judge(config, {c.notice.notice_no: c}, None, None, None)
+            with mock.patch.object(attachments, "collect_notice_attachment_texts", return_value=[doc]), \
+                    mock.patch.object(collect, "serialize", side_effect=lambda cand, *a: {"qualification": {"checked": True}}):
+                out = judge(c.notice, None)
+            self.assertIsNone(judge(Notice(work_type="공사", notice_no="X", notice_ord="000", title=""), None))
+        self.assertEqual(out["qualification"], {"checked": True})
+        self.assertIn("공동수급 불허", out["excluded_reason"])

@@ -296,6 +296,9 @@ def test_unknown_external_notices_rechecked(tmp_path, monkeypatch):
     assert [n.notice_no for n in got] == ["E1"]  # 찾는 공고만, 이미 받은 공고는 다시 안 찾음
     assert asked == [(datetime(2026, 12, 15), datetime(2026, 12, 21))]  # 가장 이른 게시일부터 이번 기간 앞까지
     assert pipeline._recheck_external(ApiConfig(service_key="k"), {"E1": "2026-12-15"}, datetime(2026, 12, 21), {"E1"}) == []
+    # 게시일을 모르는 공고가 있으면 14일 전부터 — 날짜 있는 공고에 맞춰 범위를 좁히면 그 공고가 빠졌음(12/23 A314)
+    pipeline._recheck_external(ApiConfig(service_key="k"), {"E1": "2026-12-15", "E7": ""}, datetime(2026, 12, 21), set())
+    assert asked[-1] == (datetime(2026, 12, 7), datetime(2026, 12, 21))
 
 
 def test_button_collect_also_rechecks_unknown_external(tmp_path, monkeypatch):

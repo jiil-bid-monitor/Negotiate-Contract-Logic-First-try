@@ -333,6 +333,7 @@ jobs:
         env:
           NARA_SERVICE_KEY: ${{ secrets.NARA_SERVICE_KEY }}
           D2B_SERVICE_KEY: ${{ secrets.D2B_SERVICE_KEY }}  # 국방전자조달 API 활용신청한 키(없으면 NARA_SERVICE_KEY)
+          EXTSITES_SKIP: 한국전력공사  # 한전 사이트가 해외 연결을 막아 늘 시간 초과 — 한전 공고는 웹앱에서만(12/23 사용자 결정)
           # GitHub 서버(미국)→나라장터 접속이 가끔 1~2분 끊긴다(10/22 09:01~09:03 실측 — 1·2·4·8초 간격 5번이 2분 반 만에 다 소진).
           # 요청마다 10·10·30·70초 간격으로 5번 시도(접속 대기 30초씩 포함 약 4~5분) — 그래도 안 되면 1분 뒤 새 Run(다른 서버일 수 있음)으로
           # 넘어가는 게 같은 서버에서 오래 두드리는 것보다 낫다(2026-10-22 사용자 결정). 사내 웹앱은 기본값(1초부터 2배씩) 그대로.
@@ -398,6 +399,7 @@ jobs:
         env:
           NARA_SERVICE_KEY: ${{ secrets.NARA_SERVICE_KEY }}
           D2B_SERVICE_KEY: ${{ secrets.D2B_SERVICE_KEY }}  # 국방전자조달 API 활용신청한 키(없으면 NARA_SERVICE_KEY)
+          EXTSITES_SKIP: 한국전력공사
           API_RETRY_DELAYS: "10,10,30,70"
           LOOKBACK_DAYS: ${{ steps.mode.outputs.days }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

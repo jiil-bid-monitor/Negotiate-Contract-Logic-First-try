@@ -243,7 +243,11 @@ def collect(api: ApiConfig, begin: datetime, end: datetime) -> tuple[list[Notice
     counts: dict[str, int] = {}
     errors: dict[str, str] = {}
     jobs = ((D2B, lambda: fetch_d2b(api, begin, end)), (KEPCO, lambda: fetch_kepco(begin, end)), (KWATER, lambda: fetch_kwater(begin, end)))
+    # 한전은 해외 서버 연결을 막아 GitHub Actions(미국)에선 늘 시간 초과(12/17~12/23 매번) — 그 실행만 EXTSITES_SKIP으로 뺀다
+    skip = {s.strip() for s in os.environ.get("EXTSITES_SKIP", "").split(",") if s.strip()}
     for name, job in jobs:
+        if name in skip:
+            continue
         try:
             got = job()
         except (ApiError, requests.RequestException, RuntimeError, ValueError, KeyError) as err:

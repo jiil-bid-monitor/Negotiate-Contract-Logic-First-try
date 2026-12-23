@@ -1522,6 +1522,45 @@ def _multi_labels(text: str) -> list[tuple[str, str]] | None:
     return list(zip(labels, keys))
 
 
+def _keep_next_column(seg: str, multi: list[tuple[str, str]], vault, chars: "_Chars | None", line_w: int | None) -> str | None:
+    """'주 소 : (빈칸·탭) 연 락 처 :' 줄 — '연 락 처'를 원래 가로 자리에 두고 주소는 그 앞까지, 넘는 만큼은 값 시작 자리의 다음 문단으로
+    (12/23 사용자 — 긴 주소 뒤에 탭이 그대로 남아 '연 락 처'가 다음 줄로 밀림). 글자는 줄이지 않음. 이 모양이 아니거나 너비를 모르면 None."""
+    value = _value("주소", vault)
+    open_m = re.match(r'<([\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"[^>]*>', seg)
+    colon = _colon_cut(seg)
+    label = re.compile(r"연(?:\s|<[^<>]*>)*락(?:\s|<[^<>]*>)*처").search(seg, colon or 0)
+    if [k for _, k in multi] != ["주소", "_skip"] or not (value and chars and line_w and open_m and colon and label):
+        return None
+    prefix = seg[open_m.end():colon]
+    blank = _blank_prefix(prefix, chars)
+    if blank is None:
+        return None
+    pw, cur = _prefix_width(prefix, chars)
+    column = _prefix_width(seg[open_m.end():label.start()], chars)[0]  # 채우기 전 '연 락 처' 시작 자리
+    h, sw = max(chars.height(cur), FILL_HEIGHT), chars.char_width(cur, " ") or 1
+
+    def width(t: str) -> float:
+        return max(_cjk_width(t, h), sum(chars.char_width(cur, ch) for ch in t) * h / max(1, chars.height(cur)))
+    full = line_w - chars.margins(open_m.group(2))[1] - pw
+    lines, avail = [""], column - pw - 2 * sw  # 첫 줄은 '연 락 처' 앞까지(값 앞뒤 한 칸)
+    for word in value.split(" "):
+        test = f"{lines[-1]} {word}".strip()
+        if lines[-1] and width(test) > avail:
+            lines.append(word)
+            avail = full * 0.95
+        else:
+            lines[-1] = test
+    gap = max(1, round((column - pw - sw - width(lines[0])) / sw))
+    # 사이의 빈칸·탭은 걷어내고(태그는 그대로) 원래 자리만큼 빈칸
+    middle = "".join(x for x in re.split(r"(<[^>]+>)", seg[colon:label.start()])
+                     if x.startswith("<") and not re.match(r"<(?:[\w.-]+:)?(?:tab|fwSpace|nbSpace)\b", x))
+    first = seg[:colon] + " " + _mark(lines[0]) + " " * gap + middle + seg[label.start():]
+    ns = open_m.group(1) or ""
+    again = re.sub(r'\b(pageBreak|columnBreak)="1"', r'\1="0"', open_m.group(0))
+    rest = "".join(f"{again}{blank} {_mark(x)}</{ns}t></{ns}run></{ns}p>" for x in lines[1:])
+    return re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", first, flags=re.S) + rest
+
+
 def _fill_multi(seg: str, multi: list[tuple[str, str]], vault) -> tuple[str, list[str]]:
     """_multi_labels 줄의 이름표마다 쌍점 뒤에 값 — 빈칸 수는 값 길이만큼 줄여 줄 모양 유지."""
     todo = list(multi)
@@ -2012,6 +2051,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if multi and all(_value(k, vault) for _, k in multi if k != "_skip") and not any(k in multi_done for _, k in multi):
             seg, done = _fill_multi(xml[s:e], multi, vault)
             if done:
+                seg = _keep_next_column(xml[s:e], multi, vault, chars, _line_width(xml, s, cells)) or seg
                 multi_done.update(k for _, k in multi if k != "_skip")
                 edits.append((s, e, seg))
                 rep.filled.append("한 줄 이름표 → " + " · ".join(done))

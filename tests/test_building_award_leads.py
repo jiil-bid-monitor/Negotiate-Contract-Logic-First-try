@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, write_web  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, write_web, sigungu_of, no_tel_reason  # noqa: E402
 
 
 def test_building_filter():
@@ -131,3 +131,22 @@ def test_fix_regions(tmp_path):
     assert fix_regions(rows, tmp_path) == 1  # A2(진도)는 지역 밖이라 뺌, '주소'·'소재지가' 줄은 안 봄
     assert [(r["공고번호"], r["지역"], r["순위"]) for r in rows] == [("A1-000", "경기", 1), ("A3-000", "서울", 1), ("A4-000", "확인 필요", 9)]
     assert "안양시" in rows[0]["비고"]
+
+
+def test_sigungu_of(tmp_path):
+    (tmp_path / "text").mkdir()
+    (tmp_path / "text" / "B2.txt").write_text("주 소 : 서울특별시 서초구 반포대로 217\n1.2. 공사현장 : 서울 중구 청계천로 86", encoding="utf-8")
+    row = lambda no, region, site="", inst="": {"지역": region, "공고번호": f"{no}-000", "공사현장": site, "발주기관(수요기관)": inst,
+                                               "공고기관": "", "공사·용역명": "청사 리모델링", "비고": ""}
+    assert sigungu_of(row("B1", "서울", "서울특별시 성북구", "서울특별시교육청 서울특별시강동송파교육지원청"), tmp_path) == "성북구"
+    assert sigungu_of(row("B2", "서울", "서울특별시", "경찰청"), tmp_path) == "중구"  # 조달청 '주소' 줄(서초)은 안 봄
+    assert sigungu_of(row("B3", "경기 · 다산 인근", "", "경기도의정부교육청 녹양초등학교"), tmp_path) == "의정부"
+    assert sigungu_of(row("B4", "인천", "", "인천광역시 검단구"), tmp_path) == "검단구"
+    assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == ""
+
+
+def test_no_tel_reason():
+    assert no_tel_reason({"부서 근거": "공고서 첨부 없음(나라장터 첨부 0건)"}, "없음") == "공고서 없음"
+    assert no_tel_reason({}, "없음 · 계약 부서만 적힘") == "사업 부서 없음"
+    assert no_tel_reason({}, "후보: A과(☎ 02-1) / B과") == "후보 여럿(부서 칸에 번호)"
+    assert no_tel_reason({}, "청년아동과") == "공고서에 번호 없음"

@@ -11,6 +11,7 @@
 
 파일 이름을 bid_results*.jsonl로 하지 않는다 — 추천 사정률·웹앱이 그 이름을 읽는다.
 나라장터 개발계정은 서비스마다 하루 1,000번이고 자동 수집이 같은 인증키를 쓸 수 있어, 서비스마다 `--max-calls`(기본 300, 재시도 포함)에서 멈춘다.
+이 수는 실행마다 새로 세므로 하루 한 번, 17시 수집 뒤에 실행한다.
 """
 
 from __future__ import annotations
@@ -104,6 +105,10 @@ def pick(rows: list[dict], work: str) -> list[dict]:
                     "opened_at": str(row.get("opengDt") or ""),
                     "institution": str(row.get("dminsttNm") or row.get("ntceInsttNm") or ""),
                     "contract_method": str(row.get("cntrctCnclsMthdNm") or ""),
+                    # 비예가·단일예가는 예비가격 기초금액이 없을 수 있어 금액 칸도 남긴다(끝난 주는 다시 안 받음)
+                    "price_method": str(row.get("prearngPrceDcsnMthdNm") or ""),
+                    "est_price": str(row.get("presmptPrce") or ""),
+                    "budget": str(row.get("asignBdgtAmt") or row.get("bdgtAmt") or ""),
                     "cancelled": "취소" in str(row.get("ntceKindNm") or "")})
     return out
 
@@ -138,7 +143,7 @@ def collect_notices(client, out_dir: Path, begin: date, today: date, works: list
                 rows = client.fetch_all_pages(F.BID_NOTICE_BASE_URL, F.BID_NOTICE_OPERATIONS[work], params,
                                               f"공고 {work} {first}")
             except Budget:
-                return notes + ["공고 목록: 이번 호출 수를 다 씀 — 다시 실행하면 이어서 받음"]
+                return notes + ["공고 목록: 이번 호출 수를 다 씀 — 내일 다시 실행하면 이어서 받음"]
             except ApiError as err:
                 if isinstance(err, ApiResultError) and err.result_code == QUOTA_CODE:
                     return notes + ["공고 목록: 오늘 나라장터 호출 한도 — 내일 다시 실행"]
@@ -184,7 +189,7 @@ def collect_results(client, base_url: str, out_dir: Path, todo: list[dict], now:
             prices = client.fetch_all_pages(base_url, PRICE_OPS[work], params, f"예비가격 {no}")
             bidders = client.fetch_all_pages(base_url, F.OPENING_BIDDERS_OPERATION, params, f"참가업체 {no}")
         except Budget:
-            notes.append("개찰 결과: 이번 호출 수를 다 씀 — 다시 실행하면 이어서 받음")
+            notes.append("개찰 결과: 이번 호출 수를 다 씀 — 내일 다시 실행하면 이어서 받음")
             break
         except ApiError as err:
             if isinstance(err, ApiResultError) and err.result_code == QUOTA_CODE:

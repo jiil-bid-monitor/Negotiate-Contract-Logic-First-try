@@ -34,6 +34,8 @@ def test_pick_lowest_only_and_latest_order():
     picked = flb.pick(rows, "물품")
     assert [r["no"] for r in picked] == ["A", "E", "E"]
     assert [r["no"] for r in flb.latest_notices(picked)] == ["A"]
+    amounts = flb.pick([{**notice("F"), "prearngPrceDcsnMthdNm": "비예가", "presmptPrce": "100", "bdgtAmt": "110"}], "공사")[0]
+    assert (amounts["price_method"], amounts["est_price"], amounts["budget"]) == ("비예가", "100", "110")
 
 
 def test_notice_weeks_resume_and_retry_failed(tmp_path):

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 from nego.bidprice import BidResult
+from nego.bidcalc import is_lowest
 
 KST = timezone(timedelta(hours=9))
 RETRY_AFTER = timedelta(hours=1)   # '개찰 전'·'오류'로 남은 기록을 다시 받아 보는 간격
@@ -93,7 +94,7 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     own = res.get("own")
     others = [b for b in bidders if not b.get("own") and b.get("amount") is not None]
     # 최저가낙찰제(하한율 없음)는 하한선이 없고 예정가격 이하면 통과 — 가장 싼 금액을 선으로 어림하면 1위보다 싼 금액이 미달로 나옴(12/23)
-    lowest = "최저가" in str(entry.get("awardMethod") or "") and not float(entry.get("lowerRate") or 0) >= 50
+    lowest = is_lowest(entry.get("awardMethod") or "") and not float(entry.get("lowerRate") or 0) >= 50
     floor = None if lowest else floor_price(res.get("plannedPrice"), entry.get("lowerRate"), res.get("aValue") if res.get("aValue") is not None else entry.get("aValue"))
     if lowest:
         planned_at = res.get("plannedPrice")

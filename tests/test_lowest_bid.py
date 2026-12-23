@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from nego.bidcalc import is_lowest
 from webapp.bidlog import clean_entry
 from webapp.bidresult import effective_own, simulate
 
@@ -32,3 +33,9 @@ def test_other_methods_unchanged():
 
 def test_award_method_is_stored():
     assert clean_entry({"noticeNo": "R26BK01913835", "bid": 1, "awardMethod": "최저가낙찰제"})["awardMethod"] == "최저가낙찰제"
+
+
+def test_limited_lowest_price_is_not_lowest():
+    assert is_lowest("최저가낙찰제") and is_lowest("최 저 가 낙찰제-최저가낙찰자")
+    assert not is_lowest("제한적 최저가 낙찰제") and not is_lowest("적격심사제")
+    assert simulate(BIDDERS, {"awardMethod": "제한적최저가", "lowerRate": None}, RES, 150_000_000)["rank"] < 0

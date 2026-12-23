@@ -346,10 +346,12 @@
       if (d.found === false) { clearForm(); badNo(`공고번호 ${d.notice_no || no}를 나라장터에서 찾지 못했습니다. 공고번호를 확인해 다시 입력하세요`); return; }
       const text = (id, v) => { $(id).textContent = v || "-"; };
       LAST_NOTICE = { noticeNo: d.notice_no || no.replace(/-\d+$/, ""), noticeOrd: d.notice_ord || "", title: d.title || "",
-        institution: d.institution || "", workType: d.work_type || "", contractMethod: d.contract_method || "", awardMethod: d.award_method || "", openingAt: d.opening_at || "", closingAt: d.closing_at || "" };
+        institution: d.institution || "", workType: d.work_type || "", contractMethod: d.contract_method || "", awardMethod: [d.award_method, d.standard].filter((v) => v && v.includes("최저가"))[0] || d.award_method || "", openingAt: d.opening_at || "", closingAt: d.closing_at || "" };
       REC_BID_EDITED = false; recordMsg("");
       $("#cRecBid").value = ""; CURRENT = null;
-      LOWEST = !d.nego && /최저가/.test(`${d.award_method || ""} ${d.standard || ""}`);
+      // 제한적최저가는 하한율이 있는 방식이라 여기 아님(하한율을 못 읽었으면 평소처럼 경고)
+      LOWEST = !d.nego && /최저가/.test(`${d.award_method || ""} ${d.standard || ""}`.replace(/\s/g, "").replaceAll("제한적최저가", ""));
+      REC_TICKET++; REC_LOADING = false; REC_LAST = null; $("#cRecMsg").textContent = ""; $("#cRecBtn").disabled = false;  // 앞 공고 추천이 늦게 와도 버림
       LOW_RANGE_OK = !d.price_method || /복수/.test(d.price_method);
       $("#cLowCost").value = ""; $("#cLowMargin").value = ""; $("#cLowVat").checked = false;
       NEGO = null;

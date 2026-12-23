@@ -425,6 +425,13 @@ def _birth(v: str) -> str:
     return f"{century + yy}. {m.group(2)}. {m.group(3)}."
 
 
+def _sealed_name_row(cells: list[Cell], name: Cell) -> bool:
+    """'성 명' 칸과 같은 줄에 도장 칸이 있고 같은 표에 상호·업체명 칸이 있는 회사 서명 표인지. 대리인·담당자 쪽 표는 아님."""
+    return any(o.row == name.row and o is not name and _SEAL_ONLY.match(_sq(o.text)) for o in cells) \
+        and any(_label_key(o.text) == "회사명" for o in cells) \
+        and not any(re.search(r"대리인|담당|작성자|확인자|수임", _sq(o.text)) for o in cells)
+
+
 def _sign_table(cells: list[Cell], by_pos: dict) -> bool:
     """작은 서명 표 — '대표 | (인)' 줄이 있는 5줄 이하 표(11/18 봉평 '제출일 / 기관명 / 대표 (인)')."""
     if len({c.row for c in cells}) > 5:
@@ -4419,6 +4426,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
             sinindo = "신인도" in _sq(_text(xml))  # 신인도 서식 — '해당 없음'은 첫 열을 건너뜀(11/20)
             tally = {"sum": 0.0, "n": 0, "missing": False}  # 이 서식에서 넣은 자기평점 합(따로 놓인 합계 표용, 11/13)
             seen_party: set = set()  # 회사 정보 표 모양 — 같은 모양이 또 나오면 공동수급 구성원용 사본이라 비움(11/13)
+            person_form = any(re.search(r"인력|직원|개인", w) for w in _PLEDGE_FOR.findall(_sq(_text(xml))))  # '(참여인력용)' 서약서는 비움
             for tbl in _all_tables(xml):
                 cells = _cells(xml, tbl)
                 # 공동수급 때 구성원마다 쓰라고 같은 '상호(법인명) / 주소 / 대표자 (인) / 계약상대자등록번호' 표를 여러 번 둔 서식
@@ -4583,10 +4591,18 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     if key is None and _sq(c.text) == "성명" and group is None \
                             and any(_sq(o.text) == "접수번호" for o in cells) and any(_label_key(o.text) == "회사명" for o in cells):
                         key = "대표자"  # 접수증 '접수번호 | 2026 - | 업체명 | __ / 주 소 / 성 명 | __ | 제출자'(11/18 사용자 요청 — 성명 = 대표자, 제출자는 비움)
-                    if key is None and _sq(c.text) == "성명" and group is None and c.row not in agent_rows \
-                            and any(o.row == c.row and o is not c and _SEAL_ONLY.match(_sq(o.text)) for o in cells) \
-                            and any(_label_key(o.text) == "회사명" for o in cells):
+                    if key is None and _sq(c.text).rstrip(":：") == "성명" and group is None and c.row not in agent_rows \
+                            and not person_form and _sealed_name_row(cells, c):
                         key = "대표자"  # 서약서 끝 서명 표 '상 호 | : (주)… / 성 명 | : | (인)'(12/03 진주 서식 6) — 같은 줄에 도장 칸, 같은 표에 상호가 있으면 성명 = 대표자
+                    if re.fullmatch(r"(?:직위|직급|직급/직위)[:：]", _sq(c.text)) and group is None and c.row not in agent_rows \
+                            and not person_form \
+                            and any(_sq(o.text).rstrip(":：") == "성명" and _sealed_name_row(cells, o) for o in cells):
+                        # '업 체 명 : | __ / 직 위 : | __ / 성 명 : | (인)' 각서 표(12/23 사용자 — 보안각서) — 대표자가 씀
+                        right = by_pos.get((c.row, c.col + c.colspan))
+                        if right is not None and right.blank:
+                            edits.append((right, [str(vault.info.get("대표자 직위") or "대표이사")], False))
+                            rep.filled.append("서명 표 직위 → 대표자 직위")
+                            continue
                     if key is None and _sq(c.text) == "접수번호" and notice_no:
                         # '접 수 번 호 | 안성시 2026-'(11/23 사용자 요청) — 나라장터 참조번호 '안성시 공고 제2026-3071호'의 번호를 '-' 뒤에(서식 글 그대로, 연도가 같을 때만)
                         right = by_pos.get((c.row, c.col + c.colspan))

@@ -280,9 +280,35 @@ def fix_regions(rows: list[dict], cache: Path) -> int:
                 if reg == "그 밖":
                     dropped += 1
                     continue
-                r["순위"] = 0 if near else 1 if reg in ("서울", "인천", "경기") else 2 if reg == "강원" else 3
-                r["지역"] = "경기 · 다산 인근" if near else reg
+                set_region(r, reg, near)
                 r["비고"] = "; ".join(x for x in [r["비고"], f"지역: {why[:60]}"] if x)
+        keep.append(r)
+    rows[:] = keep
+    return dropped
+
+
+def set_region(r: dict, reg: str, near: bool) -> None:
+    r["순위"] = 0 if near else 1 if reg in ("서울", "인천", "경기") else 2 if reg == "강원" else 3
+    r["지역"] = "경기 · 다산 인근" if near else reg
+
+
+def fix_places(rows: list[dict], cache: Path) -> int:
+    """공사 장소가 나라장터·공고서에 없어 시·군을 못 읽던 줄(12/23 사용자) — cache/place_fix.json {공고번호: [주소, 근거]}
+    (사람이 기관 누리집 '오시는 길' 등 공식 자료로 찾은 주소)를 공사현장 칸에 넣고, 발주기관 기준 지역과 다르면 지역도 고침
+    (서울시교육청의 대천임해교육원 → 충남 등). 지역 밖이면 목록에서 뺌. 뺀 줄 수."""
+    path = cache / "place_fix.json"
+    fix = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    keep, dropped = [], 0
+    for r in rows:
+        got = fix.get(r["공고번호"].split("-")[0])
+        if got:
+            r["공사현장"] = got[0]
+            reg, near = region_of(got[0].split("(")[0])  # 괄호 설명('서울대학교 시흥캠퍼스 안')의 시·도 이름은 안 봄
+            if reg == "그 밖":
+                dropped += 1
+                continue
+            if reg:
+                set_region(r, reg, near)
         keep.append(r)
     rows[:] = keep
     return dropped
@@ -359,8 +385,7 @@ def fill_phones(rows: list[dict], cache: Path) -> None:
                 note.append(why)
         w = webtel.get(f"{r['발주기관(수요기관)']}|{dept}") if "☎" not in dept else None
         if w:
-            dept = f"{dept} (☎ {tidy_tel(w['phone'], area)})"
-            note.append(f"부서 전화는 기관 누리집에서({w['kind']}): {w['url']}")
+            dept = f"{dept} (☎ {tidy_tel(w['phone'], area)})"  # 출처는 cache에만(12/23 사용자 '출처는 빼줘')
         r["발주 부서"] = dept
         if not ("☎" in dept or (r["연락처"] and not _MASKED.search(r["연락처"]))):
             got = ""
@@ -743,7 +768,7 @@ def main(argv: list[str] | None = None) -> int:
             fill_depts(rows, cache)
             resolve_depts(rows, cache)
             fill_phones(rows, cache)
-        skipped["지역 밖"] += fix_regions(rows, cache)
+        skipped["지역 밖"] += fix_regions(rows, cache) + fix_places(rows, cache)
         for r in rows:
             r["시·군"] = sigungu_of(r, cache)
             if r["지역"] == "경기" and r["시·군"] in NEAR_SGG:  # 기관 이름으론 몰랐는데 공고서 장소가 다산 인근(용문고 → 양평 등)

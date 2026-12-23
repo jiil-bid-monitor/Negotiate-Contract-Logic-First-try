@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, write_web, sigungu_of, no_tel_reason  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason  # noqa: E402
 
 
 def test_building_filter():
@@ -131,6 +131,17 @@ def test_fix_regions(tmp_path):
     assert fix_regions(rows, tmp_path) == 1  # A2(진도)는 지역 밖이라 뺌, '주소'·'소재지가' 줄은 안 봄
     assert [(r["공고번호"], r["지역"], r["순위"]) for r in rows] == [("A1-000", "경기", 1), ("A3-000", "서울", 1), ("A4-000", "확인 필요", 9)]
     assert "안양시" in rows[0]["비고"]
+
+
+def test_fix_places(tmp_path):
+    import json
+    (tmp_path / "place_fix.json").write_text(json.dumps({"C1": ["충청남도 보령시 신흑동", "공고서 대지위치"], "C2": ["경기도 양주시 백석읍", "기관 누리집"],
+                                                         "C3": ["전라남도 진도군", "x"],
+                                                         "C4": ["경기도 시흥시 배곧동 (서울대학교 시흥캠퍼스 안)", "x"]}, ensure_ascii=False), encoding="utf-8")
+    rows = [{"순위": 1, "지역": "서울", "공고번호": f"C{i}-000", "공사현장": ""} for i in (1, 2, 3, 4)]
+    assert fix_places(rows, tmp_path) == 1  # C3는 지역 밖
+    assert [(r["지역"], r["순위"], r["공사현장"][:7]) for r in rows] == [("충남", 3, "충청남도 보령"), ("경기 · 다산 인근", 0, "경기도 양주시"), ("경기", 1, "경기도 시흥시")]
+    assert sigungu_of({**rows[0], "발주기관(수요기관)": "서울특별시교육청", "공고기관": "", "공사·용역명": "대천임해교육원", "비고": ""}, tmp_path) == "보령"
 
 
 def test_sigungu_of(tmp_path):

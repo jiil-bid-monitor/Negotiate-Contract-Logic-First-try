@@ -137,6 +137,10 @@ class RunStats:
     external_errors: dict[str, str] = field(default_factory=dict)
     # 이번 조회에서 받은 공고번호 전부(범위 밖·취소 포함) — 웹앱이 지난 결과의 공고를 이어 붙일 때 이번에 다시 본 공고는 건너뛴다
     seen_numbers: set[str] = field(default_factory=set)
+    # 이번에 받은 본공고가 적은 사전규격 번호(bfSpecRgstNo) → 본공고 번호(범위 밖·제외 포함) — 마감 뒤에도 남는 사전규격을
+    # 본공고가 나오면 빼려고(2026-12-23). `external_bids`는 나라장터 밖 본공고의 (붙여 쓴 공고명, 기관, 번호).
+    prespec_refs: dict[str, str] = field(default_factory=dict)
+    external_bids: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 def window_begin(now: datetime, lookback_days: int) -> datetime:
@@ -373,13 +377,20 @@ def build_candidates(
     return candidates
 
 
-def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats) -> list[Candidate]:
+# 웹앱은 마감된 사전규격도 본공고가 나오기 전까지 의견등록 마감 뒤 4주 보인다(2026-12-23 사용자 요청). 보고(메일·텔레그램)는 그대로.
+PRESPEC_KEEP_DAYS = 28
+
+
+def drop_expired(candidates: list[Candidate], now: datetime, stats: RunStats,
+                 keep_prespec_days: int = 0) -> list[Candidate]:
     """기준 마감(자격등록·입찰·의견등록 중 가장 이른 것, `Schedule.earliest`)이 지난 후보를 제외 목록으로 옮긴다
     (2026-10-19 통합 결정 4번 — 마감 지난 공고는 화면·보고 어디에도 안 보임). 첨부 공고문의 제출기한으로 마감을
     채우는 공고가 있어 첨부를 읽은 **뒤에** 부른다. 마감 정보가 없으면 남긴다."""
     kept = []
     for c in candidates:
-        if not c.schedule.is_expired(now):
+        if not c.schedule.is_expired(now) or (
+                keep_prespec_days and c.notice.kind == scope.CATEGORY_PRESPEC
+                and not c.schedule.is_expired(now - timedelta(days=keep_prespec_days))):
             kept.append(c)
             continue
         label, dt = c.schedule.earliest
@@ -642,4 +653,7 @@ def fetch(
         log.info("참가가능지역: 공고 %d건분 수신", len(region_map))
 
     stats.seen_numbers = {n.notice_no for n in notices if n.notice_no}
+    bids = [n for n in notices if n.kind != scope.CATEGORY_PRESPEC]
+    stats.prespec_refs = {ref: n.notice_no for n in bids if (ref := str((n.raw or {}).get("bfSpecRgstNo") or "").strip())}
+    stats.external_bids = [("".join(n.title.split()), n.notice_institution or "", n.notice_no) for n in bids if n.source]
     return Fetched(notices, license_groups, region_map, stats)

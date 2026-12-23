@@ -29,6 +29,12 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-12-23 — 마감된 사전규격도 4주 표기 (브랜치 `claude/focused-keller-2nub9p`, 사용자 요청)
+
+- **웹앱만**: 사전규격은 의견등록 마감 뒤 28일까지 '마감됨'으로 목록 맨 뒤에 남김(`pipeline.PRESPEC_KEEP_DAYS` — `drop_expired(keep_prespec_days=)`, 보관함 `store.pool_add`, 화면 `stillOpen`). 메일·텔레그램·CLI는 그대로.
+- 본공고가 나오면 빠짐: 보관 카드는 다시 안 받으므로 본공고의 `bfSpecRgstNo`(나라장터 밖은 같은 공고명 + 기관)로 찾음(`collect.drop_prespec_with_bid`). 사전규격 번호를 안 적은 본공고·국방 참조번호 연결은 못 찾음.
+- 이미 빠진 것은 그 게시일이 든 기간으로 다시 불러와야 함. 과업 문서로만 찾는 공고(제외 목록)는 대상 아님. 시험 `tests/test_prespec_keep.py`. 서버 코드 바뀜.
+
 ## 2026-12-23 — 최저가 개찰 결과 수집 `scripts/fetch_lowest_bids.py` (브랜치 `claude/focused-keller-2nub9p`, 사용자 요청)
 
 - 계기: 최저가 추천 금액 근거가 없음 — 21라인 이력엔 낙찰방법 칸이 없고, 받아 둔 `bid_results.jsonl`(2,935건)에도 순수 최저가 표기가 0건(2024년까지는 '공고서참조').

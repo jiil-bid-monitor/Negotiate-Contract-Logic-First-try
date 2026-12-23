@@ -132,6 +132,27 @@ def carry_over(prev: dict[str, Any] | None, cards: list[dict[str, Any]], seen: s
     return out
 
 
+def drop_prespec_with_bid(cards: list[dict[str, Any]], refs: dict[str, str],
+                          external: list[tuple[str, str, str]]) -> tuple[list, list]:
+    """본공고가 나온 사전규격 카드를 뺀다(2026-12-23 — 마감 뒤에도 남기면서). 보관 중인 카드는 다시 받지 않아 본공고 쪽에서
+    찾는다: 나라장터 본공고가 적은 사전규격 번호, 나라장터 밖 본공고는 같은 공고명 + 기관. 돌려주는 값: (남길, 뺄)."""
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    for card in cards:
+        hit = None
+        if card.get("kind") == "사전규격":
+            hit = refs.get(str(card.get("notice_no") or ""))
+            if hit is None:
+                title = "".join(str(card.get("title") or "").split())
+                org = f"{card.get('notice_institution') or ''} {card.get('demand_institution') or ''}"
+                hit = next((no for t, inst, no in external if t == title and (inst or "~") in org), None)
+        if hit:
+            dropped.append({**card, "is_candidate": False, "excluded_reason": f"본공고 게시됨 ({hit})"})
+        else:
+            kept.append(card)
+    return kept, dropped
+
+
 def drop_joint_region_cards(cards: list[dict[str, Any]], output_dir) -> tuple[list, list]:
     """이어 붙이는 카드에도 지역의무공동도급(강원 아님) 제외를 적용한다 — 규칙을 넣기 전에 모은 카드는 다시 판정되지
     않아 남았음(2026-12-22 R26BK01866090). 지역을 못 읽은 카드는 이 PC에 저장된 첨부 원문에서 다시 찾는다.
@@ -590,6 +611,7 @@ class Collector:
                                    fetched=fetched)
         candidates = self._judge(config, candidates, stats, attachments, now,
                                  shared.setdefault("attachments", {}) if shared is not None else None)
+        self._bid_refs = (dict(getattr(stats, "prespec_refs", {})), list(getattr(stats, "external_bids", [])))
         if (days and not period and shared is None and not self.today_only and not self.job.params.get("auto")
                 and days < OLDER_DAYS and not self.store.older_done(self.job.started_at[:10])):
             self._older = self._open_older(config, days, attachments, cats, now, getattr(stats, "seen_numbers", set()))
@@ -610,6 +632,7 @@ class Collector:
                 log.warning("지난 게시분 확인 건너뜀 — 면허·지역 조회 실패")
                 return None
             found, stats, _ = run(config, now, cats, period=period, fetched=fetched)
+            self._bid_refs[0].update(getattr(stats, "prespec_refs", {}))
             # 첨부를 받기 전에 — 이번 수집이 본 번호(정정·취소)·이미 보관 중인 번호·마감 지난 공고는 뺀다
             skip = set(seen) | {c.get("notice_no") for c in self.store.pool_cards(RESULT_FORMAT)}
             found = [c for c in found if c.notice.notice_no not in skip and not c.schedule.is_expired(now)]
@@ -630,7 +653,8 @@ class Collector:
     def _judge(self, config: AppConfig, candidates: list, stats, attachments: bool, now: datetime,
                cache: dict | None) -> list:
         """첨부를 읽고, 첨부까지 봐야 알 수 있는 제외(마감·지역·자격·설계 용역)를 적용한다."""
-        from nego.pipeline import drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet, drop_region_unmet
+        from nego.pipeline import (PRESPEC_KEEP_DAYS, drop_arch_unfit, drop_expired, drop_joint_forbidden_unmet,
+                                   drop_region_unmet)
 
         if attachments:
             from nego.attachments import save_attachment_texts
@@ -656,7 +680,7 @@ class Collector:
             if att["unnamed_codes"]:
                 log.info("이름 미확인 코드 (config/code_names.json에 추가): %s", ", ".join(att["unnamed_codes"]))
         # 지역 제한 미달은 제외(2026-10-14) — 첨부 공고문 판정이 API보다 우선이라 첨부를 읽은 뒤에
-        candidates = drop_expired(candidates, datetime.now(), stats)
+        candidates = drop_expired(candidates, datetime.now(), stats, keep_prespec_days=PRESPEC_KEEP_DAYS)
         candidates = drop_region_unmet(candidates, stats)
         candidates = drop_joint_forbidden_unmet(candidates, stats)
         return drop_arch_unfit(candidates, stats, config.screen.task_scope_words)
@@ -670,6 +694,7 @@ class Collector:
             root.setLevel(logging.INFO)
         config = None
         self._older = None
+        self._bid_refs = ({}, [])
         try:
             config = self._config_loader()
             if not config.api.service_key:
@@ -751,6 +776,13 @@ class Collector:
                     payload["stats"]["candidates"] = len(payload["candidates"])
                 log.info("지난 게시분에서 마감 전 공고 %d건", len(older))
                 job.params["older"] = True  # 오늘은 다시 안 받음 — 결과가 저장돼야 남는다
+            payload["candidates"], posted = drop_prespec_with_bid(payload["candidates"], *self._bid_refs)
+            if posted:
+                payload["rejected"].extend(posted)
+                self.store.pool_drop({c.get("notice_no") for c in posted})
+                out = payload["stats"]["screened_out"] = dict(payload["stats"]["screened_out"])
+                out["본공고 게시됨"] = out.get("본공고 게시됨", 0) + len(posted)
+                payload["stats"]["candidates"] = len(payload["candidates"])
             mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10],
                         datetime.now().strftime("%Y-%m-%d %H:%M"))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)

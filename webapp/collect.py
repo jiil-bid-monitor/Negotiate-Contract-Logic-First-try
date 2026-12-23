@@ -409,10 +409,40 @@ def _recheck_targets(collectors: list["Collector"]) -> dict[str, str]:
     out: dict[str, str] = {}
     for c in collectors:
         try:
-            out.update(unknown_external(c.store.pool_cards(RESULT_FORMAT)))
+            out.update(c.recheck_targets())
         except Exception:  # noqa: BLE001 — 못 읽으면 다시 판정만 건너뜀(회차는 그대로 돎)
             log.exception("자격 미확인 공고 찾기 실패 (%s)", c.company_name)
     return out
+
+
+# 과업 범위로 올라온 나라장터 밖 공고의 판정 결과 중 카드에 덮어쓸 칸(serialize 칸 이름)
+JUDGED_KEYS = ("qualification", "joint", "region_check", "region_text", "region_suspect", "text_flags", "has_attachment_text",
+               "attachment_count", "detail_url", "linked_system", "deadline_label", "deadline", "deadlines", "days_left",
+               "scope_items", "sync")
+
+
+def task_judge(config: AppConfig, outside: dict[str, Any], past: PastIndex, held, interest) -> Callable[..., dict[str, Any] | None]:
+    """과업 범위가 맞은 나라장터 밖 공고(`outside` — 공고번호: 제외된 Candidate)의 공고문 참가자격을 본 수집과 같은 판정으로 —
+    첨부를 읽고(`save_attachment_texts`) 지역·자격 미달 + 공동수급 불허면 빠질 사유. 결과는 카드 칸(`JUDGED_KEYS`) + `excluded_reason`."""
+    from nego.attachments import save_attachment_texts
+    from nego.pipeline import RunStats, drop_joint_forbidden_unmet, drop_region_unmet
+
+    def judge(notice: Any, session: Any) -> dict[str, Any] | None:
+        cand = outside.get(notice.notice_no)
+        if cand is None:
+            return None
+        save_attachment_texts([cand], config.output_dir, session=session, held_codes=qualify.load_held_codes(config.held_raw),
+                              held_code_names=qualify.load_held_code_names(config.held_raw), now=datetime.now(),
+                              code_names=config.code_names, held_raw=config.held_raw)
+        stats = RunStats()
+        stats.screened_in = 1
+        kept = drop_joint_forbidden_unmet(drop_region_unmet([cand], stats), stats)
+        card = serialize(cand, past, held, interest)
+        out = {k: card.get(k) for k in JUDGED_KEYS}
+        if not kept:
+            out["excluded_reason"] = cand.excluded_reason
+        return out
+    return judge
 
 
 def auto_step(collectors: list["Collector"], done: set[tuple[int, str]], since: str, now: datetime,
@@ -547,8 +577,7 @@ class Collector:
         else:
             fetched = fetch(config, now, include_prespec=prespec, period=period, include_external=True,
                             # 버튼 수집(7일치)도 그 기간 전에 올라온 '자격 미확인' 공고를 다시 판정(12/22 — 12/15 게시 공고가 남았음)
-                            recheck=shared.get("recheck") if shared is not None
-                            else unknown_external(self.store.pool_cards(RESULT_FORMAT)))
+                            recheck=shared.get("recheck") if shared is not None else self.recheck_targets())
             if shared is not None:
                 shared["fetched"] = fetched
             try:  # 임시 공고 감시(nego/title_watch.py) — 수집 필터와 상관없이 공고명만 보고 텔레그램 알림
@@ -589,6 +618,14 @@ class Collector:
             key = config.api.service_key
             log.warning("지난 게시분 확인 실패: %s", redact(f"{type(err).__name__}: {err}", [key] if key else []))
             return None
+
+    def recheck_targets(self) -> dict[str, str]:
+        """이번 회차에 다시 받아 판정할 나라장터 밖 공고 {공고번호: 게시일} — 보관함의 '자격 미확인' 카드(12/22) +
+        과업 범위로 올라왔는데 자격 판정이 없는 공고(12/23, webapp/docscan.py)."""
+        out = unknown_external(self.store.pool_cards(RESULT_FORMAT))
+        if self.docscan is not None:
+            out.update(self.docscan.unjudged_external())
+        return out
 
     def _judge(self, config: AppConfig, candidates: list, stats, attachments: bool, now: datetime,
                cache: dict | None) -> list:
@@ -722,9 +759,13 @@ class Collector:
             # 찾는다 — 찾은 공고는 '세부품명 공고' 탭에 붙는다(mview.notices). 화면은 /api/docscan으로 진행을 본다
             if attachments and self.docscan is not None:
                 # (12/01) 업무와 상관없이 과업 문서 '과업 범위·내용' 절의 지일 사업 낱말도 본다 — 찾으면 수집 공고 목록에(mview fromTask)
-                targets = [c.notice for c in stats.rejected if getattr(c, "only_keyword_miss", False)]
+                misses = [c for c in stats.rejected if getattr(c, "only_keyword_miss", False)]
                 held_products = {str(p.get("code") or "").strip() for p in (config.held_raw or {}).get("heldProducts", [])}
-                self.docscan.start(targets, held_products - {""}, list(config.screen.task_scope_words))
+                # (12/23) 과업 범위가 맞은 나라장터 밖 공고는 공고문 참가자격까지 판정(본 수집과 같은 판정)
+                outside = {c.notice.notice_no: c for c in misses if getattr(c.notice, "source", None)}
+                self.docscan.start([c.notice for c in misses], held_products - {""}, list(config.screen.task_scope_words),
+                                   judge=task_judge(config, outside, self.past, held, interest),
+                                   seen=getattr(stats, "seen_numbers", None))
         except Exception as err:  # 화면에 사유를 그대로 보여준다 (서비스키는 가림)
             key = config.api.service_key if config else ""
             job.error = redact(f"{type(err).__name__}: {err}", [key] if key else [])

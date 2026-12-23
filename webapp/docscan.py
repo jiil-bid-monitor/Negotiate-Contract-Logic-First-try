@@ -8,12 +8,17 @@
 (2026-12-01 대표님 지시) 같은 '세부품명 미달' 공고는 업무와 상관없이 과업 문서의 '과업 범위·내용' 절에 지일 사업 낱말
 (taskScopeWords — 건축·실내·인테리어)이 있는지도 본다(`nego/task_scope.py`) — 있으면 수집 공고 목록에 싣는다(`mview.notices`
 `fromTask`). 결과는 같은 파일 `task` 칸({word, line, file}, 없으면 빈 칸).
+
+(2026-12-23 사용자) 그렇게 올라온 나라장터 밖 공고(국방전자조달 등)는 면허 정보가 없어 '자격 미확인'으로만 보였음 — 본 수집과
+같은 판정(`judge`, collect.py)으로 공고문 참가자격까지 읽어 `judged` 칸에(카드 칸 + 빠지면 `excluded_reason`). 예전 회차에서
+이어 붙은 카드는 `unjudged_external`로 다음 회차의 '자격 미확인 다시 받기'에 넣어 새로 받게 한다.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from datetime import datetime
@@ -26,6 +31,13 @@ log = logging.getLogger(__name__)
 
 # 나라장터·g2b 서버에 몰아서 요청하지 않는다
 PAUSE_SECONDS = 0.3
+# 나라장터 공고번호(R26BK01866090·예전 20261217355) — 그 밖(2026UMM…·E0126…·B5202…)은 나라장터 밖 사이트
+_NARA_NO = re.compile(r"^(R\d{2}[A-Z]{2}\d+|\d{11})")
+
+
+def _external(entry: dict[str, Any], no: str) -> bool:
+    """저장된 공고가 나라장터 밖 사이트 공고인지 — 12/23 전 결과엔 `source`가 없어 번호 모양으로."""
+    return bool(entry.get("source")) or ("source" not in entry and not _NARA_NO.match(no))
 
 
 class DocScan:
@@ -34,6 +46,7 @@ class DocScan:
         self.path = path
         self._finder = finder
         self._task_finder = task_finder
+        self._judge: Callable[[Any, requests.Session], dict[str, Any] | None] | None = None
         self._lock = threading.Lock()
         self.results: dict[str, dict[str, Any]] = self._read()
         self.state = {"running": False, "done": 0, "total": 0, "found": 0}
@@ -54,10 +67,20 @@ class DocScan:
         with self._lock:
             return {no: r["codes"] for no, r in self.results.items() if r.get("codes")}
 
-    def tasks(self) -> dict[str, dict[str, str]]:
-        """{공고번호: {word, line, file}} — 과업 범위 절에서 지일 사업 낱말을 찾은 것만."""
+    def tasks(self) -> dict[str, dict[str, Any]]:
+        """{공고번호: {word, line, file}} — 과업 범위 절에서 지일 사업 낱말을 찾은 것만. 나라장터 밖 공고는 판정 결과(`judged`)도."""
         with self._lock:
-            return {no: r["task"] for no, r in self.results.items() if self._task_ok(r.get("task"))}
+            return {no: {**r["task"], **({"judged": r["judged"]} if r.get("judged") else {})}
+                    for no, r in self.results.items() if self._task_ok(r.get("task"))}
+
+    def unjudged_external(self) -> dict[str, str]:
+        """과업 범위로 올라왔는데 자격을 아직 판정 못 한 나라장터 밖 공고 {공고번호: 게시일} — 다음 회차에 다시 받는다."""
+        with self._lock:
+            return self.unjudged_external_locked()
+
+    def unjudged_external_locked(self) -> dict[str, str]:
+        return {no: r.get("posted") or "" for no, r in self.results.items()
+                if self._task_ok(r.get("task")) and "judged" not in r and _external(r, no)}
 
     @staticmethod
     def _task_ok(task: dict[str, str] | None) -> bool:
@@ -81,14 +104,30 @@ class DocScan:
         stale = bool(entry.get("task")) and not DocScan._task_ok(entry.get("task"))  # 지금 규칙으론 안 맞음 — 다시 읽어 다른 항목을 봄
         return (getattr(notice, "work_type", "") == "용역" and "codes" not in entry), "task" not in entry or stale
 
-    def start(self, notices: list[Any], held_products: set[str], words: list[str] | None = None) -> None:
+    def _needs_judge(self, notice: Any) -> bool:
+        """과업 범위가 맞은 나라장터 밖 공고인데 자격 판정이 아직 없나(판정 함수가 있을 때만)."""
+        entry = self.results.get(notice.notice_no) or {}
+        return self._judge is not None and bool(getattr(notice, "source", None)) and "judged" not in entry
+
+    def start(self, notices: list[Any], held_products: set[str], words: list[str] | None = None,
+              judge: Callable[[Any, requests.Session], dict[str, Any] | None] | None = None,
+              seen: set[str] | None = None) -> None:
         """아직 안 읽은 공고만 데몬 스레드로 읽는다. 이미 도는 중이면 이번 요청은 건너뛴다(다음 수집 때 이어서).
-        `words`(과업 범위 낱말)가 없으면 과업 범위는 안 본다."""
+        `words`(과업 범위 낱말)가 없으면 과업 범위는 안 본다. `judge(공고, 세션)` — 과업 범위가 맞은 나라장터 밖 공고의 자격 판정.
+        `seen`: 이번 수집이 받은 공고번호 — 다시 받았는데 대상(`notices`)이 아니면 더는 과업 범위 공고가 아니라 다시 받지 않게 적어 둠."""
         words = [w for w in (words or []) if w]
         with self._lock:
             if self.state["running"]:
                 return
-            todo = [n for n in notices if any(self._needs(self.results.get(n.notice_no), n)[:1 if not words else 2])]
+            self._judge = judge
+            targets = {n.notice_no for n in notices}
+            gone = [no for no in set(seen or ()) - targets if no in self.unjudged_external_locked()]
+            for no in gone:
+                self.results[no]["judged"] = {"gone": True}
+            if gone:
+                self._save()
+            todo = [n for n in notices if any(self._needs(self.results.get(n.notice_no), n)[:1 if not words else 2])
+                    or (self._needs_judge(n) and self._task_ok((self.results.get(n.notice_no) or {}).get("task")))]
             found = sum(1 for n in notices if (self.results.get(n.notice_no) or {}).get("codes")
                         or self._task_ok((self.results.get(n.notice_no) or {}).get("task")))
             self.state = {"running": bool(todo), "done": 0, "total": len(todo), "found": found}
@@ -108,13 +147,17 @@ class DocScan:
             for n in todo:
                 need_codes, need_task = self._needs(self.results.get(n.notice_no), n)
                 need_task = need_task and bool(words)
-                update: dict[str, Any] = {}
+                need_judge = self._needs_judge(n)
+                update: dict[str, Any] = {"source": getattr(n, "source", None) or "", "posted": getattr(n, "posted_at", None) or ""}
                 try:
                     if need_codes:
                         codes, file_name = finder(n, held_products, session)
                         update.update(codes=codes, file=file_name)
                     if need_task:
                         update["task"] = task_finder(n, words, session) or {}
+                    task = update["task"] if need_task else (self.results.get(n.notice_no) or {}).get("task")
+                    if need_judge and self._task_ok(task):
+                        update["judged"] = self._judge(n, session) or {}
                 except Exception as err:  # noqa: BLE001 — 한 건이 실패해도 나머지는 계속, 다음 수집 때 다시 읽는다
                     log.warning("공고문 확인 실패 [%s]: %s", n.notice_no, err)
                     self.state["done"] += 1
@@ -129,5 +172,6 @@ class DocScan:
                         self.state["found"] += 1
                 time.sleep(PAUSE_SECONDS)
         finally:
+            self._judge = None  # 판정 함수가 쥔 이번 수집의 공고들을 놓아줌
             self.state["running"] = False
             log.info("공고문 확인 끝: %d건 중 %d건에서 지일 세부품명·과업 범위 낱말 찾음", self.state["total"], self.state["found"])

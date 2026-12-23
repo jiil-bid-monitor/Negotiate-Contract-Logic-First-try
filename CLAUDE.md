@@ -29,6 +29,17 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-12-23 — '과업 범위로 수집'한 나라장터 밖 공고도 공고문 자격 판정 (브랜치 `claude/task-scope-outside-qual`, 사용자 결정 B안)
+
+- 계기: 국방 26-A-00부대 건설사업관리용역 A314·A338이 '자격 미확인' — 관심 키워드가 없어 제외됐다가 과업지시서 과업 범위의 '건축'으로
+  수집 공고 목록에 올라온 공고(DocScan `fromTask`)는 참가자격을 판정하지 않았음(나라장터 공고는 API 면허 정보라도 있음).
+- DocScan이 과업 범위가 맞은 나라장터 밖 공고는 본 수집과 같은 판정(`collect.task_judge` — `save_attachment_texts` → `drop_region_unmet`·
+  `drop_joint_forbidden_unmet`)으로 `judged`(카드 칸 + 빠지면 `excluded_reason`)를 `data/doc_products.json`에 남김. 화면(`mview`)은 판정 결과로 카드를 보이고,
+  빠질 공고는 제외된 공고 탭에 그 사유로. 예전 회차에서 이어 붙은 카드는 `DocScan.unjudged_external` → `Collector.recheck_targets`로 다음 회차에 다시 받음,
+  다시 받았는데 과업 범위 대상이 아니면(`seen`) `judged: {gone}`으로 그만 받음. 실제 두 공고로 확인: 감리업·소방공사감리업(·건축사사무소) 미보유 = 자격 미달,
+  공고문에 공동수급 줄이 없어 목록엔 남는 규칙(오늘 '건설사업관리' 무조건 제외라 다음 회차에 제외 탭으로). 시험 `OutsideTaskJudgeTest`·`test_task_scope_outside_notice_judged_like_collection`.
+  서버 코드 바뀜 — 서버 PC 웹앱 다시 켜기, NAS는 저절로.
+
 ## 2026-12-23 — 판단 기록으로 제외 키워드 보정 (브랜치 `claude/exclude-ops-words`, 사용자 요청 '판단 기록으로 수집 규칙 보정')
 
 - NAS 판단 124건(불참 102·참가 15·보류 7): 개발자 탭 기준(불참률 하한 70%)으론 '관심 키워드 과학관 빼기'만 걸리는데, 불참 9건이 모두 과학관 **운영 용역**이라 키워드는 두고 성격 낱말을 뺌.

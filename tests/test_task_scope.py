@@ -152,6 +152,38 @@ class DocScanTaskTest(unittest.TestCase):
         self.assertFalse(again.state["running"], "한 번 읽은 공고는 다시 안 읽음")
 
 
+class OutsideTaskJudgeTest(unittest.TestCase):
+    """(12/23) 과업 범위로 올라온 나라장터 밖 공고 — 공고문 자격 판정, 예전 결과는 다시 받기 대상, 다시 받아 대상이 아니면 그만."""
+    D2B, NARA, GONE = "2026UMM19942026-21416", "R26BK01896018", "2026UMM20642026-19639"
+    TASK = {"word": "건축", "line": "건축 공사 관리", "file": "과업.hwp"}
+
+    def wait(self, scan):
+        for _ in range(200):
+            if not scan.state["running"]:
+                return
+            time.sleep(0.02)
+
+    def test_outside_notice_judged_and_old_ones_rechecked(self):
+        path = Path(tempfile.mkdtemp()) / "doc_products.json"
+        # 12/22 결과 모양(source 칸 없음) — 번호로 나라장터 밖인지 가림
+        path.write_text(json.dumps({no: {"task": self.TASK} for no in (self.D2B, self.NARA, self.GONE)}), encoding="utf-8")
+        scan = DocScan(path, finder=lambda *a: ([], None), task_finder=lambda *a: None)
+        self.assertEqual(scan.unjudged_external(), {self.D2B: "", self.GONE: ""})
+        judged = []
+
+        def judge(n, session):
+            judged.append(n.notice_no)
+            return {"qualification": {"missing": ["설계업(1106)"]}}
+        notice = SimpleNamespace(notice_no=self.D2B, work_type="용역", source="국방전자조달", posted_at="2026-12-14 00:00:00")
+        with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
+            scan.start([notice], set(), WORDS, judge=judge, seen={self.D2B, self.GONE})
+            self.wait(scan)
+        self.assertEqual(judged, [self.D2B])
+        self.assertEqual(scan.tasks()[self.D2B]["judged"], {"qualification": {"missing": ["설계업(1106)"]}})
+        self.assertEqual(scan.unjudged_external(), {}, "판정했거나, 다시 받았는데 과업 범위 대상이 아니면 그만")
+        self.assertNotIn("judged", scan.tasks()[self.NARA], "나라장터 공고는 판정 안 함")
+
+
 class MviewTaskTest(unittest.TestCase):
     RUN = {"params": {"days": 7}, "candidates": [],
            "rejected": [{"notice_no": "B", "title": "꿈둥지 조성사업", "only_keyword_miss": True, "is_candidate": False,
@@ -163,6 +195,19 @@ class MviewTaskTest(unittest.TestCase):
         self.assertEqual([(i["noticeNo"], i["fromTask"]["word"]) for i in out["items"]], [("B", "실내")])
         self.assertEqual(mview.excluded(self.RUN, {}, {}, task)["items"], [])
         self.assertEqual(mview.notices(self.RUN, {}, {})["items"], [])
+
+    def test_judged_outside_notice_shown_or_moved_to_excluded(self):
+        qual = {"checked": True, "passes": True, "summary": "", "missing": [], "held": ["정보통신공사업"],
+                "parts": [{"key": "industry", "name": "자격요건", "status": "충족", "need": 0, "missing": [], "satisfied": [], "held": []}]}
+        task = {"B": {"word": "실내", "line": "실내 공사", "file": "과업.hwp", "judged": {"qualification": qual}}}
+        row = mview.notices(self.RUN, {}, {}, None, task)["items"][0]
+        self.assertEqual(row["qual"]["parts"][0]["status"], "충족")
+        self.assertNotIn("judged", row["fromTask"])
+        reason = "공동수급불가 자격미달 (요구 자격 설계업(1106) 미보유 — 공동수급 불허, 근거: 첨부 공고문 포함)"
+        task["B"]["judged"]["excluded_reason"] = reason
+        self.assertEqual(mview.notices(self.RUN, {}, {}, None, task)["items"], [])
+        rows = mview.excluded(self.RUN, {}, {}, task)["items"]
+        self.assertEqual([(r["noticeNo"], r["excludedAt"]) for r in rows], [("B", "참가자격")])
 
 
 if __name__ == "__main__":

@@ -2323,6 +2323,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍①-⑳]|\(?\s*(?:\d{1,2}|[가-하])\s*[.)])?\s*사\s*업\s*명\s*[:：]\s*", _text(xml[s:e])) \
                 and any(0 <= i < len(order) and re.search(_NOTICE_NO_LABEL, _text(xml[order[i][0]:order[i][1]])) for i in (n - 1, n + 1)):
             label, value = "사업명", _value("_title", vault)
+        if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍①-⑳]|\(?\s*(?:\d{1,2}|[가-하])\s*[.)])?\s*(?:공\s*고\s*)?건\s*명\s*[:：]\s*", _text(xml[s:e])) \
+                and not _in_certificate(xml, s):
+            label, value = "건명", _value("_title", vault)
         agent = getattr(vault, "agent", None) or {}
         if not key and seal and agent.get("성명") and re.sub(r"[^가-힣]", "", label) in ("대리인", "수임인"):
             value = agent["성명"]  # 위임장 끝 '○ 대 리 인 :      (인)'(11/25 그리다 샘플) — 지정 임원, 지일은 vault.agent가 없어 그대로 비움
@@ -4186,6 +4189,27 @@ def _title_before(title: str, word: str) -> str:
 _TITLE_BLANK = re.compile(r"(?<=[『「｢“])[ \u3000]{5,}(?=[』」｣”]?\s*(?:용\s*역|사업(?!자|수행)))")
 
 
+# '건 명' 하나만 적힌 칸·줄 = 공고명(12/23 사용자 — 가격제안서 '건 명 | __'). LABELS에 넣지 않음: 낱말 포함으로 '사건명·조건명·계약건명'까지
+# 걸리고, 실적증명서·실적표의 '건명'은 과거 사업 이름이라 비워야 함(쓰는 곳마다 확인)
+_CASE_NAME = r"(?:공고(?:\(건\))?)?건명"
+
+
+def _certificate_line(inside: bool, sq: str) -> bool:
+    """문단 글(빈칸 뺌)을 차례로 넣어 '실적증명서' 서식 안인지 따라감 — 다음 서식 머리에서 끝남."""
+    if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
+        inside = False
+    return inside or re.fullmatch(r".{0,20}실적.{0,6}증명(?:서|원)(?:\(.*\))?", sq) is not None
+
+
+def _in_certificate(xml: str, pos: int) -> bool:
+    inside = False
+    for m in _LEAF_P.finditer(xml):
+        if m.start() >= pos:
+            break
+        inside = _certificate_line(inside, _sq(_text(m.group(0))))
+    return inside
+
+
 def _fill_quoted_title(xml: str, title: str, rep: FillReport) -> str:
     """본문·표지의 '『      용역』'·'｢      ｣ 용역' 빈칸 = 공고명(12/23 사용자 — 서약서·이행각서·보안각서·동의서).
     실적증명서의 그 자리는 과거 실적 이름이라 비움."""
@@ -4194,11 +4218,7 @@ def _fill_quoted_title(xml: str, title: str, rep: FillReport) -> str:
     edits, certificate = [], False
     for m in _LEAF_P.finditer(xml):
         seg = m.group(0)
-        sq = _sq(_text(seg))
-        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임)", sq):
-            certificate = False
-        if re.fullmatch(r".{0,20}실적.{0,6}증명(?:서|원)(?:\(.*\))?", sq):
-            certificate = True
+        certificate = _certificate_line(certificate, _sq(_text(seg)))
         if certificate:
             continue
 
@@ -4754,6 +4774,12 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         key = "전화번호"
                     if key is None and _sq(c.text) == "사업명" and (sub_head is not None or any(re.match(r"서약자", _sq(x.text)) for x in cells)):
                         key = "_title"  # 보안특약 서약서 '사 업 명 | __'(11/13 사용자 요청) — 실적증명서의 '사업명'(실적 이름)과 달리 서약 표에서만 공고명
+                    if key is None and re.fullmatch(_CASE_NAME, _sq(c.text)) and c.start not in col_heads:
+                        right = by_pos.get((c.row, c.col + c.colspan))  # 옆 값 칸이 비었거나 '    용역'일 때만 — 머리 줄은 아님
+                        if right is not None and (right.blank or re.fullmatch(r"[ \u3000]{3,}(용\s*역|사업)\s*", right.text)) \
+                                and not any(re.fullmatch(r"발주(?:처|기관|자)(?:명)?", _sq(x.text)) for x in cells) \
+                                and not _in_certificate(xml, tbl[1]):
+                            key = "_title"
                     applicant = False
                     if key is None and re.fullmatch(r"신청인|신청\(보고\)인", _sq(c.text)):
                         # 하도급 계약 승인신청서 끝 '신청인 | (서명 또는 인)'(11/13) — 서명 칸에 회사명 + 대표자

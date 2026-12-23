@@ -3336,6 +3336,35 @@ def test_pledge_table_business_name_is_notice_title(tmp_path: Path):
     assert "가상 전시관 조성 사업" not in re.sub(r"<[^>]+>", "", tbls[1])
 
 
+def test_case_name_cell_and_line_is_notice_title(tmp_path: Path):
+    """12/23 사용자: '건 명' 칸·줄에도 공고명. 실적증명서·실적표의 '건명'은 과거 사업 이름이라 비움. 글이 나뉘어도 같음."""
+    from quantdocs.fill import fill_hwpx
+
+    title = "가상 전시관 조성 용역"
+
+    def p(*parts):
+        return '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
+
+    def filled(body):
+        fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), title=title)
+        sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        return re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", sec))
+
+    want = re.sub(r"\s+", "", title)
+    offer = lambda value: _tbl([[_c(0, 0, "건       명"), _c(1, 0, value)], [_c(0, 1, "금       액"), _c(1, 1, "")]])
+    assert filled(offer("")).count(want) == 1
+    worded = filled(offer("          용역"))
+    assert worded.count(want) == 1 and "용역용역" not in worded
+    for line in (("건 명 :",), ("○ 건", "    명 : "), ("2. 공 고 건 명 :",)):
+        assert filled(p(*line)).count(want) == 1, line
+    head = p("사업(용역) 실적증명서")
+    assert want not in filled(head + offer(""))
+    assert want not in filled(head + p("건 명 :"))
+    assert want not in filled(_tbl([[_c(0, 0, "건명"), _c(1, 0, "")], [_c(0, 1, "발주처"), _c(1, 1, "")]]))
+    assert want not in filled(_tbl([[_c(0, 0, "건명"), _c(1, 0, "금액")], [_c(0, 1, ""), _c(1, 1, "")]]))
+    assert want not in filled(p("1. 계약건명:"))
+
+
 def test_bond_won_jeong_and_service_fee_basis(tmp_path: Path):
     """11/13 사용자 제보(운리단길 골목상권 입찰참가신청서): '용 역 비 : 금 62,700,000원'을 기초금액으로 못 읽었고,
     '보증금 : 금      원정(￦      )'(원정)은 보증금 칸 모양에 없어 비었음 — 보증금 = 기초금액 × 0.05."""

@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, write_web, sigungu_of, no_tel_reason  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason  # noqa: E402
 
 
 def test_building_filter():
@@ -133,6 +133,17 @@ def test_fix_regions(tmp_path):
     assert "안양시" in rows[0]["비고"]
 
 
+def test_fix_places(tmp_path):
+    import json
+    (tmp_path / "place_fix.json").write_text(json.dumps({"C1": ["충청남도 보령시 신흑동", "공고서 대지위치"], "C2": ["경기도 양주시 백석읍", "기관 누리집"],
+                                                         "C3": ["전라남도 진도군", "x"],
+                                                         "C4": ["경기도 시흥시 배곧동 (서울대학교 시흥캠퍼스 안)", "x"]}, ensure_ascii=False), encoding="utf-8")
+    rows = [{"순위": 1, "지역": "서울", "공고번호": f"C{i}-000", "공사현장": ""} for i in (1, 2, 3, 4)]
+    assert fix_places(rows, tmp_path) == 1  # C3는 지역 밖
+    assert [(r["지역"], r["순위"], r["공사현장"][:7]) for r in rows] == [("충남", 3, "충청남도 보령"), ("경기 · 다산 인근", 0, "경기도 양주시"), ("경기", 1, "경기도 시흥시")]
+    assert sigungu_of({**rows[0], "발주기관(수요기관)": "서울특별시교육청", "공고기관": "", "공사·용역명": "대천임해교육원", "비고": ""}, tmp_path) == "보령"
+
+
 def test_sigungu_of(tmp_path):
     (tmp_path / "text").mkdir()
     (tmp_path / "text" / "B2.txt").write_text("주 소 : 서울특별시 서초구 반포대로 217\n1.2. 공사현장 : 서울 중구 청계천로 86", encoding="utf-8")
@@ -142,7 +153,7 @@ def test_sigungu_of(tmp_path):
     assert sigungu_of(row("B2", "서울", "서울특별시", "경찰청"), tmp_path) == "중구"  # 조달청 '주소' 줄(서초)은 안 봄
     assert sigungu_of(row("B3", "경기 · 다산 인근", "", "경기도의정부교육청 녹양초등학교"), tmp_path) == "의정부"
     assert sigungu_of(row("B4", "인천", "", "인천광역시 검단구"), tmp_path) == "검단구"
-    assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == ""
+    assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == "세종"
 
 
 def test_no_tel_reason():

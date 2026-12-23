@@ -129,7 +129,8 @@ def item(c: dict[str, Any], held_names: dict[str, str], promoted: dict[str, Any]
         # 기준 마감 = 자격등록·입찰·의견등록 중 가장 이른 것(통합 결정 4번) — 커서를 대면 deadlines 전부
         "deadline": c.get("deadline"),
         "deadlineKind": c.get("deadline_label"),
-        "deadlines": c.get("deadlines") or [],
+        # 예전에 저장한 결과의 '투찰 시작'도 '투찰 개시'로(2026-12-23)
+        "deadlines": [["투찰 개시" if d[0] == "투찰 시작" else d[0], d[1]] for d in c.get("deadlines") or []],
         "bidDeadline": _bid_deadline(c),
         "budgetAmount": c.get("budget"),
         "budgetKind": c.get("budget_kind"),

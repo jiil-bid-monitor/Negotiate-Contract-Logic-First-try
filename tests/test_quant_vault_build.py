@@ -6412,6 +6412,37 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
                 assert filled([line[:i], line[i:]]) == whole, (line[:i], line[i:])
 
 
+@pytest.mark.parametrize("colon", [" :", " ："])
+def test_company_memo_table_rank_and_name(tmp_path: Path, colon: str):
+    """12/23 사용자(보안각서): '업 체 명 : | / 직 위 : | / 성 명 : | (인)' 표의 직위·성명이 비었음. 이름표 글은 둘로 나뉘어도 같음.
+    대리인 표·'(참여인력용)' 서식은 그대로 비움."""
+    from quantdocs.fill import fill_hwpx
+
+    def c(row, col, *parts):
+        runs = "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts)
+        return (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0">{runs}</hp:p></hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                '<hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="12000" height="2000"/></hp:tc>')
+
+    def filled(head, extra=""):
+        rows = [[c(0, 0, "업 체", " 명" + colon), c(0, 1, "")], [c(1, 0, "직    ", "위" + colon), c(1, 1, "")],
+                [c(2, 0, "성    ", "명" + colon), c(2, 1, "(인)")]]
+        if extra:
+            rows.append([c(3, 0, extra), c(3, 1, "")])
+        body = (f'<hp:p><hp:run charPrIDRef="0"><hp:t>{head}</hp:t></hp:run></hp:p>' + _tbl(rows)
+                + '<hp:p><hp:run charPrIDRef="0"><hp:t>※ 총괄책임자 및 실무담당자 등 참여인력 1인당 1부씩 작성</hp:t></hp:run></hp:p>')
+        src = _mini_hwpx(tmp_path / "a.hwpx", body)
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", '<hh:head><hh:charPr id="0" height="1100"></hh:charPr></hh:head>')
+        fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        out = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+        return re.sub("[\ue000-\uf8ff\\s]", "", re.sub(r"<[^>]+>", "", out))
+
+    done = filled("보 안 각 서")
+    assert "(주)가상" in done and "대표이사" in done and "홍길동(인)" in done, done
+    for out in (filled("보 안 각 서 (참여인력용)"), filled("보 안 각 서", "대 리 인")):
+        assert "대표이사" not in out and "홍길동" not in out, out
+
+
 def test_edit_t_keeps_pieces_and_tabs():
     """글 조각 고치기: 바뀐 글자만 제 조각에, 탭 너머 조각은 잇지 않음."""
     from quantdocs.fill import _edit_t, _sub_t

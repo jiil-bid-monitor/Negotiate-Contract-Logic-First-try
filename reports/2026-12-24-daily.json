@@ -1,0 +1,179 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-24",
+ "reportedAt": "2026-12-23T23:59:27+00:00",
+ "notices": [
+  {
+   "noticeNo": "2026UMM20812026-23184",
+   "title": "26-A-00부대 통신공사(1472)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "국군재정관리단",
+    "budgetAmount": 6617776470.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 54,
+    "deadline": "2026-12-28T11:00",
+    "detailUrl": "https://www.d2b.go.kr/peb/bid/announceList.do"
+   }
+  },
+  {
+   "noticeNo": "R26BK01912472",
+   "title": "문경새재 에코키즈랜드 조성 플레이파크 문경새재 문주 조형물 제작 설치",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "경상북도 문경시 문경새재관리사무소",
+    "budgetAmount": 109000000.0,
+    "confidence": "강력추천",
+    "bidMethod": "수의",
+    "keywords": [
+     "조형물"
+    ],
+    "products": [
+     "조형물"
+    ],
+    "paths": [
+     "관심 키워드",
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 40,
+    "deadline": "2026-12-29T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01912472&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01922168",
+   "title": "2027년 지질공원 통합관리시스템 디지털서비스(클라우드) 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "국립공원공단 국가지질공원사무국",
+    "budgetAmount": 10800000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 42,
+    "deadline": "2026-12-29T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01922168&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01921395",
+   "title": "보행자 중심 AI도시 구현을 위한 CROSS 신호운영(설치공사)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "(주)싸인텔레콤",
+    "budgetAmount": 187500000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 50,
+    "deadline": "2026-12-29T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01921395&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01922448",
+   "title": "만초천(욱천)고가차도 보수·보강공사 실시설계 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 도로사업소 서부도로사업소",
+    "budgetAmount": 409090909.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 50,
+    "deadline": "2026-12-30T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01922448&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01921219",
+   "title": "세종대학교 새날관 AI컴퓨팅센터 구축공사(통신)(2차)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "세종대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 33,
+    "deadline": "2026-12-31T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01921219&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01915694",
+   "title": "청년농업인 스마트팜 창업 지원사업",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "산야농장",
+    "budgetAmount": 437295658.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 38,
+    "deadline": "2027-01-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01915694&bidPbancOrd=003"
+   }
+  }
+ ]
+}

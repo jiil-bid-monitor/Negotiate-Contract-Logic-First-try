@@ -1,0 +1,200 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-25",
+ "reportedAt": "2026-12-24T23:59:47+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01924308",
+   "title": "2027년 상반기 본사 사무공간 재배치 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국지역난방공사",
+    "budgetAmount": 11050000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 26,
+    "deadline": "2026-12-27T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924308&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924180",
+   "title": "2027년 시민안전체험관 승강기 유지관리 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "서울특별시 시민안전체험관",
+    "budgetAmount": 13170000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "체험관"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 38,
+    "deadline": "2026-12-27T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924180&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924643",
+   "title": "전곡5일장 쉼터 조성공사 실시설계용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "경기도 연천군",
+    "budgetAmount": 19899091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 28,
+    "deadline": "2026-12-27T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924643&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01923957",
+   "title": "한국가스공사 본사 사무공간 이전 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국가스공사",
+    "budgetAmount": 39700000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 54,
+    "deadline": "2026-12-28T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01923957&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924824",
+   "title": "한림대학교 한림의료데이터융합센터 환경개선공사 업체 선정",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한림대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 42,
+    "deadline": "2027-01-05T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924824&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01923685",
+   "title": "(서강대) F관 9층 인테리어 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "서강대학교산학협력단",
+    "budgetAmount": 208950000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "인테리어"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 62,
+    "deadline": "2027-01-08T11:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01923685&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924368",
+   "title": "[대학혁신지원사업]간호학과 5동관 306A호 환경개선 공사(건축)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "인하대학교",
+    "budgetAmount": 53000000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 12,
+    "deadline": "2027-01-11T15:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924368&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01923722",
+   "title": "[앵커사업] 2026학년도 동계 환경개선 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한라대학교",
+    "budgetAmount": 63645455.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "수의계약",
+    "score": 51,
+    "deadline": "2027-01-11T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01923722&bidPbancOrd=000"
+   }
+  }
+ ]
+}

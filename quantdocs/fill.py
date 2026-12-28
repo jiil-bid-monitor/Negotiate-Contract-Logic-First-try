@@ -244,6 +244,18 @@ def _paragraph(template: str, line: str, char_id: str | None = None) -> str:
     return f"{open_tag}{run}</{prefix}p>"
 
 
+def _memo_ctrls(seg: str) -> list[tuple[str, str]]:
+    """seg 안에서 시작과 끝이 다 있는 메모의 (시작 조판 부호, 끝 조판 부호) — 메모 글을 빼 둔(`_stash_memos`) 상태에서."""
+    out = []
+    for m in re.finditer(r'<(?P<ns>[\w.-]+:)?ctrl>\s*<(?:[\w.-]+:)?fieldBegin\b[^>]*\btype="MEMO"[^>]*>(?:(?!</(?:[\w.-]+:)?ctrl>).)*?'
+                         r"</(?:[\w.-]+:)?fieldBegin>\s*</(?:[\w.-]+:)?ctrl>", seg, re.S):
+        fid = re.search(r'\bid="(\d+)"', m.group(0))
+        end = fid and re.search(rf'<(?:[\w.-]+:)?ctrl>\s*<(?:[\w.-]+:)?fieldEnd\b[^>]*\bbeginIDRef="{fid.group(1)}"[^>]*/>\s*</(?:[\w.-]+:)?ctrl>', seg)
+        if end:
+            out.append((m.group(0), end.group(0)))
+    return out
+
+
 def _set_cell(cell_xml: str, lines: list[str], keep_first: bool = False, char_id: str | None = None,
               para_id: str | None = None) -> str:
     """칸의 문단을 lines로 바꿈. keep_first면 첫 문단(이름표)은 두고 그 뒤에 붙임. para_id: 새 문단에 쓸 문단 모양(연혁 칸)."""
@@ -258,6 +270,13 @@ def _set_cell(cell_xml: str, lines: list[str], keep_first: bool = False, char_id
     if para_id is not None:
         first = re.sub(r'(<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef=")\d+(")', rf"\g<1>{para_id}\2", first, count=1)
     new = "".join(_paragraph(first, ln, char_id) for ln in lines)
+    # 바꾸는 문단에 달린 메모(시작·끝이 다 든 것)는 새 글에 다시 달아 둠(12/28 — '(인)'만 있던 칸에 이름을 넣으며 메모가 없어졌음)
+    start = next((pe for ps, pe in paras if _sq(_text(cell_xml[ps:pe]))), paras[0][1]) if keep_first else paras[0][0]
+    for begin, end in _memo_ctrls(cell_xml[start:paras[-1][1]]):
+        new = re.sub(r"<(?:[\w.-]+:)?run\b[^>]*(?<!/)>", lambda m: m.group(0) + begin, new, count=1)
+        at = list(re.finditer(r"</(?:[\w.-]+:)?run>", new))
+        if at:
+            new = new[:at[-1].start()] + end + new[at[-1].start():]
     if keep_first:  # 이름표 문단까지 둠 — 앞에 빈 문단이 있으면('' / '  주요 이력(연혁)', 11/18 봉평) 첫 글 문단까지
         upto = next((pe for ps, pe in paras if _sq(_text(cell_xml[ps:pe]))), paras[0][1])
         return cell_xml[:upto] + new + cell_xml[paras[-1][1]:]
@@ -565,6 +584,25 @@ def _fmt_date(v) -> str:
         return f"{v.year}년 {v.month}월"
     m = re.match(r"(\d{4})[-./년\s]+(\d{1,2})", str(v))
     return f"{m.group(1)}년 {int(m.group(2))}월" if m else str(v)
+
+
+_MEMO = re.compile(r'<(?:[\w.-]+:)?fieldBegin\b[^>]*\btype="MEMO"[^>]*(?<!/)>.*?</(?:[\w.-]+:)?fieldBegin>', re.S)
+_MEMO_BODY = re.compile(r"<(?:[\w.-]+:)?subList\b.*</(?:[\w.-]+:)?subList>", re.S)
+
+
+def _stash_memos(xml: str) -> tuple[str, list[str]]:
+    """메모 글을 잠시 빼 둠(12/28 사용자 — '신청인(대표자) :      (인)'의 '(인)'에 '법인인감 날인' 메모가 달려 있어, 메모 글까지 줄의 글로
+    읽고 빈 서명 줄이 아니라고 봄). 메모는 인쇄되지 않는 안내라 판단에서 빼고, 다 채운 뒤 `_unstash_memos`로 그대로 되돌림."""
+    bodies: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        bodies.append(m.group(0))
+        return f'<memoStash n="{len(bodies) - 1}"/>'
+    return _MEMO.sub(lambda f: _MEMO_BODY.sub(keep, f.group(0)), xml), bodies
+
+
+def _unstash_memos(xml: str, bodies: list[str]) -> str:
+    return re.sub(r'<memoStash n="(\d+)"/>', lambda m: bodies[int(m.group(1))], xml)
 
 
 _CLICK = re.compile(
@@ -2492,6 +2530,7 @@ def _party_head(text: str) -> tuple[str | None, str] | None:
 def unfilled_slots(xml: str, sign_only: bool = False) -> list[str]:
     """채운 서식 구역 XML에서 회사 정보 이름표가 있는데 값이 빈 자리 — ['표: 업체명', '문단: 대표자 :'] 같은 목록."""
     out: list[str] = []
+    xml = _stash_memos(xml)[0]  # 메모 글은 빈칸 판단에서 뺌
     tbls = _spans(xml, "tbl")
     if not sign_only:
         seen_party: set = set()
@@ -4583,7 +4622,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
     for name in zin.namelist():
         data = zin.read(name)
         if re.fullmatch(r"Contents/section\d+\.xml", name):
-            xml = data.decode("utf-8")
+            xml, memos = _stash_memos(data.decode("utf-8"))
             orig_sec = xml
             xml, n_click = _drop_click_here(xml, title)
             xml = _fill_employment(xml, vault, rep)  # 재직증명서 = 지정 임원(그리다, 11/25) — 다른 칸 규칙보다 먼저
@@ -5338,7 +5377,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                 rep.seal_moved += seal_moves(orig_sec, xml, chars)  # 그래도 남은 줄은 알림(11/27 공통 검사)
                 rep.seal_wrapped += seal_wraps(orig_sec, xml, chars)
                 xml = _absorb_growth(orig_sec, xml, chars, rep)  # 값 때문에 늘어난 줄만큼 빈 줄을 뺌(12/23)
-            data = xml.encode("utf-8")
+            data = _unstash_memos(xml, memos).encode("utf-8")
         out_entries[name] = data
     if chars is not None:
         rep.face = chars.used_face

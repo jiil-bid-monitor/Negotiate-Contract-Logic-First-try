@@ -7048,3 +7048,27 @@ def test_rep_sign_line_with_tabs_cell_and_issuer(tmp_path: Path):
             (x0, _l, _h), = _seal_spots(before, chars)
             (x1, _l, _h), = _seal_spots(out, chars)
             assert abs(x1 - x0) < 600, (x0, x1)
+
+
+def test_memo_on_seal_does_not_block_signer_name(tmp_path: Path):
+    """12/28 사용자: '신청인(대표자) :      (인)'의 '(인)'에 메모('법인인감 날인')가 달려 있어 대표자명이 안 들어갔음 —
+    메모 글은 판단에서 빼고, 메모 자체는 그대로 둠."""
+    from quantdocs.fill import fill_hwpx
+
+    memo = ('<hp:ctrl><hp:fieldBegin id="7" type="MEMO" name=""><hp:parameters cnt="0" name=""/><hp:subList>'
+            '<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>법인인감 날인</hp:t></hp:run></hp:p></hp:subList></hp:fieldBegin></hp:ctrl>')
+    end = '<hp:ctrl><hp:fieldEnd beginIDRef="7" fieldid="7"/></hp:ctrl>'
+    line = (f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>신청인(대표자) :                 </hp:t>{memo}'
+            f'<hp:t> (인) </hp:t>{end}<hp:t/></hp:run></hp:p>')
+    cell = (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0">{memo}<hp:t>(인)</hp:t>{end}</hp:run></hp:p></hp:subList>'
+            '<hp:cellAddr colAddr="1" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    label = ('<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>대 표 자</hp:t></hp:run></hp:p></hp:subList>'
+             '<hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>')
+    table = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:tbl><hp:tr>{label}{cell}</hp:tr></hp:tbl></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", line + table), tmp_path / "o.hwpx", v)
+    sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    paras = re.sub(r"<hp:subList><hp:p paraPrIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>법인인감 날인.*?</hp:subList>", "", sec, flags=re.S)
+    assert "memoStash" not in sec and sec.count("홍길동") == 2, sec
+    assert "홍길동" in paras.split("<hp:tbl>")[0], sec
+    assert sec.count(memo) == 2 and sec.count(end) == 2, sec  # 줄·칸의 메모 둘 다 그대로

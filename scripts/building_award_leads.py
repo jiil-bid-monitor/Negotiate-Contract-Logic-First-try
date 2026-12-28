@@ -675,7 +675,7 @@ def write_web(xlsx: Path, dest: Path, period: str = "") -> int:
 def read_notes(folder: Path) -> list[tuple[str, tuple, str]]:
     """가장 최근 목록 엑셀에서 '연락 결과'(영업팀이 적는 칸, 12/28)가 적힌 줄 — (공고번호, (공사명, 발주기관), 글)."""
     from openpyxl import load_workbook
-    files = sorted(folder.glob("건축_발주처_목록_*.xlsx"))
+    files = sorted(folder.glob("건축_발주처_목록_*.xlsx"), key=lambda f: f.stat().st_mtime)  # '_2' 이름이 섞여도 마지막에 쓴 것
     if not files:
         return []
     wb = load_workbook(files[-1], read_only=True)
@@ -717,7 +717,8 @@ def no_tel_reason(r: dict, dept: str) -> str:
     return "공고서에 번호 없음"
 
 
-def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, str]]) -> None:
+def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, str]]) -> Path:
+    """엑셀을 씀. 같은 이름 파일이 열려 있어 못 쓰면 '_2' ~ '_9'를 붙인 이름으로(12/28). 실제로 쓴 경로."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -781,7 +782,13 @@ def write_xlsx(path: Path, sheets: dict[str, list[dict]], note: list[tuple[str, 
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.print_title_rows = "1:1"
-    wb.save(path)
+    for name in [path.name] + [f"{path.stem}_{i}{path.suffix}" for i in range(2, 10)]:
+        try:
+            wb.save(path.with_name(name))
+            return path.with_name(name)
+        except PermissionError:  # 영업팀이 엑셀로 열어 둠
+            print(f"  {name} 이 열려 있어 다른 이름으로 저장")
+    raise PermissionError(f"{path.name}과 _2 ~ _9 이름이 모두 열려 있어 저장하지 못함")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -870,7 +877,7 @@ def main(argv: list[str] | None = None) -> int:
             ("", "")] + note
     if stopped:
         note.append(("주의", "나라장터 하루 호출 한도에 걸려 일부 기간을 못 받았습니다. 내일 같은 명령을 다시 실행하세요."))
-    write_xlsx(out, sheets, note)
+    out = write_xlsx(out, sheets, note)
     print(f"\n→ {out}")
     if args.web:
         print(f"→ 웹앱 사본 {write_web(out, Path(args.web), f'{begin} ~ {end}')}줄: {args.web}")

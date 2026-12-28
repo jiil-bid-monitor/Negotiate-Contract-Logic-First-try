@@ -204,3 +204,18 @@ def test_contact_notes_carried_over(tmp_path):
     assert [r["연락 결과"] for r in new["건축공사"]] == ["12/29 통화, 1월 재연락", ""]
     assert carry_notes({"건축공사": []}, notes) == ["R26BK00000001-000"]
     assert read_notes(tmp_path / "없음") == []
+
+
+def test_locked_excel_saved_under_other_name(tmp_path, monkeypatch):
+    from openpyxl.workbook.workbook import Workbook
+    real = Workbook.save
+    def save(self, filename):
+        if Path(filename).name == "건축_발주처_목록_20261228.xlsx":  # 엑셀로 열어 둔 파일
+            raise PermissionError(filename)
+        return real(self, filename)
+    monkeypatch.setattr(Workbook, "save", save)
+    rows = {"건축공사": [{"공사·용역명": "○○ 도서관", "발주기관(수요기관)": "○○시", "순위": 1, "발주 부서": "",
+                       "공고번호": "R26BK00000001-000", "연락 결과": "메모"}]}
+    out = write_xlsx(tmp_path / "건축_발주처_목록_20261228.xlsx", rows, [("a", "b")])
+    assert out.name == "건축_발주처_목록_20261228_2.xlsx" and out.exists()
+    assert [n[2] for n in read_notes(tmp_path)] == ["메모"]

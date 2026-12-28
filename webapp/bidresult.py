@@ -117,7 +117,7 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     else:
         passed = bid >= floor
     net_line = max((b["amount"] for b in others if b.get("rank") is None and is_net_under(b.get("remark"))), default=None)
-    net = not lowest and net_line is not None and bid <= net_line
+    net = not lowest and passed is not False and net_line is not None and bid <= net_line
     if net:
         passed = False
     out: dict[str, Any] = {"amount": bid, "floor": floor, "total": len(bidders) - (1 if own else 0) + 1}

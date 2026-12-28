@@ -296,6 +296,21 @@ class TestFill(unittest.TestCase):
         self.assertEqual((s["outsource"]["rank"], s["outsource"]["net"]), (-2, True))   # 하한선은 넘어도 순위를 주지 않음
         other = summarize(result(bidders), {**entry, "bid": 181_000_000}, OWN)["recorded"]
         self.assertEqual(other["rank"], 1)
+        low = summarize(result(bidders), {**entry, "bid": 165_000_000}, OWN)["recorded"]
+        self.assertNotIn("net", low)   # 하한선 아래는 하한선 미달
+        self.assertLess(low["rank"], 0)
+
+    def test_saved_result_gets_net_cost_rank(self):
+        """이미 저장된 결과(underRank 없음으로 남음)도 다시 세어 채움."""
+        bidders = [Bidder(1, "가나건설", "1", 182_000_000, 94.8, ""),
+                   Bidder(None, "(주)지일", "2068636338", 176_000_000, 91.2, "순공사원가98%미만")]
+        log = BidLog(Path(tempfile.mkdtemp()) / "bid_log.json")
+        e = log.add({"noticeNo": "R26BK00000001", "bid": 176_000_000, "lowerRate": 88.745, "workType": "공사"})
+        res = summarize(result(bidders), e, OWN)
+        res["own"]["underRank"] = None
+        log.set_result(e["id"], res)
+        fill_results(log, None, "u", OWN, fetch=lambda c, b, n: self.fail("다시 받지 않음"), times=lambda c, x: {})
+        self.assertEqual(log.entries()[0]["result"]["own"]["underRank"], -1)
 
 
 if __name__ == "__main__":

@@ -286,6 +286,10 @@ def test_kepco_file_passthrough(tmp_path):
             assert get("/api/kepco-file?no=E012608827&i=5")[0] == 404
             assert get("/api/kepco-files?no=../etc")[0] == 400
             assert json.loads(get("/api/kepco-files?no=E000000001")[2])["files"] == []
+        called = []
+        with mock.patch.dict("os.environ", {"EXTSITES_SKIP": "한국전력공사"}), \
+                mock.patch.object(extsites, "kepco_files", lambda no, s: called.append(no) or files):
+            assert get("/api/kepco-files?no=E012608827")[0] == 503 and not called  # 한전이 회사 주소를 막은 동안(12/28) 접속 안 함
     finally:
         httpd.shutdown()
         httpd.server_close()

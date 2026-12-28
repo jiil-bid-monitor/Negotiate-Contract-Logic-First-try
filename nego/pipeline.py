@@ -573,8 +573,8 @@ def _recheck_external(api, recheck: dict[str, str], begin: datetime, have: set[s
     for no in want:
         try:
             days.append(datetime.fromisoformat((recheck[no] or "")[:10]))
-        except ValueError:
-            pass
+        except ValueError:  # 게시일을 모르면(12/23 전 공고문 확인 기록) 14일 전부터 — 빼면 그 공고만 범위 밖이 됨(A314 12/14 게시)
+            days.append(begin - timedelta(days=14))
     start = max(min(days, default=begin - timedelta(days=14)), begin - timedelta(days=60))
     if not want or start >= begin:
         return []

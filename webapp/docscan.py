@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 PAUSE_SECONDS = 0.3
 # 나라장터 공고번호(R26BK01866090·예전 20261217355) — 그 밖(2026UMM…·E0126…·B5202…)은 나라장터 밖 사이트
 _NARA_NO = re.compile(r"^(R\d{2}[A-Z]{2}\d+|\d{11})")
+# 회사(지일·그리다)를 통틀어 한 번에 한 회사만 읽는다 — 같은 공고의 큰 첨부를 두 회사가 동시에 읽어 NAS 웹앱이 1.96GB까지 찼음
+# (12/23 17시 회차, 국방 기계공사 '참고자료.zip' 11분, 한도 2GB)
+_ONE_AT_A_TIME = threading.Lock()
 
 
 def _external(entry: dict[str, Any], no: str) -> bool:
@@ -143,6 +146,7 @@ class DocScan:
         if task_finder is None:
             from nego.task_scope import find_task_scope as task_finder
         session = requests.Session()
+        _ONE_AT_A_TIME.acquire()
         try:
             for n in todo:
                 need_codes, need_task = self._needs(self.results.get(n.notice_no), n)
@@ -172,6 +176,7 @@ class DocScan:
                         self.state["found"] += 1
                 time.sleep(PAUSE_SECONDS)
         finally:
+            _ONE_AT_A_TIME.release()
             self._judge = None  # 판정 함수가 쥔 이번 수집의 공고들을 놓아줌
             self.state["running"] = False
             log.info("공고문 확인 끝: %d건 중 %d건에서 지일 세부품명·과업 범위 낱말 찾음", self.state["total"], self.state["found"])

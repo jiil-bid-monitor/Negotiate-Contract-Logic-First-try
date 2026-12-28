@@ -29,6 +29,14 @@
 새 세션은 이 대화를 모르므로 메시지만 읽고 시작할 수 있게 구체적으로(공고번호·브랜치 이름 포함). 그 내용은 `docs/HANDOFF.md`에도 반영할 것.
 **(11/18 사용자 요청) 오늘 한 일 정리·worklog·인수인계·다음 세션 시작 메시지엔 지금 세션에서 한 작업만** — 같은 날 다른 세션(팀원 등)이 한 PR·브랜치·기록은 언급하지 않음(커밋의 Claude-Session 줄로 가림).
 
+## 2026-12-28 — 한전 전자조달이 회사 인터넷 주소를 막음 (브랜치 `claude/docscan-one-at-a-time`, 사용자 결정 1·2번)
+
+- 9시 회차 '한국전력공사 조회 확인 필요' = srm.kepco.net이 첫 화면부터 403(실제 브라우저도). 같은 회사 주소로 www.kepco.co.kr은 열림, 거부 응답에 srm 서버 보안 헤더 — srm이 회사 주소를 막은 것으로 봄(이유는 한전만 앎).
+  추정 원인: 12/22부터 회차마다 '자격 미확인' 한전 원전 공고 2건(로그인해야 받아지는 첨부 12개씩)을 다시 받아 오류 화면만 오는 파일을 하루 150번 넘게 요청.
+- ① NAS `.env`에 `EXTSITES_SKIP=한국전력공사`(주석 포함) + 웹앱 다시 켬 — **풀리면 그 줄을 지우고 `control/restart-webapp`**. 서버 PC `.env`에도 같은 줄(버튼 수집도 같은 주소).
+  ② 한전 첨부가 있는데 하나도 못 읽은 카드(로그인 필요)는 다시 받기 대상에서 뺌(`collect.unknown_external`), 설정이 켜져 있으면 카드 '첨부 파일' 버튼도 접속 안 함(`extsites.skipped`, 503).
+  시험 `test_unknown_external_notices_rechecked`·`test_kepco_file_passthrough`. 막힘을 푸는 건 한전 쪽(시간이 지나거나 고객센터에 해제 요청). 언제부터 막혔는지는 미확인.
+
 ## 2026-12-23 — 마감된 사전규격도 4주 표기 (브랜치 `claude/focused-keller-2nub9p`, 사용자 요청)
 
 - **웹앱만**: 사전규격은 의견등록 마감 뒤 28일까지 '마감됨'으로 목록 맨 뒤에 남김(`pipeline.PRESPEC_KEEP_DAYS` — `drop_expired(keep_prespec_days=)`, 보관함 `store.pool_add`, 화면 `stillOpen`). 메일·텔레그램·CLI는 그대로.
@@ -68,6 +76,9 @@
   다시 받았는데 과업 범위 대상이 아니면(`seen`) `judged: {gone}`으로 그만 받음. 실제 두 공고로 확인: 감리업·소방공사감리업(·건축사사무소) 미보유 = 자격 미달,
   공고문에 공동수급 줄이 없어 목록엔 남는 규칙(오늘 '건설사업관리' 무조건 제외라 다음 회차에 제외 탭으로). 시험 `OutsideTaskJudgeTest`·`test_task_scope_outside_notice_judged_like_collection`.
   서버 코드 바뀜 — 서버 PC 웹앱 다시 켜기, NAS는 저절로.
+- (같은 날 17시 회차 확인, 브랜치 `claude/docscan-one-at-a-time`) ① A314가 안 옮겨짐 — 12/23 전 기록엔 게시일이 없어 `pipeline._recheck_external`이 범위 계산에서 버리고
+  다른 공고(12/17) 날짜부터 받았음 → 게시일 모르는 공고는 14일 전부터. ② NAS 웹앱 1.96GB — '공고문 확인'에서 지일·그리다가 같은 국방 기계공사 '참고자료.zip'(이 PC 155초·0.36GB)을
+  동시에 읽음 → **공고문 확인은 회사를 통틀어 한 번에 한 회사만**(`docscan._ONE_AT_A_TIME`, 그리다는 지일이 끝난 뒤 — 시간은 더 걸림). 시험 `test_two_companies_read_one_at_a_time`.
 
 ## 2026-12-23 — 수집 공고 '건축 발주처' 탭 (브랜치 `claude/building-leads-tab`, 사용자 요청)
 

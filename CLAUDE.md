@@ -130,6 +130,10 @@
   → `cache/dept_web.json`({공고번호: status '누리집', dept, phone, quote, url}, 저장소 밖) → `resolve_depts`(부서 출처 '기관 누리집'). 두 과가 모두 맡는다고 적힌 2줄은 '후보: A(☎) / B(☎)'.
   47줄 채움, 공식 자료가 없는 11줄은 '공고서 없음' 그대로(화성나래학교·공간정보산업진흥원·구룡농협·국립청주해양과학관·서울국유림관리소·인천공항·괴산증평지사·원주 2·평택 고덕면).
   괴산군 공고서의 '043*830*3557' 표기를 줄표로(`tidy_tel`). 부서 전화 1,417 → 1,458. 시험 `test_resolve_depts_web`.
+- (12/28 사용자 '다른 지역도 지도 뜨게', 브랜치 `claude/building-leads-region-maps`) **지역 칩·지역 머리 줄 모두 커서를 대면 그 지역 지도**(제목 = 시·도 이름, 왼쪽 한국 + 칠함 + 확대 네모,
+  오른쪽 그 지역 시·군 경계·이름, 경기는 다산 인근을 회색 '다산 인근'으로, 다산 별은 지도 안에 들어갈 때만). 자료는 `webapp/static/lead_maps.json`(약 80KB, 탭을 열 때 한 번 받음 — 화면 안 `NEAR_GEO`도 여기로 옮김),
+  `regionMap`·`regionTip`. 지도 이름표는 '구·군'을 뺌(마포구 → 마포, 중구는 그대로), 겹치는 곳은 눈으로 자리를 맞춤. 경계 자료가 2020이라 인천 개편 구는 근사(서구 = 선 없이 검단·서해, 중구 섬 = 영종, 중구 뭍 + 동구 = 제물포).
+  만든 스크립트(shapely)는 저장소 밖. 오른쪽 끝 칩 상자는 화면 밖으로 안 나가게(`placeTip` right). 시험 `test_region_maps_cover_tab_regions`.
 - 자료 = `scripts/building_award_leads.py`가 엑셀과 함께 NAS 웹앱 `data/building_leads.json`에 사본(`--web`, `write_web`), 서버 PC는 NAS 것을 받아 씀(`/api/building-leads`). 파일이 없으면 탭도 안 보임.
   목록을 다시 만들면 저절로 바뀜(웹앱 F5). 서버 코드 바뀜 — 웹앱 다시 켜기.
 

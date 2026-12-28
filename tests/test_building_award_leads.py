@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -173,3 +175,11 @@ def test_no_tel_reason():
     assert no_tel_reason({}, "없음 · 계약 부서만 적힘") == "사업 부서 없음"
     assert no_tel_reason({}, "후보: A과(☎ 02-1) / B과") == "후보 여럿(부서 칸에 번호)"
     assert no_tel_reason({}, "청년아동과") == "공고서에 번호 없음"
+
+
+def test_region_maps_cover_tab_regions():
+    """'건축 발주처' 탭 지역 칩마다 설명 상자 지도가 있는지(12/28) — 지역 이름을 바꾸면 지도가 조용히 빠지지 않게."""
+    static = Path(__file__).resolve().parent.parent / "webapp" / "static"
+    regions = json.loads(re.search(r"const LEAD_REGIONS = (\[.*?\]);", (static / "index.html").read_text(encoding="utf-8")).group(1))
+    maps = json.loads((static / "lead_maps.json").read_text(encoding="utf-8"))["regions"]
+    assert set(regions) - {"확인 필요"} == set(maps)

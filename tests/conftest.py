@@ -4,6 +4,8 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _doc_state_files(tmp_path, monkeypatch):
+    from nego import extsites
     from webapp import docexpiry
 
     monkeypatch.setattr(docexpiry, "APPLY_PATH", tmp_path / "doc_applying.json")
+    monkeypatch.setattr(extsites, "KEPCO_GAP", 0.0)  # 한전 요청 간격(3초)은 시험에선 안 기다림

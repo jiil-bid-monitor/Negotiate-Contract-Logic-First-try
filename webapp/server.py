@@ -438,7 +438,7 @@ def make_handler(app: App):
         def _kepco_file(self, q: dict, listing: bool) -> None:
             """한전 공고 첨부를 대신 받아 줌(12/21 사용자) — 한전 파일 주소는 사이트를 먼저 연 세션에서만 받아져 카드에 바로 못 건다."""
             import requests
-            from nego.extsites import KEPCO, KEPCO_LIST_URL, kepco_files, skipped
+            from nego.extsites import KEPCO, KEPCO_LIST_URL, kepco_files, kepco_pace, skipped
 
             no = q.get("no", [""])[0].strip()
             if not re.fullmatch(r"[A-Z]\d{6,12}", no):
@@ -456,6 +456,7 @@ def make_handler(app: App):
             if not i.isdigit() or int(i) >= len(files):
                 return self._error(HTTPStatus.NOT_FOUND, "그 첨부 파일을 찾지 못했습니다")
             f = files[int(i)]
+            kepco_pace()
             try:
                 res = session.get(f["url"], headers={"Referer": KEPCO_LIST_URL}, timeout=120)
             except requests.RequestException:

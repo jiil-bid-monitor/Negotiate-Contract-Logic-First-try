@@ -129,6 +129,16 @@ class TestDocScan(unittest.TestCase):
         self.assertEqual([s.state["done"] for s in scans], [3, 3])
         self.assertEqual(most[0], 1)
 
+    def test_kepco_notices_not_read(self):
+        """한전 공고는 읽지 않는다 — 691건을 읽어 맞은 공고 0건, 몰아 받다 회사 주소가 막힘(12/28)."""
+        calls: list[str] = []
+        with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
+            scan = DocScan(Path(tempfile.mkdtemp()) / "d.json", finder=lambda n, held, s: calls.append(n.notice_no) or ([], None))
+            scan.start([SimpleNamespace(notice_no="E012608913", work_type="용역", source="한국전력공사"),
+                        SimpleNamespace(notice_no="R26BK00000001", work_type="용역")], HELD_CODES)
+            self._wait(scan)
+        self.assertEqual(calls, ["R26BK00000001"])
+
 
 class TestNoticesWithDocProducts(unittest.TestCase):
     def test_doc_found_notice_goes_to_held_tab(self):

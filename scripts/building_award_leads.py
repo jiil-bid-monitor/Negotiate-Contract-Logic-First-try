@@ -338,14 +338,34 @@ def sigungu_of(r: dict, cache: Path) -> str:
     text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((cache / "text").glob(f"{no}*.txt")))
     site = [t for m in _SITE.finditer(text) for t in [_site_text(m)] if region_of(t)[0] in (sido, None)]  # 다른 시·도 줄은 안 씀
     note = re.search(r"지역: (.*)", r.get("비고", ""))
-    for t in [r.get("공사현장", ""), note[1] if note else "", *site, r.get("발주기관(수요기관)", ""), r.get("공고기관", ""), r["공사·용역명"]]:
+    srcs = [r.get("공사현장", ""), note[1] if note else "", *site, r.get("발주기관(수요기관)", ""), r.get("공고기관", ""), r["공사·용역명"]]
+    for t in srcs:
         toks = [x for tok in re.findall(r"[가-힣]+", t or "") for x in (tok, _PREFIX.sub("", tok))]
         hit = next((n for tok in toks for n in names if tok.startswith(n)), None)
         if hit:
-            if sido not in ("서울", "인천", "대전") or hit.endswith("구"):
-                return hit
-            return hit + ("군" if hit in ("강화", "옹진") else "구")
+            gu = hit if sido not in ("서울", "인천", "대전") or hit.endswith("구") else hit + ("군" if hit in ("강화", "옹진") else "구")
+            return incheon_gu(gu, srcs) if sido == "인천" else gu
     return ""
+
+
+# 인천 2026-07-01 개편 — 옛 서구·중구·동구는 같은 글들(공사현장·공고서 사업 장소·공사명 …)의 동 이름으로 새 구(12/28 사용자)
+INCHEON_2026 = {
+    "서구": {"검단구": "검단 불로 대곡 마전 당하 원당 오류 왕길 아라 금곡", "서해구": "청라 가정 석남 신현 원창 가좌 연희 검암 경서 시천 공촌 심곡 루원"},
+    "중구": {"영종구": "영종 운서 운남 운북 중산 을왕 무의 용유 하늘", "제물포구": "신포 신흥 도원 율목 연안 북성 송월 인현 답동 선화 송학 선린 월미 동인천 개항 중앙동"},
+    "동구": {"제물포구": ""},
+}
+
+
+def incheon_gu(old: str, texts: list[str]) -> str:
+    """옛 구 이름이면 동 이름으로 새 구, 동 이름을 못 찾으면 옛 이름 그대로(동구는 늘 제물포구)."""
+    table = INCHEON_2026.get(old)
+    if not table:
+        return old
+    for tok in (tok for t in texts for tok in re.findall(r"[가-힣]+", t or "")):
+        for gu, words in table.items():
+            if any(tok.startswith(w) for w in words.split()):
+                return gu
+    return next(iter(table)) if len(table) == 1 else old
 
 
 def fill_phones(rows: list[dict], cache: Path) -> None:

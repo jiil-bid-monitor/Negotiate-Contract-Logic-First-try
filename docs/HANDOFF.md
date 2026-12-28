@@ -1,4 +1,4 @@
-# 작업 인수인계 (2026-12-23 기준 — 맨 위 절 먼저, 아래는 이전 기록)
+# 작업 인수인계 (2026-12-28 기준 — 맨 위 절 먼저, 아래는 이전 기록)
 
 > **10/19 — 팀원 수집기(iamhiki/narajangter-bid-monitor, TypeScript)와 통합 중.** 브랜치 `claude/collector-integration`
 > (main 미병합). 16개 항목 결정과 단계별 진행은 아래 "7. 수집기 통합"과 `CLAUDE.md` "2026-10-19" 절.
@@ -10,6 +10,17 @@
 > `docs/HANDOFF.md`와 `CLAUDE.md`를 읽고 이어서 작업해 줘.
 
 ---
+
+## 12/23~12/28 — 건축 발주처 탭 · 가구 배치 컨설팅 발주처 목록 (브랜치 `claude/building-leads-*`)
+
+- 먼저 읽을 것: `CLAUDE.md` '2026-12-23 — 수집 공고 '건축 발주처' 탭' 절, `docs/worklog/2026-12-28.md`·`2026-12-23.md`의 건축 발주처 절.
+- 무엇: 관공서 건축공사·건축설계 낙찰 건 1,520줄(2026-01-01 ~ 12-16 개찰, 충청권 이북, 다산 인근 먼저) — 공유 폴더 `\\jiilserver\009 가구배치컨설팅\01_낙찰리스트`(4명만) 엑셀 +
+  웹앱 '건축 발주처' 탭(NAS `data/building_leads.json`). 만드는 스크립트 `scripts/building_award_leads.py`, 사람이 확인한 값은 `output/가구컨설팅/cache/`(저장소 밖, 회사 영업 자료).
+- main: PR #1061까지 병합(지역 지도). 병합 안 한 것: `claude/building-leads-incheon-phones`(인천 개편 구 · 이 기록). 데이터(엑셀·NAS 자료)는 이미 반영됨.
+- 서버 PC: 반영 확인 안 됨 — `cd "C:\Users\HJE\나라장터 수집\Negotiate-Contract-Logic-First-try" && git checkout main && git pull && bash webapp/start.sh`(실행 중 창은 먼저 Ctrl+C, 끝나면 F5). NAS는 10분 안에 저절로.
+- 다음: ① 부서 전화 빈칸 10줄은 공식 자료가 없음 — 전화로 확인하거나 그대로(사용자 결정 대기) ② 번호는 직원 안내 기준이라 인사이동으로 바뀔 수 있음 — 영업 전에 확인
+  ③ 지역 지도 다크 모드는 따로 안 봄 ④ 목록을 다시 만들 땐 `.env`를 작업 폴더에 잠깐 복사해 `py scripts/building_award_leads.py --to 2026-12-16 --dir <output/가구컨설팅>`(공유 폴더·NAS에 씀, `--share`·`--web`으로 임시 폴더에 미리 보기).
+- 지킬 것: 한국어로만 답, 요청 전엔 고치지 않기·PR 병합은 사용자가 말할 때만, 화면에 설명 문구 안 넣기, 공개 저장소에 회사 영업 자료·직원 이름 안 올림, 번호는 공식 자료만(확실하지 않으면 빈칸).
 
 ## 12/23 — 서식 기입·카드 일정·최저가 계산기·사전규격 (브랜치 `claude/focused-keller-2nub9p`)
 

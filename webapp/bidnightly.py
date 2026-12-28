@@ -457,13 +457,14 @@ def _rank_text(e: dict[str, Any]) -> str:
     r = e.get("result") or {}
     if r.get("status") != "완료":
         return r.get("status") or "개찰 전"
-    from webapp.bidresult import effective_own
+    from webapp.bidresult import effective_own, is_net_under
     own = effective_own(r)   # 비교 기록이면 웹앱 기록 금액 기준(11/13)
     tag = " · 웹앱 기록 금액 기준" if own and own.get("recorded") else ""
     if not own:
         return f"참가 기록 없음 ({r.get('bidderCount', '-')}곳)"
     if own.get("rank") is None:
-        return f"하한 미달 ({r.get('bidderCount', '-')}곳){tag}"
+        what = "순공사원가 미달" if is_net_under(own.get("remark")) else "하한 미달"
+        return f"{what} ({r.get('bidderCount', '-')}곳){tag}"
     return f"{own['rank']}위 / {r.get('bidderCount', '-')}곳{tag}"
 
 

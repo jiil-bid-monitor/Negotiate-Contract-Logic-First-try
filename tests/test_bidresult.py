@@ -283,6 +283,35 @@ class TestFill(unittest.TestCase):
         self.assertEqual((s["own"]["rank"], s["own"]["underRank"]), (None, -2))
         self.assertIsNone(summarize(result(BIDDERS), {}, OWN)["own"]["underRank"])   # 순위 있으면 없음
 
+    def test_net_cost_under_rank(self):
+        """순공사원가 98% 미만도 선 아래 — 하한선 미달과 함께 금액 큰 순 -N등, 예가초과는 안 셈(12/28)."""
+        bidders = [Bidder(1, "가나건설", "1", 182_000_000, 94.8, ""),
+                   Bidder(None, "넘", "2", 200_000_000, 104.0, "예가초과"),
+                   Bidder(None, "갑", "3", 180_000_000, 93.3, "순공사원가98%미만"),
+                   Bidder(None, "(주)지일", "2068636338", 176_000_000, 91.2, "순공사원가98%미만"),
+                   Bidder(None, "을", "4", 169_000_000, 88.0, "낙찰하한선미달")]
+        entry = {"bid": 176_000_000, "outsource": 176_000_000, "lowerRate": 88.745, "basis": 193_283_304}
+        s = summarize(result(bidders), entry, OWN)
+        self.assertEqual((s["own"]["rank"], s["own"]["underRank"]), (None, -2))
+        self.assertEqual((s["outsource"]["rank"], s["outsource"]["net"]), (-2, True))   # 하한선은 넘어도 순위를 주지 않음
+        other = summarize(result(bidders), {**entry, "bid": 181_000_000}, OWN)["recorded"]
+        self.assertEqual(other["rank"], 1)
+        low = summarize(result(bidders), {**entry, "bid": 165_000_000}, OWN)["recorded"]
+        self.assertNotIn("net", low)   # 하한선 아래는 하한선 미달
+        self.assertLess(low["rank"], 0)
+
+    def test_saved_result_gets_net_cost_rank(self):
+        """이미 저장된 결과(underRank 없음으로 남음)도 다시 세어 채움."""
+        bidders = [Bidder(1, "가나건설", "1", 182_000_000, 94.8, ""),
+                   Bidder(None, "(주)지일", "2068636338", 176_000_000, 91.2, "순공사원가98%미만")]
+        log = BidLog(Path(tempfile.mkdtemp()) / "bid_log.json")
+        e = log.add({"noticeNo": "R26BK00000001", "bid": 176_000_000, "lowerRate": 88.745, "workType": "공사"})
+        res = summarize(result(bidders), e, OWN)
+        res["own"]["underRank"] = None
+        log.set_result(e["id"], res)
+        fill_results(log, None, "u", OWN, fetch=lambda c, b, n: self.fail("다시 받지 않음"), times=lambda c, x: {})
+        self.assertEqual(log.entries()[0]["result"]["own"]["underRank"], -1)
+
 
 if __name__ == "__main__":
     unittest.main()

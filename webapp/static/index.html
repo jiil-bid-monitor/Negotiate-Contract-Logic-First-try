@@ -6270,7 +6270,7 @@ function awardStage(v, kind) {
   if (kind === "todo") return ["적격심사 대상", 1, "개찰 1순위"];
   if (kind === "done") {
     if (v.status === "다른 업체 낙찰") return ["끝남 (다른 업체 낙찰)", -1, "할 일 없음"];
-    if (o && rank == null) return ["끝남 (하한선 미달)", -1, "할 일 없음"];
+    if (o && rank == null) return [`끝남 (${/순공사원가/.test(o.remark || "") ? "순공사원가" : "하한선"} 미달)`, -1, "할 일 없음"];
     if (o) return [`끝남 (개찰 ${rank}등)`, -1, d ? "지명경쟁 2등부터" : "5등 밖"];
     return ["끝남", -1, ""];
   }
@@ -8605,7 +8605,8 @@ function markResultsSeen() {
 function bidResultText(r) {
   if (!r || r.status !== "완료") return "";
   const rank = r.recorded ? r.recorded.rank : r.own ? (r.own.rank ?? r.own.underRank) : null;
-  return rank > 0 ? `${rank}등${rank === 1 ? "" : " (탈락)"}` : rank < 0 ? "하한선 미달" : "결과 나옴";
+  const net = r.recorded ? r.recorded.net : /순공사원가/.test((r.own || {}).remark || "");
+  return rank > 0 ? `${rank}등${rank === 1 ? "" : " (탈락)"}` : rank < 0 ? `${net ? "순공사원가" : "하한선"} 미달` : "결과 나옴";
 }
 async function loadCalendar() {
   const ev = [], add = (d, kind, title, go, extra = {}) => {

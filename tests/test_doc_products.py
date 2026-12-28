@@ -129,6 +129,38 @@ class TestDocScan(unittest.TestCase):
         self.assertEqual([s.state["done"] for s in scans], [3, 3])
         self.assertEqual(most[0], 1)
 
+    def test_second_company_reuses_first_company_reads(self):
+        """그리다는 지일이 읽은 같은 공고를 다시 받지 않음 — 세부품명은 요구 목록에서 그리다 등록 품목만, 과업 범위는 그대로(12/28)."""
+        calls: list[tuple[str, str]] = []
+
+        def finder(n, held, session):
+            calls.append(("codes", n.notice_no))
+            assert held is None  # 요구 목록 전부를 받아 회사마다 고른다
+            return ["1111111111", "2222222222"], "공고문.hwp"
+
+        def task_finder(n, words, session):
+            calls.append(("task", n.notice_no))
+            return {"word": "실내", "line": "실내 공사", "file": "과업.hwp"}
+
+        tmp = Path(tempfile.mkdtemp())
+        notices = [SimpleNamespace(notice_no="N1", work_type="용역")]
+        with mock.patch("webapp.docscan.PAUSE_SECONDS", 0):
+            jiil = DocScan(tmp / "jiil.json", finder=finder, task_finder=task_finder)
+            grida = DocScan(tmp / "grida.json", finder=finder, task_finder=task_finder)
+            jiil.peers, grida.peers = [grida], [jiil]
+            jiil.start(notices, {"1111111111"}, ["실내"])
+            self._wait(jiil)
+            grida.start(notices, {"2222222222"}, ["실내"])
+            self._wait(grida)
+            self.assertEqual(calls, [("codes", "N1"), ("task", "N1")], "그리다는 다시 받지 않음")
+            self.assertEqual((jiil.codes(), grida.codes()), ({"N1": ["1111111111"]}, {"N1": ["2222222222"]}))
+            self.assertEqual(list(grida.tasks()), ["N1"])
+            # 예전 기록(요구 목록 `req` 없음)은 그리다가 직접 읽음
+            jiil.results["N2"] = {"codes": [], "file": None, "task": {}}
+            grida.start([SimpleNamespace(notice_no="N2", work_type="용역")], {"2222222222"}, ["실내"])
+            self._wait(grida)
+        self.assertEqual(calls[2:], [("codes", "N2")])
+
     def test_kepco_notices_not_read(self):
         """한전 공고는 읽지 않는다 — 691건을 읽어 맞은 공고 0건, 몰아 받다 회사 주소가 막힘(12/28)."""
         calls: list[str] = []

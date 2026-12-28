@@ -70,9 +70,11 @@ class Company:
 
 
 def link_collectors(companies: dict[str, Company]) -> None:
-    """수집은 회사를 통틀어 한 번에 하나 — 서로를 peers로 알려 준다."""
+    """수집은 회사를 통틀어 한 번에 하나 — 서로를 peers로 알려 준다. 공고문 확인도 다른 회사가 읽은 결과를 쓰게(12/28)."""
     for co in companies.values():
         co.collector.peers = [o.collector for o in companies.values() if o is not co]
+        if co.docscan is not None:
+            co.docscan.peers = [o.docscan for o in companies.values() if o is not co and o.docscan is not None]
 
 
 def config_loader(cid: str) -> Callable[[], Any]:

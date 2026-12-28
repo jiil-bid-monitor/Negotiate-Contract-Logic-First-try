@@ -33,10 +33,11 @@ def _notice_doc_first(attachments: list[dict[str, str]]) -> list[dict[str, str]]
     return sorted(attachments, key=lambda a: 0 if "공고" in (a.get("file_name") or "") else 1)
 
 
-def required_held_products(notice: "Notice", held_products: set[str], session: requests.Session,
+def required_held_products(notice: "Notice", held_products: set[str] | None, session: requests.Session,
                            timeout: float = 30.0) -> tuple[list[str], str | None]:
     """공고 첨부의 참가자격 절이 요구한 세부품명번호 중 지일 등록 품목 (같은 코드는 한 번)과 그 문서 이름.
-    참가자격 절이 나온 첫 문서만 본다. 못 찾으면 ([], None). 연결 사전규격·국방전자조달은 부르지 않는다(가볍게)."""
+    참가자격 절이 나온 첫 문서만 본다. 못 찾으면 ([], None). 연결 사전규격·국방전자조달은 부르지 않는다(가볍게).
+    `held_products`가 None이면 요구한 세부품명번호 전부 — 공고문 확인이 회사마다 골라 쓴다(webapp/docscan.py)."""
     tried = 0
     for att in _notice_doc_first(attachments_for(notice, session, None)):
         result = fetch_attachment_text(session, att, timeout=timeout)
@@ -49,7 +50,7 @@ def required_held_products(notice: "Notice", held_products: set[str], session: r
                 codes: list[str] = []
                 for item in section.items:
                     for code, _ in _extract_code_requirements(item):
-                        if len(code) == 10 and code in held_products and code not in codes:
+                        if len(code) == 10 and (held_products is None or code in held_products) and code not in codes:
                             codes.append(code)
                 return codes, result.file_name
         if tried >= MAX_FILES:

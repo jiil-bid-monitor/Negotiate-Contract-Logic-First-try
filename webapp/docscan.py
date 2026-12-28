@@ -55,6 +55,16 @@ class DocScan:
         self._lock = threading.Lock()
         self.results: dict[str, dict[str, Any]] = self._read()
         self.state = {"running": False, "done": 0, "total": 0, "found": 0}
+        self.peers: list["DocScan"] = []  # 다른 회사 공고문 확인(webapp/company.link_collectors)
+
+    def _peer_entry(self, no: str) -> dict[str, Any]:
+        """다른 회사가 이미 읽은 같은 공고 결과 — 두 회사가 같은 첨부를 따로 받던 것을 한 번만(12/28 사용자)."""
+        for peer in self.peers:
+            with peer._lock:
+                entry = peer.results.get(no)
+            if entry:
+                return dict(entry)
+        return {}
 
     def _read(self) -> dict[str, dict[str, Any]]:
         try:
@@ -158,15 +168,24 @@ class DocScan:
                 need_task = need_task and bool(words)
                 need_judge = self._needs_judge(n)
                 update: dict[str, Any] = {"source": getattr(n, "source", None) or "", "posted": getattr(n, "posted_at", None) or ""}
+                # 다른 회사가 읽은 결과 — 세부품명은 요구 목록 전부(`req`)에서 우리 등록 품목만, 과업 범위 낱말은 두 회사가 같아 그대로
+                peer = self._peer_entry(n.notice_no)
+                if need_codes and "req" in peer:
+                    update.update(codes=[c for c in peer["req"] if c in held_products], file=peer.get("file"), req=peer["req"])
+                    need_codes = False
+                if need_task and "task" in peer:
+                    update["task"], need_task = peer["task"], False
+                fetched = need_codes or need_task  # 내려받은 공고만 쉬어 감
                 try:
                     if need_codes:
-                        codes, file_name = finder(n, held_products, session)
-                        update.update(codes=codes, file=file_name)
+                        req, file_name = finder(n, None, session)
+                        update.update(codes=[c for c in req if c in held_products], file=file_name, req=req)
                     if need_task:
                         update["task"] = task_finder(n, words, session) or {}
-                    task = update["task"] if need_task else (self.results.get(n.notice_no) or {}).get("task")
-                    if need_judge and self._task_ok(task):
+                    task = update.get("task", (self.results.get(n.notice_no) or {}).get("task"))
+                    if need_judge and self._task_ok(task):  # 자격 판정은 회사마다 보유 자격이 달라 늘 따로
                         update["judged"] = self._judge(n, session) or {}
+                        fetched = True
                 except Exception as err:  # noqa: BLE001 — 한 건이 실패해도 나머지는 계속, 다음 수집 때 다시 읽는다
                     log.warning("공고문 확인 실패 [%s]: %s", n.notice_no, err)
                     self.state["done"] += 1
@@ -179,7 +198,8 @@ class DocScan:
                     self.state["done"] += 1
                     if entry.get("codes") or entry.get("task"):
                         self.state["found"] += 1
-                time.sleep(PAUSE_SECONDS)
+                if fetched:
+                    time.sleep(PAUSE_SECONDS)
         finally:
             _ONE_AT_A_TIME.release()
             self._judge = None  # 판정 함수가 쥔 이번 수집의 공고들을 놓아줌

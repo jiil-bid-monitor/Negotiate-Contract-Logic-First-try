@@ -205,9 +205,11 @@ def kepco_pace() -> None:
 def _kepco_headers(s: requests.Session, timeout: float = 30) -> dict[str, str]:
     """통합공고 화면을 열어 세션 쿠키와 보안 토큰(_csrf)을 받는다."""
     kepco_pace()
-    m = re.search(r'name="_csrf" content="([^"]+)"', s.get(KEPCO_LIST_URL, headers=_UA, timeout=timeout).text)
+    res = s.get(KEPCO_LIST_URL, headers=_UA, timeout=timeout)
+    res.raise_for_status()  # 12/28 403(접속 거부)이 '토큰 못 찾음'으로 보였음
+    m = re.search(r'name="_csrf" content="([^"]+)"', res.text)
     if not m:
-        raise RuntimeError("통합공고 화면에서 보안 토큰(_csrf)을 못 찾음 — 사이트가 바뀌었을 수 있음")
+        raise RuntimeError("통합공고 화면에서 보안 토큰(_csrf)을 못 찾음 (사이트가 바뀌었을 수 있음)")
     return {**_UA, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "X-CSRF-TOKEN": m.group(1), "Referer": KEPCO_LIST_URL}
 
 
@@ -230,7 +232,7 @@ def fetch_kepco(begin: datetime, end: datetime, session: requests.Session | None
             "toSearchDate": end.strftime("%Y-%m-%dT00:00:00"), "totalCount": None, "page": page,
             "start": (page - 1) * KEPCO_PAGE, "limit": KEPCO_PAGE})
         if not isinstance(result, dict) or "records" not in result:
-            raise RuntimeError(f"통합공고 목록 응답 모양이 다름 — 사이트가 바뀌었을 수 있음 ({str(result)[:120]})")
+            raise RuntimeError(f"통합공고 목록 응답 모양이 다름, 사이트가 바뀌었을 수 있음 ({str(result)[:120]})")
         out += [kepco_notice(r) for r in result["records"]]
         if len(out) >= int(result.get("total") or 0) or not result["records"]:
             break
@@ -249,7 +251,7 @@ def fetch_kwater(begin: datetime, end: datetime, session: requests.Session | Non
         res.raise_for_status()
         data = (res.json() or {}).get("data") or {}
         if "list" not in data:
-            raise RuntimeError(f"입찰공고 목록 응답 모양이 다름 — 사이트가 바뀌었을 수 있음 ({res.text[:120]})")
+            raise RuntimeError(f"입찰공고 목록 응답 모양이 다름, 사이트가 바뀌었을 수 있음 ({res.text[:120]})")
         out += [kwater_notice(r) for r in data["list"] if r.get("tndrPbanno")]
         total = int((data.get("pagination") or {}).get("totalCount") or 0)
         if len(out) >= total or not data["list"]:
@@ -261,6 +263,18 @@ def skipped(name: str) -> bool:
     """EXTSITES_SKIP(쉼표로 여러 곳)에 든 사이트는 접속하지 않는다 — 한전은 해외 연결을 막아 GitHub Actions(미국)에선 늘
     시간 초과(12/17~12/23), 12/28엔 회사 인터넷 주소도 막아(403) NAS 웹앱도 뺌."""
     return name in {s.strip() for s in os.environ.get("EXTSITES_SKIP", "").split(",") if s.strip()}
+
+
+def _reason(err: Exception) -> str:
+    """화면 '조회 확인 필요'에 커서를 대면 보이는 사유 — 영어 기술 오류는 짧은 한국어로(12/28 사용자)."""
+    if isinstance(err, requests.HTTPError) and err.response is not None:
+        code = err.response.status_code
+        return f"사이트가 접속을 거부함 (HTTP {code})" if code in (401, 403) else f"사이트 오류 (HTTP {code})"
+    if isinstance(err, requests.Timeout):
+        return "사이트 응답 시간 초과"
+    if isinstance(err, requests.ConnectionError):
+        return "사이트에 연결하지 못함"
+    return str(err)
 
 
 def collect(api: ApiConfig, begin: datetime, end: datetime) -> tuple[list[Notice], dict[str, int], dict[str, str]]:
@@ -276,14 +290,14 @@ def collect(api: ApiConfig, begin: datetime, end: datetime) -> tuple[list[Notice
             got = job()
         except (ApiError, requests.RequestException, RuntimeError, ValueError, KeyError) as err:
             log.warning("%s 공고 조회 실패 — 이 사이트만 건너뜀: %s", name, err)
-            errors[name] = f"조회 실패: {err}"[:300]
+            errors[name] = f"조회 실패: {_reason(err)}"[:300]
             continue
         counts[name] = len(got)
         log.info("%s 공고 조회 완료: %d건", name, len(got))
         # 하루 넘는 기간에 평일이 끼었는데 0건이면 의심 — 세 곳 모두 평일 하루 10건 넘게 올라온다(2026-12-16 확인)
         days = [(begin + timedelta(days=i)).weekday() for i in range((end - begin).days + 1)]
         if not got and end - begin >= timedelta(days=1) and any(d < 5 for d in days):
-            errors[name] = "0건 — 사이트 화면이 바뀌었을 수 있음, 확인 필요"
+            errors[name] = "0건 (사이트 화면이 바뀌었을 수 있음)"
         notices += got
     return notices, counts, errors
 

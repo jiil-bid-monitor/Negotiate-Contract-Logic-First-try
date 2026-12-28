@@ -123,6 +123,28 @@ class TestCollect(unittest.TestCase):
         self.assertNotIn("한국전력공사", counts)
         self.assertEqual(errors, {})
 
+    def test_failure_reason_is_short_korean(self):
+        """'조회 확인 필요'에 커서를 대면 보이는 사유 — 403이 '토큰 못 찾음'으로 보였음(12/28), 영어 오류는 짧은 한국어로."""
+        import requests
+
+        class Res:
+            status_code, text = 403, "<h1>Forbidden</h1>"
+
+            def raise_for_status(self):
+                raise requests.HTTPError(response=self)
+
+        class Session:
+            def get(self, url, **kw):
+                return Res()
+
+        with mock.patch.object(extsites, "fetch_d2b", side_effect=requests.ConnectTimeout("HTTPSConnectionPool(...)")), \
+                mock.patch.object(extsites, "fetch_kepco", side_effect=lambda b, e: extsites._kepco_headers(Session())), \
+                mock.patch.object(extsites, "fetch_kwater", side_effect=requests.ConnectionError("Max retries")):
+            _, _, errors = extsites.collect(None, datetime(2026, 12, 19), datetime(2026, 12, 20, 23))
+        self.assertEqual(errors, {"국방전자조달": "조회 실패: 사이트 응답 시간 초과",
+                                  "한국전력공사": "조회 실패: 사이트가 접속을 거부함 (HTTP 403)",
+                                  "한국수자원공사": "조회 실패: 사이트에 연결하지 못함"})
+
 
 def prespec(no: str, title: str, org: str, ref: str = "") -> Notice:
     return Notice(work_type="용역", notice_no=no, notice_ord="000", title=title, notice_institution=org,

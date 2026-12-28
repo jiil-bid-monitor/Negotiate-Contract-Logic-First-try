@@ -46,6 +46,9 @@
   과업 범위(`task`)는 그대로, 세부품명은 새 칸 `req`(참가자격 절이 요구한 10자리 전부 — `required_held_products(held_products=None)`)에서 그 회사 등록 품목만. 자격 판정(`judged`)은 늘 회사마다.
   받은 글을 나눠 쓰지 않는 이유: 지일 몫을 다 읽은 뒤 그리다가 돌아 글을 다 들고 있으면 NAS 메모리가 참. `req`가 없는 예전 기록은 직접 읽음. 다른 회사 결과를 쓴 공고는 쉬지 않고 넘어감.
   시험 `test_second_company_reuses_first_company_reads`.
+- (이어서 사용자 요청, 같은 브랜치) **수집 줄 '○○ 조회 확인 필요'에 커서를 대면 사유**(`.ext-err` — 수집 줄이 넘침을 잘라 화면 기준 위치 `placeAwardTip`, 사용자 요청으로 넣은 표시).
+  사유는 짧은 한국어(`extsites._reason` — 접속 거부(HTTP 403)·응답 시간 초과·연결 못 함), 한전 첫 화면이 403이면 '토큰 못 찾음' 대신 거부로(`raise_for_status`), 사유 글의 긴 줄표 뺌.
+  도우미 '조회 확인 필요' 답에 한 줄. 시험 `test_failure_reason_is_short_korean`.
 
 ## 2026-12-23 — 마감된 사전규격도 4주 표기 (브랜치 `claude/focused-keller-2nub9p`, 사용자 요청)
 

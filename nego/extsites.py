@@ -237,16 +237,20 @@ def fetch_kwater(begin: datetime, end: datetime, session: requests.Session | Non
     return out
 
 
+def skipped(name: str) -> bool:
+    """EXTSITES_SKIP(쉼표로 여러 곳)에 든 사이트는 접속하지 않는다 — 한전은 해외 연결을 막아 GitHub Actions(미국)에선 늘
+    시간 초과(12/17~12/23), 12/28엔 회사 인터넷 주소도 막아(403) NAS 웹앱도 뺌."""
+    return name in {s.strip() for s in os.environ.get("EXTSITES_SKIP", "").split(",") if s.strip()}
+
+
 def collect(api: ApiConfig, begin: datetime, end: datetime) -> tuple[list[Notice], dict[str, int], dict[str, str]]:
     """세 사이트 공고 → (공고, 사이트별 건수, 사이트별 실패·경고 사유). 하나가 실패해도 나머지는 받는다."""
     notices: list[Notice] = []
     counts: dict[str, int] = {}
     errors: dict[str, str] = {}
     jobs = ((D2B, lambda: fetch_d2b(api, begin, end)), (KEPCO, lambda: fetch_kepco(begin, end)), (KWATER, lambda: fetch_kwater(begin, end)))
-    # 한전은 해외 서버 연결을 막아 GitHub Actions(미국)에선 늘 시간 초과(12/17~12/23 매번) — 그 실행만 EXTSITES_SKIP으로 뺀다
-    skip = {s.strip() for s in os.environ.get("EXTSITES_SKIP", "").split(",") if s.strip()}
     for name, job in jobs:
-        if name in skip:
+        if skipped(name):
             continue
         try:
             got = job()

@@ -268,6 +268,10 @@ def test_unknown_external_notices_rechecked(tmp_path, monkeypatch):
 
     cards = [card("E1"), card("E2", parts=["충족"]), card("E3", missing=["x"]), card("R1", source=None), card("E4", parts=["확인 안 됨"])]
     assert unknown_external(cards) == {"E1": "2026-12-15 10:00:00", "E4": "2026-12-15 10:00:00"}
+    # 한전 첨부가 있는데 하나도 못 읽은 공고(로그인 필요 — 원전) = 다시 받아도 같아서 빼고, 국방은 그대로(12/28)
+    login = dict(card("E5"), attachment_count=12, has_attachment_text=False)
+    d2b = dict(card("D1", source="국방전자조달"), attachment_count=3, has_attachment_text=False)
+    assert unknown_external([login, d2b, dict(card("E6"), attachment_count=0)]) == {"D1": "2026-12-15 10:00:00", "E6": "2026-12-15 10:00:00"}
 
     class Col:
         company_name = "지일"

@@ -438,11 +438,13 @@ def make_handler(app: App):
         def _kepco_file(self, q: dict, listing: bool) -> None:
             """한전 공고 첨부를 대신 받아 줌(12/21 사용자) — 한전 파일 주소는 사이트를 먼저 연 세션에서만 받아져 카드에 바로 못 건다."""
             import requests
-            from nego.extsites import KEPCO_LIST_URL, kepco_files
+            from nego.extsites import KEPCO, KEPCO_LIST_URL, kepco_files, skipped
 
             no = q.get("no", [""])[0].strip()
             if not re.fullmatch(r"[A-Z]\d{6,12}", no):
                 return self._error(HTTPStatus.BAD_REQUEST, "공고번호가 올바르지 않습니다")
+            if skipped(KEPCO):  # 한전이 회사 주소를 막은 동안(12/28) 버튼으로도 접속하지 않게
+                return self._error(HTTPStatus.SERVICE_UNAVAILABLE, "한전 사이트 접속을 꺼 두었습니다")
             session = requests.Session()
             try:
                 files = kepco_files(no, session)

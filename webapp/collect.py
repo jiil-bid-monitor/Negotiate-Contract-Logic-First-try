@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from nego import qualify, scope
+from nego import extsites, qualify, scope
 from nego.business_scope import extract_scope_items
 from nego.config import AppConfig, load_config, redact
 
@@ -419,6 +419,10 @@ def unknown_external(cards: list[dict[str, Any]]) -> dict[str, str]:
     out = {}
     for c in cards:
         q = c.get("qualification") or {}
+        # 한전 첨부가 있었는데 하나도 못 읽었으면 로그인이 필요한 공고(원전 등) — 다시 받아도 같아서 뺀다
+        # (12/22~ 회차마다 오류 화면만 오는 파일 24개를 다시 요청, 12/28 한전 전자조달이 회사 주소를 막음)
+        if c.get("source") == extsites.KEPCO and c.get("attachment_count") and not c.get("has_attachment_text"):
+            continue
         if c.get("source") and c.get("notice_no") and not q.get("missing") \
                 and not any(p.get("status") == "충족" for p in q.get("parts") or []):
             out[c["notice_no"]] = c.get("posted_at") or ""

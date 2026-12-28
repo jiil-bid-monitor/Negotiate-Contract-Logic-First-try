@@ -672,6 +672,42 @@ def write_web(xlsx: Path, dest: Path, period: str = "") -> int:
     return len(rows)
 
 
+def read_notes(folder: Path) -> list[tuple[str, tuple, str]]:
+    """가장 최근 목록 엑셀에서 '연락 결과'(영업팀이 적는 칸, 12/28)가 적힌 줄 — (공고번호, (공사명, 발주기관), 글)."""
+    from openpyxl import load_workbook
+    files = sorted(folder.glob("건축_발주처_목록_*.xlsx"))
+    if not files:
+        return []
+    wb = load_workbook(files[-1], read_only=True)
+    notes = []
+    for ws in wb.worksheets[1:]:
+        it = ws.iter_rows(values_only=True)
+        head = list(next(it, ()))
+        if not {"연락 결과", "공고번호", "공사·용역명", "발주기관"} <= set(head):
+            continue
+        for r in it:
+            d = dict(zip(head, r))
+            if d["연락 결과"] not in (None, ""):
+                notes.append((d["공고번호"], (sq(str(d["공사·용역명"] or "")), d["발주기관"]), d["연락 결과"]))
+    wb.close()
+    return notes
+
+
+def carry_notes(sheets: dict[str, list[dict]], notes: list[tuple[str, tuple, str]]) -> list[str]:
+    """예전 '연락 결과'를 새 줄에 옮김 — 공고번호로, 재공고로 번호가 바뀌었으면 공사명·발주기관으로. 못 옮긴 공고번호."""
+    rows = [r for rs in sheets.values() for r in rs]
+    by_no = {r["공고번호"]: r for r in rows}
+    by_key = {(sq(r["공사·용역명"]), r["발주기관(수요기관)"]): r for r in rows}
+    left = []
+    for no, key, text in notes:
+        r = by_no.get(no) or by_key.get(key)
+        if r is None:
+            left.append(no)
+        else:
+            r["연락 결과"] = text
+    return left
+
+
 def no_tel_reason(r: dict, dept: str) -> str:
     """부서 전화가 없는 줄의 사유 — 빈칸 대신 짧은 말(12/23 사용자)."""
     if dept.startswith(("후보", "사업부서")):
@@ -815,6 +851,10 @@ def main(argv: list[str] | None = None) -> int:
 
     (share / "01_낙찰리스트").mkdir(parents=True, exist_ok=True)
     out = share / "01_낙찰리스트" / f"건축_발주처_목록_{date.today():%Y%m%d}.xlsx"
+    notes = read_notes(share / "01_낙찰리스트")  # 같은 날 다시 만들어도 덮어쓰기 전에 읽음
+    left = carry_notes(sheets, notes)
+    if notes:
+        print(f"연락 결과 {len(notes) - len(left)}줄 옮김" + (f" · 새 목록에 없는 공고 {len(left)}줄: {', '.join(left)}" if left else ""))
     note = [("건축 발주처 목록", f"관공서 건축공사·건축설계 낙찰 건 · 가구 배치 컨설팅 전화 영업용 · 개찰 {begin} ~ {end} · 만든 날 {date.today()}"),
             ("보는 순서", "① 건축공사 시트 → ② 초록 줄(다산 인근)부터 → ③ 발주 부서·부서 전화로 연락 → ④ '연락 결과' 칸에 기록"),
             ("지역", "서울·인천·경기·강원·충북·충남·대전·세종. 다산 인근(남양주·구리·하남·의정부·양주·포천·가평·양평·광주·동두천·연천)은 초록 줄, 맨 위."),

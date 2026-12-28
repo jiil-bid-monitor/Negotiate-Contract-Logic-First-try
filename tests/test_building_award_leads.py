@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason, resolve_depts  # noqa: E402
+from building_award_leads import dept_phone, find_dept, is_building, ref_dept, region_of, split_tel, tidy_tel, fix_regions, fix_places, write_web, sigungu_of, no_tel_reason, resolve_depts, write_xlsx, read_notes, carry_notes  # noqa: E402
 
 
 def test_building_filter():
@@ -189,3 +189,18 @@ def test_region_maps_cover_tab_regions():
     regions = json.loads(re.search(r"const LEAD_REGIONS = (\[.*?\]);", (static / "index.html").read_text(encoding="utf-8")).group(1))
     maps = json.loads((static / "lead_maps.json").read_text(encoding="utf-8"))["regions"]
     assert set(regions) - {"확인 필요"} == set(maps)
+
+
+def test_contact_notes_carried_over(tmp_path):
+    base = {"공사·용역명": "○○ 도서관 증축공사", "발주기관(수요기관)": "○○시", "순위": 1, "발주 부서": "", "공고번호": "R26BK00000001-000"}
+    other = {**base, "공사·용역명": "△△ 복지관 신축", "공고번호": "R26BK00000002-000"}
+    write_xlsx(tmp_path / "건축_발주처_목록_20261216.xlsx", {"건축공사": [{**base, "연락 결과": "예전 판"}]}, [("a", "b")])
+    write_xlsx(tmp_path / "건축_발주처_목록_20261228.xlsx", {"건축공사": [{**base, "연락 결과": "12/29 통화, 1월 재연락"}, other]},
+               [("a", "b")])
+    notes = read_notes(tmp_path)  # 가장 최근 판만
+    assert [n[2] for n in notes] == ["12/29 통화, 1월 재연락"]
+    new = {"건축공사": [{**base, "공고번호": "R26BK00000009-000", "연락 결과": ""}, {**other, "연락 결과": ""}]}
+    assert carry_notes(new, notes) == []  # 재공고로 번호가 바뀌어도 공사명·기관으로
+    assert [r["연락 결과"] for r in new["건축공사"]] == ["12/29 통화, 1월 재연락", ""]
+    assert carry_notes({"건축공사": []}, notes) == ["R26BK00000001-000"]
+    assert read_notes(tmp_path / "없음") == []

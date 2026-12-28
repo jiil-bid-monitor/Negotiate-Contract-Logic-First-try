@@ -14,6 +14,8 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
+import time
 from dataclasses import replace
 from datetime import datetime, timedelta
 from urllib.parse import unquote, urlencode
@@ -184,8 +186,25 @@ _KEPCO_LIST = "smartsuit.ui.etnajs.spt.joinpublicannouncement.sp.JoinPublicAnnou
 _KEPCO_MENU = {"action": _KEPCO_COMMON, "method": "saveCurrentMenuCode", "data": ["JPA30500"], "type": "rpc", "tid": 1}
 
 
+# 한전 요청 사이 최소 간격(초) — 11/20 해킹 사고 뒤 AI 이상행위 차단을 들였고(12/23 보도), 1초 간격으로 몰아 받던
+# 12/23 저녁부터 회사 주소가 막힘(12/28 확인). 화면·목록·첨부 목록·파일 받기 모두 이 간격을 지킨다.
+KEPCO_GAP = 3.0
+_kepco_last = 0.0
+_kepco_lock = threading.Lock()
+
+
+def kepco_pace() -> None:
+    global _kepco_last
+    with _kepco_lock:
+        wait = _kepco_last + KEPCO_GAP - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _kepco_last = time.monotonic()
+
+
 def _kepco_headers(s: requests.Session, timeout: float = 30) -> dict[str, str]:
     """통합공고 화면을 열어 세션 쿠키와 보안 토큰(_csrf)을 받는다."""
+    kepco_pace()
     m = re.search(r'name="_csrf" content="([^"]+)"', s.get(KEPCO_LIST_URL, headers=_UA, timeout=timeout).text)
     if not m:
         raise RuntimeError("통합공고 화면에서 보안 토큰(_csrf)을 못 찾음 — 사이트가 바뀌었을 수 있음")
@@ -194,6 +213,7 @@ def _kepco_headers(s: requests.Session, timeout: float = 30) -> dict[str, str]:
 
 def _kepco_call(s: requests.Session, headers: dict, action: str, method: str, arg, timeout: float = 60):
     """화면처럼 메뉴를 먼저 연 뒤 부른다 — 메뉴 없이 부르면 401."""
+    kepco_pace()
     res = s.post(f"{KEPCO_SITE}/router", json=[_KEPCO_MENU, {"action": action, "method": method, "data": [arg], "type": "rpc", "tid": 2}],
                  headers=headers, timeout=timeout)
     res.raise_for_status()

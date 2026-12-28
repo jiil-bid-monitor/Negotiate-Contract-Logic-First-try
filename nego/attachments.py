@@ -78,6 +78,10 @@ class AttachmentText:
 def download_bytes(
     session: requests.Session, url: str, timeout: float = 30.0, headers: dict[str, str] | None = None
 ) -> bytes:
+    if url.startswith("https://srm.kepco.net"):  # 한전은 요청 사이 간격을 지킨다(회사 주소가 막혔던 12/28)
+        from .extsites import kepco_pace
+
+        kepco_pace()
     try:
         res = session.get(url, timeout=timeout, **({"headers": headers} if headers else {}))
     except requests.RequestException as err:

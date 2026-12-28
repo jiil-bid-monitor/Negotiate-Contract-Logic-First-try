@@ -27,6 +27,8 @@ from typing import Any, Callable
 
 import requests
 
+from nego.extsites import KEPCO
+
 log = logging.getLogger(__name__)
 
 # 나라장터·g2b 서버에 몰아서 요청하지 않는다
@@ -119,6 +121,9 @@ class DocScan:
         `words`(과업 범위 낱말)가 없으면 과업 범위는 안 본다. `judge(공고, 세션)` — 과업 범위가 맞은 나라장터 밖 공고의 자격 판정.
         `seen`: 이번 수집이 받은 공고번호 — 다시 받았는데 대상(`notices`)이 아니면 더는 과업 범위 공고가 아니라 다시 받지 않게 적어 둠."""
         words = [w for w in (words or []) if w]
+        # 한전 공고는 읽지 않는다 — 지일 431·그리다 260건을 읽어 맞은 공고 0건, 두 회사가 같은 공고를 1초 간격으로 몰아 받다
+        # 12/23 저녁부터 한전이 회사 주소를 막음(12/28 확인)
+        notices = [n for n in notices if getattr(n, "source", None) != KEPCO]
         with self._lock:
             if self.state["running"]:
                 return

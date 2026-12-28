@@ -293,3 +293,27 @@ def test_kepco_file_passthrough(tmp_path):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_kepco_requests_keep_gap(monkeypatch):
+    """한전 요청 사이 최소 간격 — 1초 간격으로 몰아 받다 회사 주소가 막힘(12/28). 화면·목록·파일 받기 모두."""
+    import time
+
+    from nego import attachments
+
+    monkeypatch.setattr(extsites, "KEPCO_GAP", 0.2)
+    sent = []
+
+    class Res:
+        status_code, content = 200, b"x"
+
+    class Session:
+        def get(self, url, **kw):
+            sent.append(time.monotonic())
+            return Res()
+
+    extsites.kepco_pace()
+    attachments.download_bytes(Session(), "https://srm.kepco.net/downloadAttachment.do?id=a")
+    attachments.download_bytes(Session(), "https://srm.kepco.net/downloadAttachment.do?id=b")
+    attachments.download_bytes(Session(), "https://www.d2b.go.kr/x")  # 다른 사이트는 안 기다림
+    assert sent[1] - sent[0] >= 0.15 and sent[2] - sent[1] < 0.1

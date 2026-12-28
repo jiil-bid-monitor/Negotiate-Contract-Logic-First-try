@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+import pytest
+
 from webapp.collect import Collector, auto_due
 from webapp.mview import notices
 
@@ -47,6 +49,10 @@ def test_auto_run_keeps_earlier_lists_when_today_is_empty(tmp_path):
     r = run(days=None, begin=today, end=today, auto="11:00")
     assert [c["notice_no"] for c in r["candidates"]] == ["C1"]
     assert [c["notice_no"] for c in r["rejected"]] == ["X1"]
+    col._runner = lambda *a: ([], RunStats(seen_numbers={"C1", "Z9"}))
+    r = run(days=None, begin=today, end=today, auto="14:00")
+    assert r["seen_dropped"] == ["C1", "Z9"]  # 받고 후보·제외 어디에도 없는 번호(취소·범위 밖)
+    col._runner = lambda *a: ([], RunStats())
     r = run(days=7)
     assert r["candidates"] == [] and r["rejected"] == []
 
@@ -164,6 +170,52 @@ def test_server_pc_pulls_nas_auto_run(tmp_path):
         assert push.state["run"] == got  # NAS로 되돌려 보내지 않음
         assert pull.step() is None  # 같은 결과는 다시 안 받음
         assert ResultPull(url, "wrong", pc, push.docscan, None).step() is None  # 토큰이 틀리면 못 받음
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+@pytest.mark.parametrize("pushed_first", [False, True])
+def test_manual_only_notices_survive_later_auto_run(tmp_path, pushed_first):
+    """버튼 수집이 먼저 끝나고 NAS 자동 수집이 더 늦게 끝나도 버튼에서만 찾은 마감 전 공고가 남는다(12/28).
+    NAS로 보내기 전(pushed_first=False)·보냈지만 NAS가 더 최신이라 안 넣은 경우(True) 둘 다, 자동이 제외한 공고는 안 더함."""
+    import threading
+    from http.server import ThreadingHTTPServer
+    from tests.test_webapp import FakePast, config_with_key
+    from webapp.collect import RESULT_FORMAT, Collector
+    from webapp.docscan import DocScan
+    from webapp.resultpush import ResultPull, ResultPush
+    from webapp.server import App, make_handler
+    from webapp.store import Store
+
+    nas_store = Store(tmp_path / "nas" / "w.sqlite3")
+    docs = DocScan(tmp_path / "nas" / "d.json")
+    nas = App(nas_store, FakePast(), Collector(nas_store, FakePast(), config_loader=config_with_key, docscan=docs),
+              token="nas-token", docscan=docs)
+    nas.viewer = True
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(nas))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_address[1]}"
+        card = lambda no, day: {"notice_no": no, "deadline": f"2099-01-{day:02d}T10:00:00"}
+        pc = Store(tmp_path / "pc" / "w.sqlite3")
+        pc.save_run("2026-12-17T10:40:00", {"days": 7},
+                    {"format": RESULT_FORMAT, "candidates": [card("MANUAL", 1), card("DROPPED", 2), card("CANCELLED", 4)], "rejected": []},
+                    finished_at="2026-12-17T10:58:00")
+        nas_store.save_run("2026-12-17T10:55:00", {"auto": "11:00"},
+                           {"format": RESULT_FORMAT, "candidates": [card("AUTO", 3)], "rejected": [{"notice_no": "DROPPED"}],
+                            "seen_dropped": ["CANCELLED"]},
+                           finished_at="2026-12-17T11:00:00")
+        push = ResultPush(url, "nas-token", pc, DocScan(tmp_path / "pc" / "d.json"), lambda: False, tmp_path / "pc" / "p.json")
+        pull = ResultPull(url, "nas-token", pc, push.docscan, push)
+        if pushed_first:
+            assert push.step() and push.state["skipped"]
+        got = pull.step()
+        assert [c["notice_no"] for c in pc.latest_run()["candidates"]] == ["MANUAL", "AUTO"]
+        assert pc.latest_run()["params"] == {"auto": "11:00", "merged": True}
+        assert push.step() and push.state["run"] == got and not push.state["skipped"]
+        assert [c["notice_no"] for c in nas_store.latest_run()["candidates"]] == ["MANUAL", "AUTO"]
+        assert pull.step() is None
     finally:
         httpd.shutdown()
         httpd.server_close()

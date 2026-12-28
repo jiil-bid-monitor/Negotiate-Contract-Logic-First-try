@@ -787,6 +787,10 @@ class Collector:
                 out = payload["stats"]["screened_out"] = dict(payload["stats"]["screened_out"])
                 out["본공고 게시됨"] = out.get("본공고 게시됨", 0) + len(posted)
                 payload["stats"]["candidates"] = len(payload["candidates"])
+            if job.params.get("auto") and seen is not None:
+                # 받고 버린 번호(취소·범위 밖) — 서버 PC가 버튼 수집 결과를 합칠 때 되살리지 않게(12/28, resultpush.ResultPull)
+                listed = {c.get("notice_no") for c in payload["candidates"] + payload["rejected"]}
+                payload["seen_dropped"] = sorted(seen - listed)
             mark_new_at(prev, payload["candidates"], job.params.get("auto"), job.started_at[:10],
                         datetime.now().strftime("%Y-%m-%d %H:%M"))
             job.run_id = self.store.save_run(job.started_at, job.params, payload)

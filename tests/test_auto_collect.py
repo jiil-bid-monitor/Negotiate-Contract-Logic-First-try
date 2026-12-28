@@ -49,6 +49,10 @@ def test_auto_run_keeps_earlier_lists_when_today_is_empty(tmp_path):
     r = run(days=None, begin=today, end=today, auto="11:00")
     assert [c["notice_no"] for c in r["candidates"]] == ["C1"]
     assert [c["notice_no"] for c in r["rejected"]] == ["X1"]
+    col._runner = lambda *a: ([], RunStats(seen_numbers={"C1", "Z9"}))
+    r = run(days=None, begin=today, end=today, auto="14:00")
+    assert r["seen_dropped"] == ["C1", "Z9"]  # 받고 후보·제외 어디에도 없는 번호(취소·범위 밖)
+    col._runner = lambda *a: ([], RunStats())
     r = run(days=7)
     assert r["candidates"] == [] and r["rejected"] == []
 
@@ -196,10 +200,11 @@ def test_manual_only_notices_survive_later_auto_run(tmp_path, pushed_first):
         card = lambda no, day: {"notice_no": no, "deadline": f"2099-01-{day:02d}T10:00:00"}
         pc = Store(tmp_path / "pc" / "w.sqlite3")
         pc.save_run("2026-12-17T10:40:00", {"days": 7},
-                    {"format": RESULT_FORMAT, "candidates": [card("MANUAL", 1), card("DROPPED", 2)], "rejected": []},
+                    {"format": RESULT_FORMAT, "candidates": [card("MANUAL", 1), card("DROPPED", 2), card("CANCELLED", 4)], "rejected": []},
                     finished_at="2026-12-17T10:58:00")
         nas_store.save_run("2026-12-17T10:55:00", {"auto": "11:00"},
-                           {"format": RESULT_FORMAT, "candidates": [card("AUTO", 3)], "rejected": [{"notice_no": "DROPPED"}]},
+                           {"format": RESULT_FORMAT, "candidates": [card("AUTO", 3)], "rejected": [{"notice_no": "DROPPED"}],
+                            "seen_dropped": ["CANCELLED"]},
                            finished_at="2026-12-17T11:00:00")
         push = ResultPush(url, "nas-token", pc, DocScan(tmp_path / "pc" / "d.json"), lambda: False, tmp_path / "pc" / "p.json")
         pull = ResultPull(url, "nas-token", pc, push.docscan, push)

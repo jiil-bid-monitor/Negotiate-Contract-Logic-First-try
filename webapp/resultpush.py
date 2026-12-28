@@ -130,11 +130,12 @@ class ResultPull:
         return None if params.get("auto") and not params.get("merged") else run
 
     def _missing_cards(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
-        """NAS 자동 결과(`payload`)에 없는 마감 전 후보. 자동 수집이 제외한 공고는 안 더한다."""
+        """NAS 자동 결과(`payload`)에 없는 마감 전 후보. 자동 수집이 제외·취소한 공고(`seen_dropped`)는 안 더한다."""
         local = self._undelivered()
         if not local or local.get("format") != payload.get("format"):
             return []
         known = {c.get("notice_no") for key in ("candidates", "rejected") for c in payload.get(key) or []}
+        known |= set(payload.get("seen_dropped") or [])
         open_now = {c.get("notice_no") for c in self.store.pool_cards(payload.get("format"))}
         return [c for c in local.get("candidates") or []
                 if c.get("notice_no") in open_now and c.get("notice_no") not in known]

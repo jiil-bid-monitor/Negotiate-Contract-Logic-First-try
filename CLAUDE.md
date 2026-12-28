@@ -32,8 +32,8 @@
 ## 2026-12-28 — 버튼 수집과 NAS 자동 수집이 겹칠 때 (브랜치 `claude/admiring-bardeen-i08kud`, 사용자 '합쳐서 저장하게 고치기')
 
 - 서버 PC 버튼 수집이 먼저 끝나고 NAS 자동 수집이 더 늦게 끝나면, NAS로 넘기기 전(공고문 확인 중)인 버튼 수집에서만 찾은 공고가 다음 버튼 수집까지 안 보였음(코드로 확인).
-- `ResultPull`: NAS에 못 들어간 버튼 수집이 있으면(안 보냄·NAS가 '더 최신 있음'으로 안 넣음 `skipped`) 마감 전이고 자동 결과의 후보·제외에 없는 공고를 합쳐 저장하고 NAS로 보냄(`params.merged`).
-  시험 `test_manual_only_notices_survive_later_auto_run`. 서버 PC 코드만 — 웹앱 다시 켜기(NAS는 그대로).
+- `ResultPull`: NAS에 못 들어간 버튼 수집이 있으면(안 보냄·NAS가 '더 최신 있음'으로 안 넣음 `skipped`) 마감 전이고 자동 결과의 후보·제외·`seen_dropped`(자동 수집이 받고 버린 취소·범위 밖 번호)에 없는 공고를 합쳐 저장하고 NAS로 보냄(`params.merged`). 제외 탭은 안 합침.
+  시험 `test_manual_only_notices_survive_later_auto_run`. 서버 PC 웹앱 다시 켜기, NAS는 저절로(취소 공고를 안 되살리는 것은 NAS가 새 코드로 돈 회차부터).
 
 ## 2026-12-28 — 한전 전자조달이 회사 인터넷 주소를 막음 (브랜치 `claude/docscan-one-at-a-time`, 사용자 결정 1·2번)
 

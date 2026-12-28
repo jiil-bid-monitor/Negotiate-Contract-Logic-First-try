@@ -168,6 +168,12 @@ def test_sigungu_of(tmp_path):
     assert sigungu_of(row("B3", "경기 · 다산 인근", "", "경기도의정부교육청 녹양초등학교"), tmp_path) == "의정부"
     assert sigungu_of(row("B4", "인천", "", "인천광역시 검단구"), tmp_path) == "검단구"
     assert sigungu_of(row("B5", "세종", "세종특별자치시"), tmp_path) == "세종"
+    # 인천 2026 개편 — 옛 구 + 동 이름 → 새 구, 동 이름이 없으면 옛 이름(12/28)
+    assert sigungu_of(row("B6", "인천", "인천광역시 서구 원당동 123"), tmp_path) == "검단구"
+    assert sigungu_of(row("B7", "인천", "인천광역시 서구 청라동 12"), tmp_path) == "서해구"
+    assert sigungu_of(row("B8", "인천", "인천광역시 중구 운서동 1"), tmp_path) == "영종구"
+    assert sigungu_of(row("B9", "인천", "인천광역시 동구 송림동"), tmp_path) == "제물포구"
+    assert sigungu_of(row("C1", "인천", "", "인천광역시 서구"), tmp_path) == "서구"
 
 
 def test_no_tel_reason():

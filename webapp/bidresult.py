@@ -44,11 +44,22 @@ def needs_fetch(entry: dict[str, Any], now: datetime | None = None) -> bool:
     return (now or _now()) - fetched >= RETRY_AFTER
 
 
+def is_net_under(remark: Any) -> bool:
+    """나라장터 비고 '순공사원가98%미만' — 하한선은 넘었어도 순공사원가 선 아래라 무효."""
+    text = "".join(str(remark or "").split())
+    return "순공사원가" in text and "미만" in text
+
+
+def is_under(remark: Any) -> bool:
+    """선 아래로 빠진 업체(낙찰하한선 미달·순공사원가 미만) — 21라인처럼 함께 -1, -2, …로 셈(12/28 사용자)."""
+    return "미달" in str(remark or "") or is_net_under(remark)
+
+
 def under_rank(bidders: list[dict[str, Any]], own: dict[str, Any] | None) -> int | None:
-    """지일이 낙찰하한선 미달이면 미달 업체 중 하한선에 가까운(금액이 큰) 순서로 -1, -2, …(투찰 업체 표와 같은 등수, 11/10)."""
+    """지일이 낙찰하한선 미달·순공사원가 미만이면 그런 업체 중 하한선에 가까운(금액이 큰) 순서로 -1, -2, …(투찰 업체 표와 같은 등수, 11/10)."""
     if not own or own.get("rank") is not None or own.get("amount") is None:
         return None
-    under = sorted((b for b in bidders if b.get("rank") is None and "미달" in (b.get("remark") or "") and b.get("amount") is not None),
+    under = sorted((b for b in bidders if b.get("rank") is None and is_under(b.get("remark")) and b.get("amount") is not None),
                    key=lambda b: -b["amount"])
     for i, b in enumerate(under):
         if b.get("own"):
@@ -69,7 +80,7 @@ def recorded_sim(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict
     그 금액으로 투찰했다면 몇 등이었는지·낙찰하한가와 차이·1순위와 차이. 같으면 None(비교 기록 아님).
 
     순위 = 하한가 이상이면 1 + (순위 있는 다른 업체 중 그 금액보다 싼 곳 수), 하한가 아래면 미달 업체 중 하한가에 가까운 순서로 −N.
-    지일이 실제로 낸 줄은 경쟁에서 뺌. 순공사원가 같은 다른 무효 기준은 셈하지 않음."""
+    지일이 실제로 낸 줄은 경쟁에서 뺌. 순공사원가 미만으로 무효된 업체가 있으면 그중 가장 비싼 금액까지는 통과가 아님."""
     bid = entry.get("bid")
     if bid is None or res.get("status") != "완료":
         return None
@@ -105,6 +116,10 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
         passed = None if floor_est is None else bid >= floor_est
     else:
         passed = bid >= floor
+    net_line = max((b["amount"] for b in others if b.get("rank") is None and is_net_under(b.get("remark"))), default=None)
+    net = not lowest and net_line is not None and bid <= net_line
+    if net:
+        passed = False
     out: dict[str, Any] = {"amount": bid, "floor": floor, "total": len(bidders) - (1 if own else 0) + 1}
     if passed is None:
         out["rank"] = None
@@ -113,8 +128,10 @@ def simulate(bidders: list[dict[str, Any]], entry: dict[str, Any], res: dict[str
     elif passed:
         out["rank"] = 1 + sum(1 for b in others if b.get("rank") is not None and b["amount"] < bid)
     else:
-        under = [b for b in others if b.get("rank") is None and "미달" in (b.get("remark") or "")]
+        under = [b for b in others if b.get("rank") is None and is_under(b.get("remark"))]
         out["rank"] = -(1 + sum(1 for b in under if b["amount"] > bid))
+    if net:
+        out["net"] = True
     if floor is not None:
         out["gapToFloor"] = bid - floor
     top = min((b["amount"] for b in others if b.get("rank") is not None), default=None)
@@ -139,7 +156,7 @@ def effective_own(res: dict[str, Any]) -> dict[str, Any] | None:
     rank = sim.get("rank")
     return {"rank": rank if rank is not None and rank > 0 else None, "underRank": rank if rank is not None and rank < 0 else None,
             "amount": sim.get("amount"), "rate": sim.get("bidRate"),
-            "remark": "예가초과" if sim.get("over") else "낙찰하한선미달" if rank is not None and rank < 0 else "", "recorded": True}
+            "remark": "예가초과" if sim.get("over") else "순공사원가미만" if sim.get("net") else "낙찰하한선미달" if rank is not None and rank < 0 else "", "recorded": True}
 
 
 def summarize(result: BidResult, entry: dict[str, Any], own_bizno: str, now: datetime | None = None) -> dict[str, Any]:
@@ -224,7 +241,10 @@ def result_line(entry: dict[str, Any], res: dict[str, Any]) -> str:
     if rank:
         what = f"{rank}등" + (f" / {total}곳" if total else "")
     elif own.get("underRank") or own.get("remark"):
-        what = "하한선 미달" if (own.get("underRank") or 0) < 0 or "미달" in str(own.get("remark")) else str(own.get("remark"))
+        if is_net_under(own.get("remark")):
+            what = "순공사원가 미달"
+        else:
+            what = "하한선 미달" if (own.get("underRank") or 0) < 0 or "미달" in str(own.get("remark")) else str(own.get("remark"))
     else:
         what = "지일 순위 없음" if own else "지일 참가 없음"
     gap = res.get("gapToWinner")
@@ -300,7 +320,8 @@ def fill_results(log, client: Any, base_url: str, own_bizno: str, ids: list[str]
     for e in entries:
         res = e.get("result") or {}
         own = res.get("own")
-        if res.get("status") == "완료" and own and own.get("rank") is None and "underRank" not in own:
+        if res.get("status") == "완료" and own and own.get("rank") is None \
+                and ("underRank" not in own or (own["underRank"] is None and is_net_under(own.get("remark")))):
             bidders = log.bidders(e["id"])
             if bidders is not None:
                 log.set_own_field(e["id"], "underRank", under_rank(bidders, own))
@@ -310,8 +331,6 @@ def fill_results(log, client: Any, base_url: str, own_bizno: str, ids: list[str]
         if res.get("status") != "완료" or e["id"] in {d["id"] for d in done}:
             continue
         old = res.get("recorded")
-        if old is not None and e.get("bid") is not None and round(float(e["bid"])) == old.get("amount"):
-            continue
         bidders = log.bidders(e["id"])
         if bidders is None:
             continue
@@ -332,11 +351,13 @@ def fill_results(log, client: Any, base_url: str, own_bizno: str, ids: list[str]
         if res.get("status") != "완료" or e["id"] in {d["id"] for d in done}:
             continue
         old = res.get("outsource")
-        if (old or {}).get("amount") == (round(float(e["outsource"])) if e.get("outsource") else None):
+        if old is None and not e.get("outsource"):
             continue
         bidders = log.bidders(e["id"])
         if bidders is not None:
-            log.set_result_field(e["id"], "outsource", outsource_sim(bidders, e, res))
+            sim = outsource_sim(bidders, e, res)
+            if sim != old:
+                log.set_result_field(e["id"], "outsource", sim)
     done_ids = {e["id"] for e in done}
     pending = [e for e in entries if e.get("id") not in done_ids and (not ids or e.get("id") in ids)
                and _needs_times(e, (e.get("result") or {}).get("status"))]

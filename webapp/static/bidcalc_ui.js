@@ -740,8 +740,10 @@
   // 개찰 결과 칸(11/06) — 순위/참가 · 실제 사정률, 줄을 펼치면 1순위 업체·금액·차이
   const pct3 = (v) => (v == null ? "-" : `${Number(v).toFixed(3)}%`);
   const signed = (v, unit, d = 3) => (v == null ? "" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${unit === "원" ? won(Math.abs(v)) : Math.abs(v).toFixed(d)}${unit}`);
+  // 선 아래 이유 — 순공사원가 선 아래(비고 '순공사원가98%미만')도 하한선 미달처럼 -N등(12/28)
+  const underName = (x) => (x && (x.net || /순공사원가/.test(x.remark || "")) ? "순공사원가 미달" : "하한선 미달");
   const webRank = (res) => { const o = webOwn(res); return o ? (o.rank != null ? o.rank : o.underRank) : null; };
-  const shortPlace = (rank, over) => (over ? "예가초과" : rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : "하한선 미달");
+  const shortPlace = (rank, over, x) => (over ? "예가초과" : rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : underName(x));
   // 외주 금액이 하한선이 되는 사정률(투찰 업체 표 '사정률'과 같은 식) — 개찰 전엔 어림으로 보여 줌
   function outRate(r) {
     const a = r.aValue || 0, lower = r.lowerRate, basis = r.basis, amt = r.outsource;
@@ -793,8 +795,8 @@
     const cls = (k) => (k == null ? "" : k > 0 ? "rank" : "res-bad");
     // 실제로 낸 쪽(투찰금액·외주 금액) 등수는 오른쪽 '지일 등수' 칸에만 — 왼쪽엔 안 낸 쪽 줄만(11/20 사용자 요청 — 같은 등수가 두 번 보였음)
     const a = actualSide(r), sent = a && !a.plan ? a.kind : null;
-    const lines = (sent !== "web" ? `<span class="sub nowrap">웹앱 <b class="${cls(w)}">${shortPlace(w)}</b></span>` : "")
-      + (s && sent !== "out" ? `<span class="sub nowrap">외주 <b class="${cls(s.rank)}">${shortPlace(s.rank, s.over)}</b></span>` : "");
+    const lines = (sent !== "web" ? `<span class="sub nowrap">웹앱 <b class="${cls(w)}">${shortPlace(w, false, webOwn(res))}</b></span>` : "")
+      + (s && sent !== "out" ? `<span class="sub nowrap">외주 <b class="${cls(s.rank)}">${shortPlace(s.rank, s.over, s)}</b></span>` : "");
     // '▶ 웹앱이 나음·외주가 나음·같음' 줄은 뺌(11/18 사용자 요청)
     return lines ? `<span class="vs-lines">${lines}</span>` : "";
   }
@@ -812,7 +814,7 @@
     const money = (v) => (v == null ? "-" : `${v >= 0 ? "+" : "−"}${won(Math.abs(v))}원`);
     return `<details class="res-compare" ${cmpTag(r.id + ":out")}><summary class="res-compare-head">외주 금액(${won(s.amount)}원)으로 투찰 시</summary>
       <div class="res-grid">
-        <div><span>외주 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${s.total}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
+        <div><span>외주 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${s.total}곳` : `${underName(s)} (${s.rank}등)`}</b></div>
         <div><span>외주 금액 − 낙찰하한가</span><b>${money(s.gapToFloor)}</b></div>
         <div><span>외주 금액 − 실제 1순위</span><b>${money(s.gapToWinner)}</b></div>
         <div><span>외주 금액 사정률</span><b>${s.rate != null ? pct3(s.rate) : "-"}</b></div>
@@ -834,7 +836,7 @@
     if (!real) return `<span class="res-none">참가 기록 없음</span><span class="sub">참가 ${res.bidderCount}곳</span>`;
     // 개찰 결과와 지일 등수는 한 칸 '11등 · 탈락'(11/26 사용자 — 예전 오른쪽 '지일 등수' 칸을 합침), 하한선 아래(-N등)는 '하한선 미달'
     const why = (real.remark || "").replace("낙찰하한선미달", "하한선 미달").trim();
-    const place = real.rank != null ? `${real.rank}등` : real.underRank != null ? "하한선 미달" : (why && why.length <= 10 ? why : "순위 없음");
+    const place = real.rank != null ? `${real.rank}등` : real.underRank != null ? underName(real) : (why && why.length <= 10 ? why : "순위 없음");
     return `<span class="res-line nowrap"><b class="res-place">${esc(place)}</b> · ${real.rank === 1 ? `<b class="res-win">낙찰</b>` : `<b class="res-bad">탈락</b>`}</span>`;
   }
   // 웹앱 기록 금액 기준 '지일' 줄 — 비교 기록이면 웹앱 금액으로 셈한 등수·투찰률, 아니면 실제 투찰(= 웹앱 금액)
@@ -842,12 +844,12 @@
     const s = res && res.recorded;
     if (!s) return res && res.own;
     return { rank: s.rank > 0 ? s.rank : null, underRank: s.rank < 0 ? s.rank : null, amount: s.amount, rate: s.bidRate,
-      remark: s.over ? "예가초과" : s.rank < 0 ? "낙찰하한선미달" : "", recorded: true };
+      remark: s.over ? "예가초과" : s.net ? "순공사원가미만" : s.rank < 0 ? "낙찰하한선미달" : "", recorded: true };
   }
   // 표·펼침 칸의 '지일' 숫자(등수·투찰금액·투찰률) = 지일이 실제로 투찰한 금액 기준(11/20 사용자 요청 — 11/13 '비교 기록은 웹앱 금액 기준'을 대체),
   // 지일이 참가하지 않은 공고만 웹앱 기록 금액 기준(웹앱 금액은 비교 상자·'웹앱 N등' 줄에)
   const mine = (res) => (res && res.own) || webOwn(res);
-  const simPlace = (s) => (s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}등` : `하한선 미달(${s.rank}등)`);
+  const simPlace = (s) => (s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}등` : `${underName(s)}(${s.rank}등)`);
   // 비교 기록 펼침 칸 — 기록 금액으로 투찰했다면 순위·낙찰하한가와 차이·1순위와 차이(11/13)
   function compareBlock(r) {
     const res = r.result || {}, s = res.recorded;
@@ -856,7 +858,7 @@
     const real = res.own, fl = s.floor;
     if (real) return `<details class="res-compare" ${cmpTag(r.id + ":web")}><summary class="res-compare-head">웹앱 금액(${won(s.amount)}원)으로 투찰 시</summary>
       <div class="res-grid">
-        <div><span>웹앱 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${res.bidderCount}곳` : `하한선 미달 (${s.rank}등)`}</b></div>
+        <div><span>웹앱 금액 순위</span><b>${s.over ? "예가초과" : s.rank == null ? "순위 모름" : s.rank > 0 ? `${s.rank}위 / ${res.bidderCount}곳` : `${underName(s)} (${s.rank}등)`}</b></div>
         <div><span>웹앱 금액 − 낙찰하한가</span><b>${s.gapToFloor != null ? `${s.gapToFloor >= 0 ? "+" : "−"}${won(Math.abs(s.gapToFloor))}원` : "-"}</b></div>
         ${gap(s.gapToWinner, "웹앱 금액 − 실제 1순위")}
         <div><span>웹앱 금액 투찰률</span><b>${s.bidRate != null ? pct3(s.bidRate) : "-"}</b></div>
@@ -903,7 +905,7 @@
         return `<div><span>${lab} 투찰금액</span><b>${won(amt)}원${o && o.amount != null ? "" : " (기록)"}</b>${sub}</div>`;
       })()}
       ${item(`${lab} 투찰률`, o && o.rate != null ? pct3(o.rate) : "-")}
-      ${item(`${lab} 순위`, o ? (o.rank != null ? `${o.rank}위 / ${res.bidderCount}곳` : o.underRank != null ? `하한선 미달 (${o.underRank}등)` : esc(o.remark || "순위 없음")) : "참가 기록 없음")}
+      ${item(`${lab} 순위`, o ? (o.rank != null ? `${o.rank}위 / ${res.bidderCount}곳` : o.underRank != null ? `${underName(o)} (${o.underRank}등)` : esc(o.remark || "순위 없음")) : "참가 기록 없음")}
       ${item("예정가격 (실제)", res.plannedPrice != null ? `${won(res.plannedPrice)}원` : "-")}
       ${item("실제 사정률", pct3(res.assessmentRate))}
       ${item("기초금액", r.basis != null ? `${won(r.basis)}원` : "-")}
@@ -925,10 +927,10 @@
       // 비교 기록이면 웹앱 기록 금액을 가상의 줄로 끼워 넣음(11/13 — 등수를 웹앱 금액 기준으로 봄)
       const sim = (r.result || {}).recorded;
       const ghost = sim ? { name: "▶ 웹앱 기록 금액", amount: sim.amount, rank: sim.rank > 0 ? sim.rank : null,
-        remark: sim.rank < 0 ? "낙찰하한선미달 (가정)" : "가정", ghost: true } : null;
+        remark: sim.net ? "순공사원가미만 (가정)" : sim.rank < 0 ? "낙찰하한선미달 (가정)" : "가정", ghost: true } : null;
       const list = ghost ? [...got, ghost] : got;
       // 미달 줄(금액 큰 순) — 비교 기록이면 실제 지일 줄은 번호 없이 '실제'로, 번호는 웹앱 금액(가상 줄) 기준
-      const under = list.filter((b) => b.rank == null && /미달/.test(b.remark || "") && b.amount != null)
+      const under = list.filter((b) => b.rank == null && /미달|순공사원가/.test(b.remark || "") && b.amount != null)
         .sort((a, b) => b.amount - a.amount);
       const neg = new Map();
       let k = 0;

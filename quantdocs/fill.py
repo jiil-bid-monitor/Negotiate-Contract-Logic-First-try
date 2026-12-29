@@ -5108,6 +5108,11 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         edits.append((target, None, _sub_t(xml[target.start:target.end], r"^[ \u3000]{3,}", lambda mm, h=head: h)))
                         rep.filled.append(f"{_sq(c.text)} → {value[:40]}")
                         continue
+                    if chars is not None and re.fullmatch(r"\s*[:：]\s*", target.text):
+                        beside = by_pos.get((target.row, target.col + target.colspan))
+                        width = _inner_width(xml, target, chars)
+                        if beside is not None and _SEAL_ONLY.match(_sq(beside.text)) and width is not None and width < 2 * FILL_HEIGHT:
+                            target = beside  # '대표자 | : | (인)' — ':' 좁은 칸은 두고 이름은 '(인)' 칸에(12/29 사용자 — 이름이 ':' 칸에 세로로 쌓임)
                     seal = _sq(target.text)
                     ref = _REF_SLOT.search(xml[target.start:target.end])
                     # 기관 이름 없는 '제2026-   호'는 이름표에 '번호'가 없는 칸('입찰(제안) 공고' — 11/18)만 — '…공고번호 | 제 2026 - 호'는 11/04대로 나라장터 번호

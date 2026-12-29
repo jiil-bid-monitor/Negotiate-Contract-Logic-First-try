@@ -878,8 +878,18 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         tracks = ([top] if top else []) + queue
         n = 0
         totals = []
+        group = 0.0  # 지난 '①소계' 줄 뒤에 넣은 실적 금액
         for rr in later:
             line = rows[rr]
+            # '①소계 | 원' · '②소계 | 원'(12/29 사용자 — 서식 18 사업수행 실적 집계표): 그 묶음에 넣은 실적의 합
+            sub = next((c for c in line if re.fullmatch(r"[①-⑳]소계", _sq(c.text))), None)
+            if sub is not None:
+                value = next((c for c in line if c.col == sub.col + sub.colspan), None)
+                if group and value is not None and (value.blank or _sq(value.text) in ("원", "천원", "백만원")):
+                    edits.append((value, [_in_unit(group, amount_head)], False))
+                    rep.one_line.add(value.start)
+                group = 0.0
+                continue
             if is_total(line):  # 실적누계·계 줄 — 실적을 다 넣은 뒤 채움(표 위쪽에 있어도)
                 totals.append(line)
                 continue
@@ -890,6 +900,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             else:
                 t = queue.pop(0)
             n += 1
+            group += float(t.get("인정 금액(원)") or t.get("계약금액(원)") or 0)
             for c in line:
                 if _TOP_NOTE.fullmatch(_sq(c.text)):
                     continue
@@ -1868,6 +1879,7 @@ def _sign_slots(seg: str, text: str, vault):
     brk = lambda w: rf"[\[(（<]\s*{w}\s*[\])）>]"
     co_pats = [  # (패턴, 바꿀 묶음 번호) — 묶음 1은 남기는 이름표
         rf"()({_PH})(?=\s*(?:회\s*사|업\s*체)(?!\s*명))", 
+        rf"()({_PH}\s*[(（]\s*{_CO_WORD}\s*[)）])",  # '○○○(업체명)' — 괄호 글까지 회사명으로(12/29)
         rf"({_CO_WORD}\s*[:：]?\s*)({_PH}|{brk(_CO_WORD)})",
         rf"({_SIGNER_ANY}\s*(?<=[:：])\s*)({brk(_CO_WORD)}|{_CO_WORD}(?!\s*[:：]))",  # 쌍점 뒤 값 자리의 낱말만('신청인 업체명'은 이름표)
         rf"([:：]\s*)({brk(_CO_WORD)})",
@@ -2249,17 +2261,18 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 자리표시 → {company}")
             continue
-        # 서약 문장 첫머리 빈 괄호 '(          )는 본 용역을 수행함에 있어 …'(12/03 안전보건관리 준수 서약서) = 회사명
-        if re.match(r"\s*[(（]\s{3,}[)）]\s*(?:은|는|이|가)\s", text) and re.search(r"서약|확약|이행|준수", text) and _value("회사명", vault):
+        # 서약 문장 첫머리 빈 괄호 '(          )는 본 용역을 수행함에 있어 …'(12/03 안전보건관리 준수 서약서)·'○○○(업체명)은 …'(12/29) = 회사명
+        blank = rf"(?:[(（]\s{{3,}}[)）]|{_PH}\s*[(（]\s*{_CO_WORD}\s*[)）])"
+        if re.match(rf"\s*{blank}\s*(?:은|는|이|가)\s", text) and re.search(r"서약|확약|이행|준수", text) and _value("회사명", vault):
             company = _value("회사명", vault)
             last = re.sub(r"[^가-힣]", "", company)[-1:] or "가"
             batchim = (ord(last) - 0xAC00) % 28 != 0  # 받침이면 '은·이'('(주)지일은'), 아니면 '는·가'('(주)그리다는')
             pick = {"은": "은" if batchim else "는", "는": "은" if batchim else "는", "이": "이" if batchim else "가", "가": "이" if batchim else "가"}
-            seg = _sub_t(xml[s:e], r"[(（]\s{3,}[)）](\s*)(은|는|이|가)(?=\s)", lambda mm: _mark(company) + mm.group(1) + pick[mm.group(2)])
+            seg = _sub_t(xml[s:e], rf"{blank}(\s*)(은|는|이|가)(?=\s)", lambda mm: _mark(company) + mm.group(1) + pick[mm.group(2)])
             if seg != xml[s:e]:
                 seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
                 edits.append((s, e, seg))
-                rep.filled.append(f"서약 문장 빈 괄호 → {company}")
+                rep.filled.append(f"서약 문장 회사 자리 → {company}")
             continue
         # 서식에 '○○○업체 대표자 :   ○○○ (인)'처럼 자리표시가 미리 적힌 서명 줄(11/04 서식 19)
         # (11/13 사용자 요청) 앞에 이름표가 붙고 쌍점 없는 '서 약 자 : ○○○회사    대표 ○○○ (서명 또는 날인)'도

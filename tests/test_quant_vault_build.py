@@ -4882,6 +4882,24 @@ def test_track_table_paren_head_top_row_and_subtotals(tmp_path: Path):
     assert "|소계|130,000,000|누계|630,000,000|" in text, text
 
 
+def test_track_table_numbered_group_subtotals(tmp_path: Path):
+    """12/29 사용자 '소계 기입 오류': '①소계 | 원' · '②소계 | 원' = 그 묶음에 넣은 실적의 합."""
+    from quantdocs.fill import fill_hwpx
+
+    c = lambda col, row, t, span=1, rows=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                                             f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rows}"/></hp:tc>')
+    rows = [[c(0, 0, "구분"), c(1, 0, "사업명"), c(2, 0, "계약금액(단위 : 백만원)")],
+            [c(0, 1, "최대실적(1건)", 1, 2), c(1, 1, ""), c(2, 1, "")], [c(1, 2, "①소계"), c(2, 2, "원")],
+            [c(0, 3, "기타실적", 1, 3), c(1, 3, ""), c(2, 3, "")], [c(1, 4, ""), c(2, 4, "")], [c(1, 5, "②소계"), c(2, 5, "원")],
+            [c(0, 6, "합계 ①+②(누계실적)", 2), c(2, 6, "")]]
+    tracks = [{"사업명": "가 사업", "계약금액(원)": 500000000, "준공일": "2024-01-01"},
+              {"사업명": "나 사업", "계약금액(원)": 200000000, "준공일": "2024-06-01"},
+              {"사업명": "다 사업", "계약금액(원)": 30000000, "준공일": "2025-01-01"}]
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", _tbl(rows)), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
+    text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
+    assert "|①소계|500,000,000|" in text and "|②소계|230,000,000|" in text and "|730,000,000|" in text, text
+
+
 def test_track_widen_keeps_top_note_column():
     """'최대실적'이 미리 적힌 비고 열은 값을 안 넣어도 좁히지 않음."""
     from quantdocs.fill import _widen_track_cols
@@ -5953,14 +5971,21 @@ def test_signature_slots_any_shape(tmp_path: Path):
         "신청인 : 상호명        대표자 : ○○○   (서명 또는 날인)",
         "위임자 : 법인명        대표 ○ ○ ○ 인",
         "서약자 : ○○○   (인)",
+        "서약자: ○○○(업체명) 대표  ○○○ (인)",
     ]
     for i, line in enumerate(lines):
         src = _mini_hwpx(tmp_path / f"s{i}.hwpx", P(line))
         fill_hwpx(src, tmp_path / f"o{i}.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
         text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode())
         assert "홍길동" in text and "○" not in text and "[" not in text, (line, text)
-        if i < 3:
-            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명", text), (line, text)
+        if i != 3:
+            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명|업체명", text), (line, text)
+    # 서약 문장 첫머리 '○○○(업체명)은' — 조사는 회사명 받침에 맞춤
+    for k, (co, josa) in enumerate([("(주)지일", "은"), ("(주)그리다", "는")]):
+        src = _mini_hwpx(tmp_path / f"b{k}.hwpx", P(" ○○○(업체명)은 본 사업을 수행함에 있어 성실히 이행할 것을 확약합니다."))
+        fill_hwpx(src, tmp_path / f"c{k}.hwpx", vault.Vault({}, info={"회사명": co, "대표자": "홍길동"}))
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"c{k}.hwpx").read("Contents/section0.xml").decode())
+        assert f"{co}{josa} 본 사업" in text and "○" not in text, text
 
 
 def test_receipt_number_from_ref_no_without_gonggo(tmp_path: Path):
@@ -6478,7 +6503,8 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
              "대표자                      (서명)", "서약자 :          대    표 :          (서명 또는 날인)", "업체명 :          대표자 :          (인)",
              "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
              "○○○업체 대표자 :      ○○○ (인)",
-             "작성자            업체명 :               대표자 :               (인)"]
+             "작성자            업체명 :               대표자 :               (인)", "서약자: ○○○(업체명) 대표  ○○○ (인)",
+             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다."]
 
     def filled(parts):
         body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"

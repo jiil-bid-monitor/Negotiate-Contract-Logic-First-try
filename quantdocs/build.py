@@ -507,16 +507,25 @@ def _seal_vault(title: str, vault, path: Path | None = None):
     return _JIIL_VAULT[0] or vault
 
 
+class BuildCancelled(Exception):
+    """화면에서 '취소'를 눌러 만들기를 그만둠."""
+
+
 def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notice_date: date | None = None,
           award_method: str = "", contract_method: str = "", licenses: list[str] | None = None,
           notice_no: str = "", staff_pick: list[str] | None = None, license_groups: list | None = None,
           patent_pick: list[str] | None = None, budget: int | None = None, warnings: list[str] | None = None,
-          ref_no: str = "", extras: bool = False) -> Path:
+          ref_no: str = "", extras: bool = False, stop=None) -> Path:
     """extras: 공고별_준비표.xlsx·읽어보기.txt도 묶음에 넣음 — 12/01 사용자 요청으로 기본은 안 넣음(시험이 내용을 볼 때만).
     warnings: 주면 화면에 띄울 경고(⚠)를 여기에 담음 — 통합서식을 못 만든 이유 등(11/13).
     staff_pick: 화면에서 고른 기술인력 이름 — 주면 그 사람만 자기평점 기술인력 점수에(None이면 인력목록 전체).
     patent_pick: 화면에서 고른 특허(파일 경로 등 key) — 주면 그 특허만 자기평점·통합본에(None이면 공고 인정 분야에 이름이 맞는 특허)."""
     import copy
+
+    def check():  # stop()이 참이면 다음 단계로 안 넘어감(12/29 만들기 취소)
+        if stop and stop():
+            raise BuildCancelled()
+
     files = [Path(f) for f in files]
     vault = copy.copy(vault)
     if staff_pick is not None:
@@ -531,6 +540,7 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
     work = Path(tempfile.mkdtemp(prefix="quantdocs_build_"))
     try:
         a = analyze(files, vault, notice_date, work, award_method, contract_method, licenses, license_groups)
+        check()
         forms_dir, filled_dir = work / "cut", work / "서식"
         reports: list[FillReport] = []
         manual: list[str] = []  # 양식 그대로 넣은 서식 파일
@@ -575,6 +585,7 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
                 a.notes.append(f"{f.name}: 한글(HWPX) 파일이 아니라 서식을 자르지 못함 — 원본을 한글에서 HWPX로 저장해 확인")
                 continue
             for c in sorted(cut(src, forms_dir, cut_names), key=lambda c: [int(n) for n in re.findall(r"\d+", c.no)]):
+                check()
                 vault = _seal_vault(c.title, base_vault, forms_dir / c.file)
                 joint = not _BLANK_FORM.search(c.title) and _joint_body(forms_dir / c.file)
                 blank = _blank_form(c.title, forms_dir / c.file)
@@ -617,6 +628,7 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
                     merge_failed = True
                     a.notes.append(f"{f.name}: 서식을 한 파일로 잇지 못함({err}) — 서식별 파일을 쓰세요")
         vault = base_vault  # 사용인감계에 쓴 지일 자료는 서식 채우기에만
+        check()
         per_form = merge_failed or not merged_forms
         # 서식을 하나도 못 만들었으면 이유를 늘 알림(11/13 사용자 요청 — 옛길박물관: 통합서식이 경고 없이 빠졌음)
         if not reports and not manual and not merged_forms:
@@ -699,6 +711,7 @@ def build(files: list[Path], vault, out_zip: Path, notice_title: str = "", notic
             table(wb.create_sheet("준비 필요"), ["서류", "할 일", "비고"], todo, [40, 40, 30])
 
         sheet_path = write_sheet(a.sheet, work, ref=notice_date, tracks=vault.tracks, extra=extra) if extras else None
+        check()
         out_zip = Path(out_zip)
         out_zip.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:

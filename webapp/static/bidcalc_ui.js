@@ -743,7 +743,7 @@
   // 선 아래 이유 — 순공사원가 선 아래(비고 '순공사원가98%미만')도 하한선 미달처럼 -N등(12/28)
   const underName = (x) => (x && (x.net || /순공사원가/.test(x.remark || "")) ? "순공사원가 미달" : "하한선 미달");
   const webRank = (res) => { const o = webOwn(res); return o ? (o.rank != null ? o.rank : o.underRank) : null; };
-  const shortPlace = (rank, over, x) => (over ? "예가초과" : rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : underName(x));
+  const shortPlace = (rank, over, x) => (over ? "예가초과" : rank == null ? "순위 모름" : rank > 0 ? `${rank}등` : `${underName(x)} (${rank}등)`);
   // 외주 금액이 하한선이 되는 사정률(투찰 업체 표 '사정률'과 같은 식) — 개찰 전엔 어림으로 보여 줌
   function outRate(r) {
     const a = r.aValue || 0, lower = r.lowerRate, basis = r.basis, amt = r.outsource;
@@ -834,9 +834,9 @@
     // 11/13 '비교 기록은 웹앱 금액 기준 N등 + 실제 투찰 N등 / M곳'과 '탈락 아래 하한선 미달' 줄을 대체)
     const real = res.own;
     if (!real) return `<span class="res-none">참가 기록 없음</span><span class="sub">참가 ${res.bidderCount}곳</span>`;
-    // 개찰 결과와 지일 등수는 한 칸 '11등 · 탈락'(11/26 사용자 — 예전 오른쪽 '지일 등수' 칸을 합침), 하한선 아래(-N등)는 '하한선 미달'
+    // 개찰 결과와 지일 등수는 한 칸 '11등 · 탈락'(11/26 사용자 — 예전 오른쪽 '지일 등수' 칸을 합침), 하한선 아래는 '하한선 미달 (-N등)'(12/29 사용자 — 접힌 줄에도 등수)
     const why = (real.remark || "").replace("낙찰하한선미달", "하한선 미달").trim();
-    const place = real.rank != null ? `${real.rank}등` : real.underRank != null ? underName(real) : (why && why.length <= 10 ? why : "순위 없음");
+    const place = real.rank != null ? `${real.rank}등` : real.underRank != null ? `${underName(real)} (${real.underRank}등)` : (why && why.length <= 10 ? why : "순위 없음");
     return `<span class="res-line nowrap"><b class="res-place">${esc(place)}</b> · ${real.rank === 1 ? `<b class="res-win">낙찰</b>` : `<b class="res-bad">탈락</b>`}</span>`;
   }
   // 웹앱 기록 금액 기준 '지일' 줄 — 비교 기록이면 웹앱 금액으로 셈한 등수·투찰률, 아니면 실제 투찰(= 웹앱 금액)

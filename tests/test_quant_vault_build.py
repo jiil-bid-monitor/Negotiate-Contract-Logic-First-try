@@ -4882,6 +4882,24 @@ def test_track_table_paren_head_top_row_and_subtotals(tmp_path: Path):
     assert "|소계|130,000,000|누계|630,000,000|" in text, text
 
 
+def test_track_table_numbered_group_subtotals(tmp_path: Path):
+    """12/29 사용자 '소계 기입 오류': '①소계 | 원' · '②소계 | 원' = 그 묶음에 넣은 실적의 합."""
+    from quantdocs.fill import fill_hwpx
+
+    c = lambda col, row, t, span=1, rows=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                                             f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rows}"/></hp:tc>')
+    rows = [[c(0, 0, "구분"), c(1, 0, "사업명"), c(2, 0, "계약금액(단위 : 백만원)")],
+            [c(0, 1, "최대실적(1건)", 1, 2), c(1, 1, ""), c(2, 1, "")], [c(1, 2, "①소계"), c(2, 2, "원")],
+            [c(0, 3, "기타실적", 1, 3), c(1, 3, ""), c(2, 3, "")], [c(1, 4, ""), c(2, 4, "")], [c(1, 5, "②소계"), c(2, 5, "원")],
+            [c(0, 6, "합계 ①+②(누계실적)", 2), c(2, 6, "")]]
+    tracks = [{"사업명": "가 사업", "계약금액(원)": 500000000, "준공일": "2024-01-01"},
+              {"사업명": "나 사업", "계약금액(원)": 200000000, "준공일": "2024-06-01"},
+              {"사업명": "다 사업", "계약금액(원)": 30000000, "준공일": "2025-01-01"}]
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", _tbl(rows)), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
+    text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
+    assert "|①소계|500,000,000|" in text and "|②소계|230,000,000|" in text and "|730,000,000|" in text, text
+
+
 def test_track_widen_keeps_top_note_column():
     """'최대실적'이 미리 적힌 비고 열은 값을 안 넣어도 좁히지 않음."""
     from quantdocs.fill import _widen_track_cols

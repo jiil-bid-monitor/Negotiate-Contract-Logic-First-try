@@ -878,8 +878,18 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         tracks = ([top] if top else []) + queue
         n = 0
         totals = []
+        group = 0.0  # 지난 '①소계' 줄 뒤에 넣은 실적 금액
         for rr in later:
             line = rows[rr]
+            # '①소계 | 원' · '②소계 | 원'(12/29 사용자 — 서식 18 사업수행 실적 집계표): 그 묶음에 넣은 실적의 합
+            sub = next((c for c in line if re.fullmatch(r"[①-⑳]소계", _sq(c.text))), None)
+            if sub is not None:
+                value = next((c for c in line if c.col == sub.col + sub.colspan), None)
+                if group and value is not None and (value.blank or _sq(value.text) in ("원", "천원", "백만원")):
+                    edits.append((value, [_in_unit(group, amount_head)], False))
+                    rep.one_line.add(value.start)
+                group = 0.0
+                continue
             if is_total(line):  # 실적누계·계 줄 — 실적을 다 넣은 뒤 채움(표 위쪽에 있어도)
                 totals.append(line)
                 continue
@@ -890,6 +900,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
             else:
                 t = queue.pop(0)
             n += 1
+            group += float(t.get("인정 금액(원)") or t.get("계약금액(원)") or 0)
             for c in line:
                 if _TOP_NOTE.fullmatch(_sq(c.text)):
                     continue

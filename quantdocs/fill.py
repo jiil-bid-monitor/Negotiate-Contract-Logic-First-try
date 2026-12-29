@@ -287,7 +287,7 @@ def _set_cell(cell_xml: str, lines: list[str], keep_first: bool = False, char_id
 LABELS: list[tuple[tuple[str, ...], str]] = [
     (("사업자등록번호", "사업자번호"), "사업자등록번호"),
     (("법인등록번호",), "법인등록번호"),
-    (("회사명", "업체명", "상호", "법인명", "제안사명", "제안업체", "공급받는"), "회사명"),
+    (("회사명", "업체명", "기업명", "상호", "법인명", "제안사명", "제안업체", "공급받는"), "회사명"),
     (("대표자", "대표이사"), "대표자"),
     (("주소", "소재지"), "주소"),
     (("전화", "TEL", "Tel"), "전화번호"),
@@ -520,7 +520,7 @@ def _label_key(text: str) -> str | None:
     if re.fullmatch(r"연락처\(전화(?:번호)?(?:및|/|·|,|와)?(?:fax|팩스)(?:번호)?\)", t, re.I):
         # '연 락 처(전화 및 Fax) :'(11/23) — 끝말 'Fax'만 보고 팩스 칸으로 읽었음 → 전화 칸으로 보고 '전화 / 팩스'(아래 '전화번호(FAX번호)' 규칙)
         return "전화번호"
-    if re.fullmatch(r"(?:회사명|업체명|상호|법인명)/(?:대표자|대표이사)(?:성명)?", t):
+    if re.fullmatch(r"(?:회사명|업체명|기업명|상호|법인명)/(?:대표자|대표이사)(?:성명)?", t):
         return "_co_rep"  # '회사명 / 대표자 :      (인)' = '(주)지일 / 이운봉'(11/13 사용자 지적 — 회사명만 들어갔음)
     if not t or _SKIP_LABEL.search(t) or _SENTENCE.search(t):
         return None
@@ -1062,7 +1062,7 @@ def _party_table_sig(cells):
     return None
 
 
-_PARTY_PAIR = re.compile(r"(?:회사명|업체명|상호|법인명).*대표")  # 한 줄에 회사 이름표와 대표자 이름표가 같이
+_PARTY_PAIR = re.compile(r"(?:회사명|업체명|기업명|상호|법인명).*대표")  # 한 줄에 회사 이름표와 대표자 이름표가 같이
 
 
 def _repeat_party_rows(cells) -> set[int]:
@@ -1096,7 +1096,7 @@ _SIGN_REP = re.compile(r"대표[:：]")  # 서명 줄 '대 표 :'(자·이사 �
 _SIGNER_LAB = re.compile(r"(?:서약자|서약인|확약자|각서인|신청인|신청자|제안자|입찰자|제출자)[:：]?")
 _SEAL_TAIL = r"(?:[(（](?:인|서명|법인인감|사용인감|인감|직인)[^()（）]{0,8}[)）]|[\u327f\U000F0000-\U000FFFFD])"  # '(인)'·'(인 또는 서명)'·도장 글자 ㉿(한글 기호 글꼴은 사용자 영역 문자, 11/06 청주 신청서)
 # 쌍점 없이 이름표만 있는 줄 — 이런 줄이 둘 이상 잇달아 있을 때만(서식 21 '주  소 / 상  호 / 대표자')
-_BARE_LABELS = {"주소": "주소", "소재지": "주소", "상호": "회사명", "업체명": "회사명", "회사명": "회사명",
+_BARE_LABELS = {"주소": "주소", "소재지": "주소", "상호": "회사명", "업체명": "회사명", "기업명": "회사명", "회사명": "회사명",
                 "상호또는법인명": "회사명", "대표자": "대표자", "대표이사": "대표자"}
 
 
@@ -1648,7 +1648,7 @@ def _company_sign_block(paras: list, i: int) -> bool:
     """i번째 줄이 회사 서명 묶음의 첫 줄인지 — '업체명(회사명·상호) : …' 뒤에 직위 줄만 거쳐 '성 명 : … (인)'. 바로 위가 대리인·담당자·
     공동수급 쪽 묶음이면 아님."""
     line = lambda n: _sq(_text(paras[n].group(0)))
-    if not re.match(r"(?:업체명|회사명|상호)[:：]", line(i)):
+    if not re.match(r"(?:업체명|기업명|회사명|상호)[:：]", line(i)):
         return False
     if any(re.search(r"대리인|담당|작성|확인|공동|구성원|수임", line(n)) for n in range(max(0, i - 2), i + 1)):
         return False
@@ -1706,8 +1706,8 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
         if re.search(r"인력|직원|개인", mode):
             continue
         new = seg
-        colon = re.fullmatch(r"\s*(업\s*체\s*명|소\s*속|직\s*위|직급\s*/\s*직위|성\s*명|생\s*년\s*월\s*일)\s*[:：]\s*", text)
-        if colon and _sq(colon.group(1)) == "업체명":  # '(참여자)' 서명 표의 '업 체 명 :' 한 번만 — 다른 서식의 구성원·공동제안자 칸은 건드리지 않음
+        colon = re.fullmatch(r"\s*(업\s*체\s*명|기\s*업\s*명|소\s*속|직\s*위|직급\s*/\s*직위|성\s*명|생\s*년\s*월\s*일)\s*[:：]\s*", text)
+        if colon and _sq(colon.group(1)) in ("업체명", "기업명"):  # '(참여자)' 서명 표의 '업 체 명 :' 한 번만 — 다른 서식의 구성원·공동제안자 칸은 건드리지 않음
             after = next((t for t in (_sq(_text(n.group(0))) for n in paras[i + 1:i + 4]) if t), "")
             if joiner and "회사명" not in done and vals["회사명"]:
                 if after != _sq(vals["회사명"]):  # 옆 칸에 이미 넣었으면 그대로
@@ -1805,7 +1805,7 @@ _EMP_LABELS = [  # 재직증명서 칸 이름표 → 지정 임원 값(11/25 사
     (r"부서/?직위|부서·직위|소속/?직위", lambda a, v: "/".join(x for x in (a.get("부서", ""), a.get("직위", "")) if x)),
     (r"직위|직책|직급", lambda a, v: a.get("직위", "")),
     (r"부서", lambda a, v: a.get("부서", "")),
-    (r"소속|회사명|업체명", lambda a, v: _value("회사명", v)),
+    (r"소속|회사명|업체명|기업명", lambda a, v: _value("회사명", v)),
     (r"주소|현주소|자택주소", lambda a, v: a.get("주소", "")),
     (r"재직기간|근무기간|입사일", lambda a, v: f"{a['입사일']}~" if a.get("입사일") else ""),
 ]
@@ -1854,7 +1854,7 @@ _CO_PH_ONLY = re.compile(rf"\s*{_SIGNER}\s*{_PH}\s*(?:회\s*사|업\s*체)\s*") 
 
 
 _SIGNER_ANY = r"(?:서\s*약\s*자|서\s*약\s*인|확\s*약\s*자|각\s*서\s*인|신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|위\s*임\s*(?:자|인))(?:\s*\([^()]{1,10}\))?\s*[:：]?"
-_CO_WORD = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호\s*명?|법\s*인\s*명)"
+_CO_WORD = r"(?:회\s*사\s*명|업\s*체\s*명|기\s*업\s*명|상\s*호\s*명?|법\s*인\s*명)"
 _REP_WORD = r"(?:성\s*명|이\s*름|대\s*표\s*자\s*명)"
 _REP_LAB2 = r"대\s*표(?:\s*자|\s*이\s*사)?(?:\s*성\s*명)?\s*[:：]?"
 _SEALISH = rf"(?:{_SEAL_TAIL}|[(（]\s*(?:서\s*명|날\s*인)[^()（）]{{0,12}}[)）]|(?<![가-힣])인\s*(?:[(（][^()（）]{{0,8}}[)）]\s*)*$)"
@@ -1929,7 +1929,7 @@ def _repeated_blocks(xml: str, order: list[tuple[int, int]]) -> set[int]:
         if not block:
             continue
         lines = [t for _s, t in block]
-        if lines == prev and len(lines) >= 2 and any(re.match(r"(?:업체명|회사명|상호)[^:：]{0,10}[:：]", t) for t in lines):
+        if lines == prev and len(lines) >= 2 and any(re.match(r"(?:업체명|기업명|회사명|상호)[^:：]{0,10}[:：]", t) for t in lines):
             skip.update(st for st, _t in block)
         prev, block = lines, []
     return skip
@@ -1956,7 +1956,7 @@ def _repeat_of_filled(xml: str, order: list[tuple[int, int]]) -> set[int]:
             skip.update(st for st, _t in block)
         else:
             filled = any(m and re.sub(rf"[(（][)）]|{_SEAL_TAIL}", "", m.group(1))  # 빈 괄호·'(인)'만 남은 것은 빈 값
-                         for m in (re.match(r"(?:업체명|회사명|상호)[^:：]{0,10}[:：](.*)", t) for _s, t in block))
+                         for m in (re.match(r"(?:업체명|기업명|회사명|상호)[^:：]{0,10}[:：](.*)", t) for _s, t in block))
             prev = labels
         block = []
     return skip
@@ -1999,7 +1999,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             box = next(((cs, ce) for cs, ce in cells if cs <= s and e <= ce), None)
             if box is not None:
                 bt = _text(xml[box[0]:box[1]])
-                if not (re.search(_SEAL_TAIL, bt) and re.search(r"업\s*체\s*명|회\s*사\s*명|상\s*호", bt)):
+                if not (re.search(_SEAL_TAIL, bt) and re.search(r"업\s*체\s*명|기\s*업\s*명|회\s*사\s*명|상\s*호", bt)):
                     continue
         text = _text(xml[s:e])
         # 위탁·수탁 서명란 머리 줄 '위탁자' / '수탁자'(11/13 사용자 제보 — 두 칸에 같은 지일 주소가 들어감):
@@ -2033,21 +2033,21 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"본문 사업명 빈칸 → {title[:40]}")
                 continue
-        if sign_only and not re.search(_SEAL_TAIL, text) and not re.search(r"업\s*체\s*명|상\s*호|회\s*사\s*명|주\s*소", text):
+        if sign_only and not re.search(_SEAL_TAIL, text) and not re.search(r"업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사\s*명|주\s*소", text):
             continue
         # 쌍점 없는 서명 줄 '서 약 자 상 호          대표자          (인)'(11/16 사용자 지적 — 상호·대표자 둘 다 빔:
         # 쌍점 있는 '업체명 : … 대표자 :' 규칙과 '서 약 자      (인)' 규칙 어느 쪽에도 안 맞았음) → 상호 뒤 회사명, 대표자 뒤 대표자 이름
         sign3 = re.fullmatch(rf"\s*(?:서\s*약\s*(?:자|인)|확\s*약\s*자|각\s*서\s*인|신\s*청\s*(?:인|자)|제\s*안\s*자|입\s*찰\s*자|제\s*출\s*자)\s+"
-                             rf"(?:상\s*호|업\s*체\s*명|회\s*사\s*명)\s*대\s*표\s*(?:자|이\s*사)\s*{_SEAL_TAIL}.*", text, re.S)  # 빈칸이 탭이면 글이 붙어 읽힘
+                             rf"(?:상\s*호|업\s*체\s*명|기\s*업\s*명|회\s*사\s*명)\s*대\s*표\s*(?:자|이\s*사)\s*{_SEAL_TAIL}.*", text, re.S)  # 빈칸이 탭이면 글이 붙어 읽힘
         # '회사명:          대표이사          (인)'(12/22 사용자 — 대표이사 뒤 ':'이 없어 줄 전체를 건너뜀)
-        sign3 = sign3 or re.fullmatch(rf"\s*(?:상\s*호|업\s*체\s*명|회\s*사\s*명)\s*[:：]\s{{2,}}대\s*표\s*(?:자|이\s*사)\s{{2,}}{_SEAL_TAIL}\s*", text, re.S)
+        sign3 = sign3 or re.fullmatch(rf"\s*(?:상\s*호|업\s*체\s*명|기\s*업\s*명|회\s*사\s*명)\s*[:：]\s{{2,}}대\s*표\s*(?:자|이\s*사)\s{{2,}}{_SEAL_TAIL}\s*", text, re.S)
         if sign3 and _value("회사명", vault) and _value("대표자", vault):
             sign_at.add(n)
             company, name = _value("회사명", vault), _value("대표자", vault)
 
             def put3(mm, st):
                 body = mm.group(2)
-                for key, lab, val in (("c", r"(?:상\s*호|업\s*체\s*명|회\s*사\s*명)", company), ("n", r"대\s*표\s*(?:자|이\s*사)", name)):
+                for key, lab, val in (("c", r"(?:상\s*호|업\s*체\s*명|기\s*업\s*명|회\s*사\s*명)", company), ("n", r"대\s*표\s*(?:자|이\s*사)", name)):
                     if st[key]:
                         continue
                     body, k = re.subn(rf"({lab}(?:\s*[:：])?)( {{2,}}|$)",
@@ -2063,14 +2063,14 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 rep.filled.append(f"서명 줄 → {company} · 대표자 {name}")
             continue
         # 한 줄에 회사 이름표와 대표자 이름표가 같이 — '업체명 :      대표자 :      (인)'·'제안업체 :      대표자 :'(11/06 과거 제안요청서 검사)
-        two = re.fullmatch(rf"\s*(?:업\s*체\s*명|상\s*호|회\s*사\s*명|제\s*안\s*업\s*체)\s*(?:[:：]\s{{2,}}|\s{{2,}}/\s*)대\s*표\s*(?:자|이\s*사)\s*[:：]\s*(?:{_SEAL_TAIL}|[(（])?\s*", text)  # '업체명      / 대표자 :   (인)'도(11/10 경남교육청 서약서)
+        two = re.fullmatch(rf"\s*(?:업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사\s*명|제\s*안\s*업\s*체)\s*(?:[:：]\s{{2,}}|\s{{2,}}/\s*)대\s*표\s*(?:자|이\s*사)\s*[:：]\s*(?:{_SEAL_TAIL}|[(（])?\s*", text)  # '업체명      / 대표자 :   (인)'도(11/10 경남교육청 서약서)
         if two and _value("회사명", vault) and _value("대표자", vault):
             company, name = _value("회사명", vault), _value("대표자", vault)
 
             def put_two(mm, state={"c": False, "n": False}):
                 body = mm.group(2)
                 if not state["c"]:
-                    body, k = re.subn(r"((?:업\s*체\s*명|상\s*호|회\s*사\s*명|제\s*안\s*업\s*체)\s*[:：]?)( {2,})(?=\S)",
+                    body, k = re.subn(r"((?:업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사\s*명|제\s*안\s*업\s*체)\s*[:：]?)( {2,})(?=\S)",
                                       lambda m2: f"{m2.group(1)} {_mark(company)}" + " " * max(2, len(m2.group(2)) - _seal_need(company) - 1), body, count=1)
                     state["c"] = bool(k)
                 if not state["n"]:
@@ -2206,7 +2206,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"서명 줄 → {company} · 대표 {name}")
                 continue
-        co_lab = r"(?:회\s*사\s*명|업\s*체\s*명|상\s*호|회\s*사)\s*[:：]?"
+        co_lab = r"(?:회\s*사\s*명|업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사)\s*[:：]?"
         rep_lab = r"대\s*표(?:\s*자|\s*이\s*사)?\s*[:：]?"
         co_ph = re.fullmatch(rf"\s*{signer}\s*{co_lab}\s*{_PH}\s*(?:{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?(?:\s*{_SEAL_TAIL})*\s*)?", text)
         rep_ph = re.fullmatch(rf"\s*{rep_lab}\s*{_PH}\s*(?:{_SEAL_TAIL}|인)?(?:\s*{_SEAL_TAIL})*\s*", text) if n - lab_ph_at <= 2 else None
@@ -2454,7 +2454,7 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
             seg = _sub_t(cur, rf"(?<![가-힣])(대\s*표(?:\s*(?:자|이\s*사))?(?:\s*성\s*명)?)(\s*[:：])?( *)(?=(?:<[^<>]*>| )*(?:{_SEAL_TAIL})|$)",
                          lambda m: m.group(1) + (m.group(2) or "") + (" " if m.group(2) else "  ") + _mark(name) + " ")
         if seg != cur and company:  # '업체명          대표이사 (인)' — 회사명 자리도 비었으면 같이
-            seg = _sub_t(seg, r"^(\s*(?:업\s*체\s*명|회\s*사\s*명|상\s*호)(?:\s*[:：])?)( {2,})(?=대\s*표)",
+            seg = _sub_t(seg, r"^(\s*(?:업\s*체\s*명|기\s*업\s*명|회\s*사\s*명|상\s*호)(?:\s*[:：])?)( {2,})(?=대\s*표)",
                          lambda m: m.group(1) + " " + _mark(company) + " " * max(2, len(m.group(2)) - _seal_need(company) - 1))
         if seg != cur:
             seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
@@ -2469,7 +2469,7 @@ def _trailing_rep(xml: str, lines: list, edits: list, vault, rep: FillReport) ->
 _SLOT_KEYS = {"회사명", "대표자", "주소", "전화번호", "사업자등록번호", "법인등록번호", "_notice_no", "_title"}
 _PARA_SLOT = re.compile(
     r"\s*(?:[○●◦□■▪·\-]\s*)?(?:\S.{0,14}?\s{3,})?"
-    r"(업\s*체\s*명|상\s*호(?:\s*또\s*는\s*법\s*인\s*명(?:\s*칭)?)?|회\s*사\s*명|대\s*표\s*(?:자|이\s*사)|주\s*소|소\s*재\s*지|"
+    r"(업\s*체\s*명|기\s*업\s*명|상\s*호(?:\s*또\s*는\s*법\s*인\s*명(?:\s*칭)?)?|회\s*사\s*명|대\s*표\s*(?:자|이\s*사)|주\s*소|소\s*재\s*지|"
     r"전\s*화(?:\s*번\s*호)?|공\s*고\s*번\s*호|입\s*찰\s*건\s*명)\s*[:：]\s*(?:" + _SEAL_TAIL + r")?\s*")
 
 
@@ -4910,7 +4910,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                             val = [agent.get("주민등록번호", "") if "주민" in lab else _birth(agent.get("주민등록번호", ""))]
                         elif re.fullmatch(r"주소|자택주소|현주소", lab):
                             val = [agent.get("주소", "")]
-                        elif key == "회사명" or re.match(r"(?:업체명|소속|회사명)", lab):
+                        elif key == "회사명" or re.match(r"(?:업체명|기업명|소속|회사명)", lab):
                             val = [_value("회사명", vault)] + ([agent["직위"]] if "직위" in lab and agent.get("직위") else [])
                         elif re.fullmatch(r"직위|직급|직책", lab):
                             val = [agent.get("직위", "")]

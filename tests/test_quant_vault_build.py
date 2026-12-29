@@ -3462,6 +3462,22 @@ def test_signer_line_company_and_rep_without_colon(tmp_path: Path):
         assert re.search(r"상 호  \(주\)가상\s*대표자  홍길동\s*\(인\)", text), (i, text)
 
 
+def test_company_label_gieopmyeong(tmp_path: Path):
+    """12/29 사용자 제보: '기 업 명:' 서명 묶음과 '서 약 자   기업명 … 대표자 … (인)' 줄이 빔 — '기업명'도 업체명과 같은 이름표."""
+    from quantdocs.fill import fill_hwpx
+
+    def para(t):
+        return f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    info = {"회사명": "(주)가상", "대표자": "홍길동"}
+    for i, (body, want) in enumerate([
+            (para("                           기 업 명: ") + para("                           대 표 자:         (인)"), r"기 업 명: \(주\)가상"),
+            (para("기업명:"), r"기업명: ?\(주\)가상"),
+            (para("서 약 자   기업명              대표자          (인)"), r"기업명  \(주\)가상\s*대표자  홍길동\s*\(인\)")]):
+        fill_hwpx(_mini_hwpx(tmp_path / f"s{i}.hwpx", body), tmp_path / f"o{i}.hwpx", vault.Vault({}, info=info))
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode())
+        assert re.search(want, text), (i, text)
+
+
 def test_pledge_signer_value_after_colon(tmp_path: Path):
     """11/13 사용자 지적: 보안 서약서 서약자 '직 위 :' / '성 명 : (인)'이 한 문단(줄바꿈)이면 '직 위 대표이사 :'처럼 ':' 앞에 들어가고
     성명은 비었음 — ':'가 있으면 값은 늘 ':' 오른쪽."""

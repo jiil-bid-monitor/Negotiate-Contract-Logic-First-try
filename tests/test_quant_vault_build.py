@@ -5751,7 +5751,7 @@ def test_grida_delegation_seals_exact_at_14pt(tmp_path: Path):
     예전엔 이름 너비(한글 2칸 + 10% 여유)보다 빈칸을 한 칸 더 빼서 두 줄 (인)이 반 글자쯤 어긋났음 → 글자 모양 너비로 정확히."""
     from quantdocs.fill import _Chars, _seal_spots, fill_hwpx
 
-    header = _SEAL_HEADER.replace('height="1000"', 'height="1200"')
+    header = _SEAL_HEADER.replace('height="1000"', 'height="1400"')
     sp = " " * 19
     body = (f'<hp:p paraPrIDRef="7"><hp:run charPrIDRef="0"><hp:t>{" " * 10}대표자(대표사) :{sp}(인)</hp:t></hp:run></hp:p>'
             f'<hp:p paraPrIDRef="7"><hp:run charPrIDRef="0"><hp:t>{" " * 10}<hp:lineBreak/>{" " * 16}대리인 :{sp}(인)</hp:t></hp:run></hp:p>')

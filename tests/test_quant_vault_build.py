@@ -3194,7 +3194,8 @@ def test_narrow_colon_cell_beside_seal_cell(tmp_path: Path):
     with zipfile.ZipFile(src, "a") as z:
         z.writestr("Contents/header.xml", header)
     v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
-    fill_hwpx(src, tmp_path / "o.hwpx", v)
+    rep = fill_hwpx(src, tmp_path / "o.hwpx", v)
+    assert rep.seal_moved == [], rep.seal_moved
     sec = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
     got = {}
     for m in re.findall(r"<hp:tc>.*?</hp:tc>", sec, re.S):

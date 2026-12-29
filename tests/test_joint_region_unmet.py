@@ -152,3 +152,34 @@ class D2bJointFromNoticeTest(unittest.TestCase):
             self.assertIsNone(judge(Notice(work_type="공사", notice_no="X", notice_ord="000", title=""), None))
         self.assertEqual(out["qualification"], {"checked": True})
         self.assertIn("공동수급 불허", out["excluded_reason"])
+
+
+def test_license_limit_or_is_not_undone_by_attachment():
+    """2026-12-29 보성고 외부창호 — 전문건설 4991로 채웠는데 첨부가 종합건설 0002·0003을 따로 읽어도 빠지지 않는다."""
+    held = ({"금속창호·지붕건축물조립공사업"}, {"4991"})
+    api = qualify.evaluate(
+        [qualify.LicenseGroup("1", ["금속창호·지붕건축물조립공사업/4991"]),
+         qualify.LicenseGroup("2", ["건축공사업/0002"]),
+         qualify.LicenseGroup("3", ["토목건축공사업/0003"])], *held)
+    other = qualify.LicenseGroup("가", ["토목건축공사업(0003)", "건축공사업(0002)"])
+    product = qualify.LicenseGroup("나", ["조명용제어장치(3912110702)"])
+    att = qualify.QualificationResult(2, [other, product], passes=False, checked=True)
+    merged = qualify.merge_results(api, att)
+    assert merged.missing_groups == [product]
+
+
+def test_attachment_still_wins_over_alternative_license():
+    """공고문이 대표 면허를 요구하면, 대신 인정 업종으로 면허제한을 채웠어도 미달 그대로."""
+    api = qualify.evaluate(
+        [qualify.LicenseGroup("1", ["폐기물수집운반업/1227", "종합처분업/6786"],
+                              rows=[["폐기물수집운반업/1227", "종합처분업/6786"]])], set(), {"6786"})
+    att = qualify.QualificationResult(
+        1, [qualify.LicenseGroup("가", ["폐기물수집운반업(1227)"])], passes=True, checked=True)
+    assert len(qualify.merge_results(api, att).missing_groups) == 1
+
+
+def test_or_marker_broken_by_pdf_line_wrap():
+    item = ("가. 다음 각 호의 어\n느 하나에 해당하는 업체이어야 합니다.\n    1) 전문건설업 중 금속창호공사업(업종코드 4991)을 등록한 업체\n"
+            "    2) 종합건설업 중 건축공사업(업종코드 0002) 또는 토목건축공사업(업종코드 0003)을 등록한 업체")
+    result = qualify.evaluate_attachment_text([item], {"4991"}, {}, {}, {})
+    assert result.checked and not result.missing_groups

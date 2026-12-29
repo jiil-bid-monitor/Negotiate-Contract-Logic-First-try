@@ -470,10 +470,11 @@ def _inner_item_name(text: str) -> str | None:
 _BARE_GROUP_ENTRY_CODE_RE = re.compile(r"[0-9]{10}")
 _GROUP_ENTRY_STRIP_CHARS = " ,·/;、"
 # "다음 중 어느 하나"는 그 표시가 걸리는 범위(하위 항목이 없으면 항목 전체)를 OR로 만든다.
-_OR_MARKER_RE = re.compile(r"어느\s*하나")
+# 글자 사이 빈칸·줄바꿈 허용 — PDF는 낱말 가운데서 줄을 바꿈("어\n느 하나", 2026-12-29 제보: 보성고 외부창호)
+_OR_MARKER_RE = re.compile(r"어\s*느\s*하\s*나")
 # "중 1개 이상"·"중 한 개 이상"·"중 하나 이상"은 **하위 항목 안에서만** OR 표시로 본다 — 항목 전체에 적용하면
 # "아래 조건을 모두 충족 … 1) 1469 2) 3244 3) 산업디자인(…중 1개 이상) 4) 4990"이 통째로 OR가 됐다(10/19 되돌린 시도).
-_SCOPED_OR_MARKER_RE = re.compile(r"중\s*(?:1|한)\s*개\s*이상|중\s*하나\s*이상")
+_SCOPED_OR_MARKER_RE = re.compile(r"중\s*(?:1|한)\s*개\s*이\s*상|중\s*하\s*나\s*이\s*상")
 # 하위 항목 번호 — "(1)" / "1)" / "①". 앞이 공백·줄머리일 때만(본문 속 "제1)" 등은 아님).
 _SUBITEM_MARK_RES = (
     re.compile(r"(?:(?<=\s)|^)[(（]\d{1,2}[)）]"),
@@ -1262,6 +1263,30 @@ def evaluate_attachment_text(
     )
 
 
+def _covered_by(group: LicenseGroup, satisfied: list[LicenseGroup]) -> bool:
+    """첨부에서 읽은 미보유 요건의 업종이 모두 **이미 채운 나라장터 면허제한 요건 하나**의 '또는' 업종 안에 드는지.
+
+    화면(`webapp.qualview.build`)은 이런 요건을 같은 요건으로 보고 숨기는데 판정은 미달로 세어, 팝업엔 '자격 충족'인 공고가
+    '공동수급불가 자격미달'로 빠졌다(2026-12-29 제보: 보성고 외부창호 — 전문건설 4991로 충족, 종합건설 0002·0003은 대신 인정).
+    "반드시" 요건의 대표 면허(행 맨 앞)는 덮지 않는다 — 대신 인정 업종으로 채웠어도 공고문이 그 면허를 요구하면 공고문이 우선.
+    """
+    codes = {_license_code(n) for n in group.allowed_names}
+    if group.rows or group.combos or not codes or None in codes:
+        return False
+    for base in satisfied:
+        if base.rows:
+            names = [n for row in base.rows for n in row[1:]]
+        elif base.combos:
+            names = [n for rows in base.combos for row in rows for n in row]
+        elif str(base.group_no).startswith("택1"):
+            names = base.allowed_names
+        else:
+            continue
+        if codes <= {_license_code(n) for n in names}:
+            return True
+    return False
+
+
 def merge_results(base: QualificationResult, extra: QualificationResult) -> QualificationResult:
     """API 판정(`evaluate`) 위에 첨부파일 판정(`evaluate_attachment_text`)을 겹친다.
 
@@ -1281,9 +1306,10 @@ def merge_results(base: QualificationResult, extra: QualificationResult) -> Qual
     if not base.checked:
         return extra
 
-    missing = base.missing_groups + extra.missing_groups
+    extra_missing = [g for g in extra.missing_groups if not _covered_by(g, base.satisfied_groups)]
+    missing = base.missing_groups + extra_missing
     return QualificationResult(
-        total_groups=base.total_groups + extra.total_groups,
+        total_groups=base.total_groups + extra.total_groups - (len(extra.missing_groups) - len(extra_missing)),
         missing_groups=missing,
         passes=len(missing) <= MAX_ALLOWED_MISSING_QUALIFICATIONS,
         checked=True,

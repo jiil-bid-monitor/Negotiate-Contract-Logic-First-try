@@ -33,6 +33,7 @@ class FillReport:
     self_rows: list[list[str]] = field(default_factory=list)  # 자기평가표에 넣은 점수(항목·배점·점수·근거·확인할 것)
     face: str = ""  # 이 서식에 채운 글의 한글 글꼴 이름(첫 값 기준) — 다음 서식들도 이 글꼴로(11/10 통합서식 글꼴 통일)
     word_cells: set[int] = field(default_factory=set)  # 실적 표 글 칸 — 내어쓰기 없는 문단 모양으로(11/12 당진: 넘친 줄이 1.9cm 안쪽에서 시작)
+    split: set[int] = field(default_factory=set)  # 회사명 / 대표자 두 줄로 나눈 '(인)' 칸(cell.start) — '(인)' 자리 맞춤에서 뺌(12/29)
     one_line: set[int] = field(default_factory=set)  # 한 줄에 맞춰 글자를 줄일 칸(cell.start) — 실적 금액(11/12 사용자 요청)
     seal_moved: list[str] = field(default_factory=list)  # 채운 뒤 '(인)' 자리가 원래 서식과 달라진 줄(그 앞 글) — 11/27 공통 검사
     seal_wrapped: list[str] = field(default_factory=list)  # 그중 '(인)'이 다음 줄로 넘어간 줄(12/22 — 화면에 알림)
@@ -310,6 +311,7 @@ _SENTENCE = re.compile(r"^(?:[※*＊]|주\))|(?:다|함|음|요|것|바람|기�
 _SKIP_LABEL = re.compile(r"주민|대리인|담당자|성명$|수신|발주|휴대")  # 휴대폰 = 대리인·담당자 개인 번호
 
 
+_SPLIT = ' jiilSplit="1"'  # 채우는 동안만 붙이는 칸 표시(저장 전에 지움)
 _SEAL_ONLY = re.compile(r"^[(（]?(?:인|서명|서명또는인|인또는서명|직인|날인|서명또는날인|날인또는서명)[)）]?$")  # '(서명 또는 날인)'(11/23)
 # 이름표 낱말은 위 LABELS 하나에서 — 따로 적으면 한쪽만 알게 됨(12/22 '전자우편'·'이메일'이 한 줄 규칙마다 달랐음)
 _SPACED = lambda w: r"[  　]*".join(map(re.escape, w))
@@ -3470,6 +3472,10 @@ def _seal_spots_at(xml: str, chars: "_Chars", tail: bool = True) -> list[tuple]:
         line_w = _line_width(xml, ps, cells)
         pm = re.match(r'<(?:[\w.-]+:)?p\b[^>]*\bparaPrIDRef="(\d+)"', para)
         align0 = chars.geom(pm.group(1))[0] if pm else "LEFT"
+        cs = max((s0 for s0, e0 in cells if s0 <= ps < e0), default=None)
+        split = cs is not None and _SPLIT in xml[cs:xml.index(">", cs)]
+        if split:
+            align0 = "SPLIT"
         if line_w is None:
             out.append((None, label, h, ps + hit, align0, seal_cid))
             continue
@@ -3480,14 +3486,15 @@ def _seal_spots_at(xml: str, chars: "_Chars", tail: bool = True) -> list[tuple]:
                 break
         tw, _c = _prefix_width(lead + line, chars)
         align, left, intent, right = chars.geom(pm.group(1)) if pm else ("LEFT", 0, 0, 0)
+        kind = "SPLIT" if split else align  # 두 줄로 나눈 칸은 자리 맞춤(빈칸·글자 줄이기) 대상 아님
         ind = max(intent, 0) if line_s == open_end else max(-intent, 0)  # 첫 줄은 들여쓰기, 다음 줄은 내어쓰기
         start = left + ind
         area = line_w - left - right - ind
         if area <= 0 or tw > area * 1.02:  # 한 줄에 안 듦 — 자리를 어림할 수 없음
-            out.append((None, label, h, ps + hit, align, seal_cid))
+            out.append((None, label, h, ps + hit, kind, seal_cid))
             continue
         x = start + pw + {"CENTER": (area - tw) / 2, "RIGHT": area - tw}.get(align, 0)
-        out.append((x, label, h, ps + hit, align, seal_cid))
+        out.append((x, label, h, ps + hit, kind, seal_cid))
     return out
 
 
@@ -3641,11 +3648,11 @@ def seal_moves(before: str, after: str, chars: "_Chars | None") -> list[str]:
     (사용자 '서식은 건들지 않는다' — 서명 줄을 채우는 길이 여럿이라 어느 길로 채웠든 마지막에 한 번 봄). 도장 글 수가 다르면 비교 안 함."""
     if chars is None:
         return []
-    b, a = _seal_spots(before, chars), _seal_spots(after, chars)
+    b, a = _seal_spots_at(before, chars), _seal_spots_at(after, chars)
     if len(a) != len(b):
         return []
-    return [lab_a or lab_b for (xb, lab_b, hb), (xa, lab_a, ha) in zip(b, a)
-            if xb is not None and xa is not None and abs(xa - xb) > max(hb, ha) * 1.2]
+    return [lab_a or lab_b for (xb, lab_b, hb, *_r), (xa, lab_a, ha, _at, kind, _cid) in zip(b, a)
+            if kind != "SPLIT" and xb is not None and xa is not None and abs(xa - xb) > max(hb, ha) * 1.2]
 
 
 def seal_wraps(before: str, after: str, chars: "_Chars | None") -> list[str]:
@@ -4688,6 +4695,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
             hist_gap: set[int] = set()  # 이름표 아래 연혁 칸 — 위 정렬 + 칸 위·아래 여백(연혁마다 간격, 11/23)
             hist_at: set[int] = set()  # 연혁을 넣은 칸 시작 위치 — 왼쪽 정렬 + 날짜 뒤에 맞춘 내어쓰기(11/11)
             rep.one_line.clear()  # 칸 위치는 구역마다 다름
+            rep.split.clear()
             rep.word_cells.clear()
             if tracks:  # 세로로 긴 빈 칸 한 줄인 실적표는 먼저 줄을 나눔
                 # 쪽 테두리 표 안에 든 실적표도(11/18 봉평 서식 16 — 바깥 표만 봐서 큰 빈 줄을 안 나눴음)
@@ -5064,9 +5072,14 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     value = _value(key, vault)
                     if key == "전화번호" and re.search(r"FAX|Fax|팩스", c.text) and _value("팩스번호", vault) and value:
                         value = f"{value} / {_value('팩스번호', vault)}"  # '전화번호(FAX번호)' 한 칸(11/05 국민안전체험관 서식 2)
+                    co_rep = None  # 한 칸에 회사명 + 대표자를 같이 넣을 때 (회사명, 대표자)
+                    if key == "_co_rep" and _value("회사명", vault) and _value("대표자", vault):
+                        co_rep = (_value("회사명", vault), _value("대표자", vault))
                     if key == "회사명" and "대표" in _sq(c.text) and not _sq(c.text).startswith("대표사") and _value("대표자", vault):
+                        co_rep = (value, _value("대표자", vault))
                         value = f"{value} {_value('대표자', vault)}".strip()  # '상호·법인명(대표성명)'
                     if applicant and _value("대표자", vault):
+                        co_rep = (value, f"대표자 {_value('대표자', vault)}")
                         value = f"{value} 대표자 {_value('대표자', vault)}"
                     if not value:
                         continue
@@ -5172,6 +5185,18 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         if not _SEAL_ONLY.match(seal):
                             continue
                         seal_text = target.text.strip()
+                        # 회사명 + 대표자가 한 줄에 안 들어가면 글자를 줄이지 않고 두 줄로 — '(주)지일' / '이운봉 (인)'(12/29 사용자
+                        # '각 값이 꼭 한 줄에 기입되지 않아도 돼' — 7pt로 줄었음). '(인)'은 대표자 이름과 같은 줄
+                        width = _inner_width(xml, target, chars) if co_rep and chars is not None else None
+                        size = max(FILL_HEIGHT, _label_face(xml, target, chars)[1]) if width is not None else 0
+                        if width is not None and _text_width(f"{value} {seal_text}", size, 1.0) > width:
+                            second = f"{co_rep[1]} {seal_text}"  # 빈칸은 한 칸 — '(인)'이 다음 줄로 넘어가지 않게
+                            edits.append((target, [co_rep[0], second], False))
+                            rep.split.add(target.start)
+                            if _text_width(second, size, 1.0) > width:
+                                rep.one_line.add(target.start)  # 이름 줄도 칸보다 길면 그때만 글자를 줄임('(인)' 줄바꿈 금지가 먼저)
+                            rep.filled.append(f"{_sq(c.text)} → {value}")
+                            continue
                         # (11/27 사용자 '원래 자리로') '(인)'은 원래 서식 자리 그대로 — 이름은 그 바로 앞에(11/11 '(인)은 칸 오른쪽 끝'·
                         # 11/04 '가운데 정렬'을 대체). 칸 너비를 모르면 예전처럼 이름 뒤 빈칸 셋.
                         keep = _seal_keep(xml[target.start:target.end], value, chars, _label_face(xml, target, chars)[1],
@@ -5413,7 +5438,10 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         hist_para = chars.left_hang(pm.group(1), width)
                 if chars is not None:
                     chars.cur_face, chars.cur_height = "", 0
-                xml = xml[:cell.start] + _set_cell(seg, lines, keep, char_id, hist_para) + xml[cell.end:]
+                new = _set_cell(seg, lines, keep, char_id, hist_para)
+                if cell.start in rep.split:
+                    new = re.sub(r"\A<(?:[\w.-]+:)?tc\b", lambda m: m.group(0) + _SPLIT, new)
+                xml = xml[:cell.start] + new + xml[cell.end:]
             xml = _fill_bond(xml, basis, rep, title)
             xml = _fill_notice_no_para(xml, no_text, rep, notice_no)
             xml = _plain_title(xml, title)
@@ -5434,6 +5462,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                 xml = _shrink_seal_values(orig_sec, xml, chars)  # 빈칸이 모자라면 그 줄의 채운 값 글자를 줄여서(11/27)
                 rep.seal_moved += seal_moves(orig_sec, xml, chars)  # 그래도 남은 줄은 알림(11/27 공통 검사)
                 rep.seal_wrapped += seal_wraps(orig_sec, xml, chars)
+                xml = xml.replace(_SPLIT, "")
                 xml = _absorb_growth(orig_sec, xml, chars, rep)  # 값 때문에 늘어난 줄만큼 빈 줄을 뺌(12/23)
             data = _unstash_memos(xml, memos).encode("utf-8")
         out_entries[name] = data

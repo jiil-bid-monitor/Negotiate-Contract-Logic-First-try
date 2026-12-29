@@ -5953,14 +5953,21 @@ def test_signature_slots_any_shape(tmp_path: Path):
         "신청인 : 상호명        대표자 : ○○○   (서명 또는 날인)",
         "위임자 : 법인명        대표 ○ ○ ○ 인",
         "서약자 : ○○○   (인)",
+        "서약자: ○○○(업체명) 대표  ○○○ (인)",
     ]
     for i, line in enumerate(lines):
         src = _mini_hwpx(tmp_path / f"s{i}.hwpx", P(line))
         fill_hwpx(src, tmp_path / f"o{i}.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
         text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode())
         assert "홍길동" in text and "○" not in text and "[" not in text, (line, text)
-        if i < 3:
-            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명", text), (line, text)
+        if i != 3:
+            assert "(주)가상" in text and not re.search(r"회사명|상호명|법인명|업체명", text), (line, text)
+    # 서약 문장 첫머리 '○○○(업체명)은' — 조사는 회사명 받침에 맞춤
+    for k, (co, josa) in enumerate([("(주)지일", "은"), ("(주)그리다", "는")]):
+        src = _mini_hwpx(tmp_path / f"b{k}.hwpx", P(" ○○○(업체명)은 본 사업을 수행함에 있어 성실히 이행할 것을 확약합니다."))
+        fill_hwpx(src, tmp_path / f"c{k}.hwpx", vault.Vault({}, info={"회사명": co, "대표자": "홍길동"}))
+        text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / f"c{k}.hwpx").read("Contents/section0.xml").decode())
+        assert f"{co}{josa} 본 사업" in text and "○" not in text, text
 
 
 def test_receipt_number_from_ref_no_without_gonggo(tmp_path: Path):
@@ -6478,7 +6485,8 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
              "대표자                      (서명)", "서약자 :          대    표 :          (서명 또는 날인)", "업체명 :          대표자 :          (인)",
              "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
              "○○○업체 대표자 :      ○○○ (인)",
-             "작성자            업체명 :               대표자 :               (인)"]
+             "작성자            업체명 :               대표자 :               (인)", "서약자: ○○○(업체명) 대표  ○○○ (인)",
+             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다."]
 
     def filled(parts):
         body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"

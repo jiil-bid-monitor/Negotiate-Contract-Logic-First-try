@@ -5079,6 +5079,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         co_rep = (value, _value("대표자", vault))
                         value = f"{value} {_value('대표자', vault)}".strip()  # '상호·법인명(대표성명)'
                     if applicant and _value("대표자", vault):
+                        co_rep = (value, f"대표자 {_value('대표자', vault)}")
                         value = f"{value} 대표자 {_value('대표자', vault)}"
                     if not value:
                         continue
@@ -5187,10 +5188,13 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                         # 회사명 + 대표자가 한 줄에 안 들어가면 글자를 줄이지 않고 두 줄로 — '(주)지일' / '이운봉 (인)'(12/29 사용자
                         # '각 값이 꼭 한 줄에 기입되지 않아도 돼' — 7pt로 줄었음). '(인)'은 대표자 이름과 같은 줄
                         width = _inner_width(xml, target, chars) if co_rep and chars is not None else None
-                        if width is not None and _text_width(f"{value} {seal_text}",
-                                                             max(FILL_HEIGHT, _label_face(xml, target, chars)[1]), 1.0) > width:
-                            edits.append((target, [co_rep[0], f"{co_rep[1]}  {seal_text}"], False))
+                        size = max(FILL_HEIGHT, _label_face(xml, target, chars)[1]) if width is not None else 0
+                        if width is not None and _text_width(f"{value} {seal_text}", size, 1.0) > width:
+                            second = f"{co_rep[1]} {seal_text}"  # 빈칸은 한 칸 — '(인)'이 다음 줄로 넘어가지 않게
+                            edits.append((target, [co_rep[0], second], False))
                             rep.split.add(target.start)
+                            if _text_width(second, size, 1.0) > width:
+                                rep.one_line.add(target.start)  # 이름 줄도 칸보다 길면 그때만 글자를 줄임('(인)' 줄바꿈 금지가 먼저)
                             rep.filled.append(f"{_sq(c.text)} → {value}")
                             continue
                         # (11/27 사용자 '원래 자리로') '(인)'은 원래 서식 자리 그대로 — 이름은 그 바로 앞에(11/11 '(인)은 칸 오른쪽 끝'·

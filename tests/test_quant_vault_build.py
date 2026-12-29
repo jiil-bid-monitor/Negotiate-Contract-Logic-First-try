@@ -3177,14 +3177,14 @@ def test_narrow_colon_cell_value_goes_right(tmp_path: Path):
     assert got[(3, 2)] == ["(인)"]
 
 
-@pytest.mark.parametrize("label", ["업체명(대표자)", "업체명 / 대표자"])
-def test_company_and_rep_seal_cell_two_lines_not_shrunk(tmp_path: Path, label: str):
+@pytest.mark.parametrize("label,size", [("업체명(대표자)", 1100), ("업체명 / 대표자", 1100), ("업체명(대표자)", 1300)])
+def test_company_and_rep_seal_cell_two_lines_not_shrunk(tmp_path: Path, label: str, size: int):
     """12/29 사용자 '각 값이 꼭 한 줄에 기입되지 않아도 돼': 좁은 '(인)' 칸에 회사명 + 대표자를 7pt로 줄여 넣었음 → 두 줄, 11pt, '(인)'은 이름 옆."""
     from quantdocs.fill import fill_hwpx
 
-    header = ('<hh:head><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1100" useFontSpace="0"><hh:ratio hangul="100"/>'
+    header = ('<hh:head><hh:charProperties itemCnt="1"><hh:charPr id="0" height="SIZE" useFontSpace="0"><hh:ratio hangul="100"/>'
               '<hh:spacing hangul="0"/></hh:charPr></hh:charProperties><hh:paraProperties itemCnt="1"><hh:paraPr id="0">'
-              '<hh:align horizontal="CENTER"/><hh:margin><hc:intent value="0"/><hc:left value="0"/></hh:margin></hh:paraPr></hh:paraProperties></hh:head>')
+              '<hh:align horizontal="CENTER"/><hh:margin><hc:intent value="0"/><hc:left value="0"/></hh:margin></hh:paraPr></hh:paraProperties></hh:head>').replace("SIZE", str(size))
     cell = lambda col, t, w: (f'<hp:tc><hp:subList vertAlign="CENTER"><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
                               f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
                               f'<hp:cellSz width="{w}" height="5144"/><hp:cellMargin left="141" right="141" top="141" bottom="141"/></hp:tc>')
@@ -3192,14 +3192,15 @@ def test_company_and_rep_seal_cell_two_lines_not_shrunk(tmp_path: Path, label: s
     src = _mini_hwpx(tmp_path / "c.hwpx", body)
     with zipfile.ZipFile(src, "a") as z:
         z.writestr("Contents/header.xml", header)
-    fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상산업", "대표자": "홍길동"}))
+    rep = fill_hwpx(src, tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상산업", "대표자": "홍길동"}))
+    assert rep.seal_wrapped == [] and rep.seal_moved == [], (rep.seal_wrapped, rep.seal_moved)
     out = zipfile.ZipFile(tmp_path / "o.hwpx")
     last = re.findall(r"<hp:tc>.*?</hp:tc>", out.read("Contents/section0.xml").decode(), re.S)[1]
     lines = [re.sub(r"<[^>]+>", "", p).split() for p in re.findall(r"<hp:p\b.*?</hp:p>", last, re.S)]
     assert lines == [["(주)가상산업"], ["홍길동", "(인)"]], lines
     heads = out.read("Contents/header.xml").decode()
     for cid in re.findall(r'charPrIDRef="(\d+)"', last):
-        assert f'id="{cid}" height="1100"' in heads, cid
+        assert f'id="{cid}" height="{size}"' in heads, cid
 
 
 def test_narrow_colon_cell_beside_seal_cell(tmp_path: Path):

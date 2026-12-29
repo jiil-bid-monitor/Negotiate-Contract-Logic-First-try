@@ -7072,3 +7072,25 @@ def test_memo_on_seal_does_not_block_signer_name(tmp_path: Path):
     assert "memoStash" not in sec and sec.count("홍길동") == 2, sec
     assert "홍길동" in paras.split("<hp:tbl>")[0], sec
     assert sec.count(memo) == 2 and sec.count(end) == 2, sec  # 줄·칸의 메모 둘 다 그대로
+
+
+def test_seal_line_spaced_with_tabs_drops_tabs_not_wrapping(tmp_path: Path):
+    """(12/29 사용자 — 위임장 '대표자  : [탭 3개](인)') 이름을 넣자 (인)이 다음 줄로 넘어감 — 빈칸만 줄이고 탭은 그대로였음.
+    값 뒤 탭을 (인) 쪽부터 필요한 만큼만 빼고, 줄 앞 들여쓰기 탭은 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    tab = '<hp:tab width="4000" leader="0" type="1"/>'
+    line = f'{tab * 7}대표자  : {tab * 3}(인)'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"})
+    run = lambda t: f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>'
+    # 한 조각, '대표자' 뒤에서 나뉜 조각, (인) 앞에서 나뉜 조각 모두 같은 결과여야 함(12/22 규칙)
+    for i, parts in enumerate(([line], [f'{tab * 7}대표자', f'  : {tab * 3}(인)'], [f'{tab * 7}대표자  : {tab * 3}', '(인)'])):
+        src = _mini_hwpx(tmp_path / f"t{i}.hwpx", _SEAL_PAGE + '<hp:p paraPrIDRef="0">' + "".join(map(run, parts)) + "</hp:p>")
+        with zipfile.ZipFile(src, "a") as z:
+            z.writestr("Contents/header.xml", _SEAL_HEADER.replace('height="1000"', 'height="1200"'))
+        rep = fill_hwpx(src, tmp_path / f"o{i}.hwpx", v)
+        x = zipfile.ZipFile(tmp_path / f"o{i}.hwpx").read("Contents/section0.xml").decode()
+        before, after = x.split("대표자", 1)
+        assert "홍길동" in after and before.count("<hp:tab") == 7, x
+        assert after.count("<hp:tab") < 3, x
+        assert rep.seal_wrapped == [], rep.seal_wrapped

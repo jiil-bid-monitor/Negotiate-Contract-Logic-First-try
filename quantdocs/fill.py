@@ -3523,6 +3523,45 @@ def _shrink_seal_values(before: str, after: str, chars: "_Chars | None") -> str:
     return after
 
 
+def _drop_seal_tabs(before: str, after: str, chars: "_Chars | None") -> str:
+    """이름을 넣어 줄을 넘게 된 '(인)' 줄이 (인) 앞을 빈칸이 아니라 탭으로 띄웠으면 (인) 쪽 탭부터 하나씩 빼 한 줄로(12/29 사용자 — 위임장
+    '대표자  : [탭 3개](인)'에 이름을 넣자 (인)이 다음 줄로). 빼는 것은 값 뒤의 탭만(줄 앞 들여쓰기·':' 자리는 그대로), 다 빼도
+    안 들어가면 원래 둠(넘침 알림)."""
+    if chars is None:
+        return after
+    b = _seal_spots_at(before, chars, tail=False)
+    for _round in range(200):
+        a = _seal_spots_at(after, chars, tail=False)
+        if len(a) != len(b):
+            return after
+        cut = None
+        for (xb, lab_b, *_r), (xa, lab_a, _h, at, _al, _cid) in zip(b, a):
+            if xb is None or xa is not None or lab_a == lab_b:  # 원래도 못 어림했거나, 안 넘었거나, 채운 게 없는 줄
+                continue
+            ps = max((s0 for s0, e0 in _all_spans(after, "p") if s0 <= at < e0), default=None)
+            if ps is None:
+                continue
+            tabs, in_t = [], False  # 마지막 글자 뒤의 탭들(값과 '(인)' 사이)
+            for m in re.finditer(r"<[^>]+>|[^<]+", after[ps:at]):
+                part = m.group(0)
+                if re.match(r"<(?:[\w.-]+:)?tab\b", part):
+                    tabs.append((ps + m.start(), ps + m.end()))
+                elif re.match(r"<(?:[\w.-]+:)?t\b[^>/]*>", part):
+                    in_t = True
+                elif re.match(r"</(?:[\w.-]+:)?t>", part):
+                    in_t = False
+                elif not part.startswith("<") and in_t and unescape(part).replace(_VS, "").replace(_VE, "").strip():
+                    tabs = []
+            if tabs:
+                cut = tabs[-1]
+                trial = after[:cut[0]] + after[cut[1]:]
+                break
+        if cut is None:
+            return after
+        after = trial
+    return after
+
+
 def restore_seals(before: str, after: str, chars: "_Chars | None") -> str:
     """채운 뒤 '(인)'이 원래 자리에서 빈칸 반 칸 넘게 옮겨 갔으면 '(인)' 바로 앞 빈칸 수를 고쳐 원래 자리로(11/27 사용자 '서식과 다르면 같게 하면
     되잖아' — 이름·회사명이 원래 빈칸보다 넓거나 좁아 어긋난 줄). 왼쪽·양쪽 정렬은 앞 빈칸만 늘이고 줄임, 가운데 정렬은 앞 빈칸을 '(인)' 뒤로
@@ -5372,6 +5411,7 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     xml = _split_long_tables(xml, chars, rep, escape(first))
                 xml = _split_track_tables(xml, chars, rep, track_marks)
                 xml = _keep_table_heights(before_fill, xml, chars, rep)
+                xml = _drop_seal_tabs(orig_sec, xml, chars)  # 탭으로 띄운 줄이 넘치면 값 뒤 탭을 뺌(12/29)
                 xml = restore_seals(orig_sec, xml, chars)  # 어긋난 '(인)'은 앞 빈칸으로 원래 자리에(11/27)
                 xml = _shrink_seal_values(orig_sec, xml, chars)  # 빈칸이 모자라면 그 줄의 채운 값 글자를 줄여서(11/27)
                 rep.seal_moved += seal_moves(orig_sec, xml, chars)  # 그래도 남은 줄은 알림(11/27 공통 검사)

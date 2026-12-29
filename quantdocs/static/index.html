@@ -207,19 +207,22 @@ $("#cancel").onclick = () => {
 $("#build").onclick = async () => {
   $("#build").disabled = true; $("#dl").classList.add("hide");
   PHASE = "#bstatus";
-  const run = ++RUN, id = JOB; $("#bcancel").hidden = false;
+  const run = ++RUN, id = JOB; BTOKEN = null; $("#bcancel").hidden = false;
   try {
-    await api("/api/build/" + id, {...staffPick(), ...patentPick()});
-    if (run !== RUN) return api("/api/cancel/" + id, {}).catch(() => {});  // 시작 답이 오기 전에 취소
+    const {token} = await api("/api/build/" + id, {...staffPick(), ...patentPick()});
+    if (run !== RUN) return api("/api/cancel/" + id, {token}).catch(() => {});  // 시작 답이 오기 전에 취소
+    BTOKEN = token;
     poll();
   }
   catch (e) { if (run !== RUN) return; $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#build").disabled = false; $("#bcancel").hidden = true; }
 };
 // 만들기 '취소'(12/29 사용자): 서버 작업도 다음 단계에서 멈춤
+let BTOKEN = null;
 $("#bcancel").onclick = () => {
   RUN++; clearTimeout(timer);
   $("#bcancel").hidden = true; $("#build").disabled = false; $("#bstatus").innerHTML = "";
-  api("/api/cancel/" + JOB, {}).catch(e => $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`);
+  if (BTOKEN === null) return;  // 시작 답이 오면 그때 취소
+  api("/api/cancel/" + JOB, {token: BTOKEN}).catch(e => $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`);
 };
 
 function poll() {

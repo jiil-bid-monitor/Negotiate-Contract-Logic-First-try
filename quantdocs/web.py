@@ -302,13 +302,13 @@ def api(method: str, sub: str, body: dict | None = None, base: str = "/api",
             token = job["build_token"] = job.get("build_token", 0) + 1
             job.update(state="building", step="", error=None, zip=None, warnings=[])
         threading.Thread(target=_run_build, args=(job, token), daemon=True).start()
-        return _j({"id": job["id"]})
+        return _j({"id": job["id"], "token": token})
     if sub.startswith("/cancel/"):  # 만들기 중도 취소(12/29 사용자 요청) — 불러온 공고는 그대로
         job = _jobs.get(sub.rsplit("/", 1)[-1])
         if not job:
             return _j({"error": "작업이 없습니다(시간이 지나 지워졌을 수 있음)"}, 404)
         with _lock:
-            if job.get("state") == "building":
+            if job.get("state") == "building" and body.get("token") == job["build_token"]:  # 늦게 온 취소가 새 만들기를 끊지 않게
                 job["build_token"] += 1
                 job.update(state="ready", step="")
         return _j({"id": job["id"]})

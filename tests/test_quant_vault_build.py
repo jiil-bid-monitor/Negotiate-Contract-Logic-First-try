@@ -176,8 +176,10 @@ def test_web_flow(tmp_path: Path, monkeypatch):
         assert j["notice"]["ref_date"] and j["notice"]["ref_from"].startswith("오늘")  # 오프라인 시험은 게시일 없음
         assert any(it["code"] == "4990" and it["held"] for q in j["summary"]["quals"] for it in q["items"])
         # 만들기 중 취소(12/29): 바로 '불러온 상태'로, 늦게 끝난 작업은 버리고 다시 만들 수 있음
-        call(f"/api/build/{job}", {})
-        call(f"/api/cancel/{job}", {})
+        token = json.loads(call(f"/api/build/{job}", {})[0])["token"]
+        call(f"/api/cancel/{job}", {"token": token - 1})  # 지난 만들기의 늦은 취소는 무시
+        assert json.loads(call(f"/api/job/{job}")[0])["state"] != "ready"
+        call(f"/api/cancel/{job}", {"token": token})
         j = json.loads(call(f"/api/job/{job}")[0])
         assert j["state"] == "ready" and not j["download"] and not web.busy(), j
         with web._build_lock:  # 앞 작업이 끝난 뒤

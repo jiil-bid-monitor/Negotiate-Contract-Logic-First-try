@@ -65,7 +65,7 @@
     #quals td:nth-child(4):empty { display:none }
     #quals td[colspan] { grid-column:1 / -1 }
   }
-  #cancel { padding:8px 16px; font-size:inherit }
+  #cancel, #bcancel { padding:8px 16px; font-size:inherit }
   button.ghost { background:transparent; color:var(--accent); border:1px solid var(--line); padding:5px 12px; font-size:13px }
   #staff td.chk, #staff th.chk { text-align:center; width:48px } #staff input { width:18px; height:18px; accent-color:var(--accent) }
   #staff tr.off td { color:var(--mute) }
@@ -143,7 +143,7 @@
 
     <div class="card">
       <h2>3. 정량평가서 만들기</h2>
-      <div class="row"><button id="build">만들기</button><span id="bstatus" class="muted"></span></div>
+      <div class="row"><button id="build">만들기</button><button id="bcancel" class="ghost" hidden>취소</button><span id="bstatus" class="muted"></span></div>
       <div id="dl" class="hide" style="margin-top:12px">
         <h2>4. 내려받기</h2>
         <a id="dlink" class="btn" href="#">정량평가서 묶음 내려받기 (.zip)</a>
@@ -193,7 +193,7 @@ $("#go").onclick = async () => {
   if (!no) return;
   $("#go").disabled = true; $("#result").classList.add("hide"); $("#dl").classList.add("hide");
   PHASE = "#status"; $("#bstatus").innerHTML = "";
-  clearTimeout(timer); const run = ++RUN; $("#cancel").hidden = false;
+  clearTimeout(timer); const run = ++RUN; $("#cancel").hidden = false; $("#bcancel").hidden = true;
   try { const id = (await api("/api/analyze", {no})).id; if (run !== RUN) return; JOB = id; poll(); }
   catch (e) { if (run !== RUN) return; $("#status").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#go").disabled = false; $("#cancel").hidden = true; }
 };
@@ -207,8 +207,19 @@ $("#cancel").onclick = () => {
 $("#build").onclick = async () => {
   $("#build").disabled = true; $("#dl").classList.add("hide");
   PHASE = "#bstatus";
-  try { await api("/api/build/" + JOB, {...staffPick(), ...patentPick()}); poll(); }
-  catch (e) { $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#build").disabled = false; }
+  const run = ++RUN, id = JOB; $("#bcancel").hidden = false;
+  try {
+    await api("/api/build/" + id, {...staffPick(), ...patentPick()});
+    if (run !== RUN) return api("/api/cancel/" + id, {}).catch(() => {});  // 시작 답이 오기 전에 취소
+    poll();
+  }
+  catch (e) { if (run !== RUN) return; $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#build").disabled = false; $("#bcancel").hidden = true; }
+};
+// 만들기 '취소'(12/29 사용자): 서버 작업도 다음 단계에서 멈춤
+$("#bcancel").onclick = () => {
+  RUN++; clearTimeout(timer);
+  $("#bcancel").hidden = true; $("#build").disabled = false; $("#bstatus").innerHTML = "";
+  api("/api/cancel/" + JOB, {}).catch(e => $("#bstatus").innerHTML = `<span class="err">${esc(e.message)}</span>`);
 };
 
 function poll() {
@@ -216,13 +227,13 @@ function poll() {
   const run = RUN;
   timer = setTimeout(async () => {
     let j; try { j = await api("/api/job/" + JOB); }
-    catch (e) { if (run === RUN) { $("#status").textContent = e.message; $("#go").disabled = false; $("#cancel").hidden = true; } return; }
+    catch (e) { if (run === RUN) { $("#status").textContent = e.message; $("#go").disabled = false; $("#cancel").hidden = $("#bcancel").hidden = true; } return; }
     if (run !== RUN) return;
     const busy = j.state === "running" || j.state === "building";
     // 상태 글은 누른 단계(불러오기/만들기) 자리에 — 만들기가 끝나면(built) 만들기 옆 돌던 표시를 '완료'로 바꿈(11/04)
     const where = PHASE;
     if (busy) { $(where).innerHTML = `<span class="spin"></span> ${esc(j.step || "진행 중")}`; return poll(); }
-    $("#go").disabled = false; $("#build").disabled = false; $("#cancel").hidden = true;
+    $("#go").disabled = false; $("#build").disabled = false; $("#cancel").hidden = $("#bcancel").hidden = true;
     if (j.state === "error") { $(where).innerHTML = `<span class="err">${esc(j.error)}</span>`; if (where === "#status") return; }
     else $(where).innerHTML = j.state === "built"   // 만들기 경고(⚠ 통합서식을 만들지 못함 등)는 '완료' 옆에 붉게(11/13)
       ? `<span class="ok">완료</span>` + (j.warnings || []).map(w => `<div class="err">${esc(w)}</div>`).join("") : "";

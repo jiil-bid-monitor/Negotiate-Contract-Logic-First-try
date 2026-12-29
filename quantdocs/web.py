@@ -38,7 +38,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from . import vault as vault_mod
-from .build import analyze, build, main_docs, summary
+from .build import BuildCancelled, analyze, build, main_docs, summary
 from .g2b import NoticeFiles, fetch_notice
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -218,28 +218,36 @@ def _g2b_no(n: dict, fallback: str) -> str:
     return no
 
 
-def _run_build(job: dict) -> None:
+def _run_build(job: dict, token: int) -> None:
     from . import company as co_mod
+
+    def cancelled() -> bool:  # '취소'를 눌렀거나 그 뒤 다시 '만들기' — 이 작업의 결과는 버림
+        return job.get("build_token") != token
 
     co_mod.use(job.get("co"))
     with _build_lock:
+        if cancelled():
+            return
         try:
             job["step"] = "서식 채우고 회사 서류 고르는 중"
             v = vault_mod.load_company()
             out = JOBS / job["id"] / "out" / f"{co_mod.name()}_정량평가서_{job['no']}.zip"   # 회사 구분(12/01 사용자 요청)
-            job["warnings"] = []
+            warnings: list[str] = []
             n = job.get("notice", {})
             build([Path(f) for f in job["files"]], v, out, n.get("title", ""), job.get("date"),
                   n.get("award", ""), n.get("contract", ""), n.get("licenses") or [], _g2b_no(n, job["no"]),
                   job.get("staff_pick"), n.get("license_groups") or [], job.get("patent_pick"), n.get("budget"),
-                  warnings=job["warnings"], ref_no=n.get("ref_no", ""))
-            job["zip"] = str(out)
-            job["state"] = "built"
+                  warnings=warnings, ref_no=n.get("ref_no", ""), stop=cancelled)
+            with _lock:
+                if not cancelled():
+                    job.update(warnings=warnings, zip=str(out), state="built", step="")
+        except BuildCancelled:
+            pass
         except Exception as err:
             log.error("만들기 실패 %s: %s", job.get("no"), traceback.format_exc())
-            job.update(state="error", error=str(err))
-        finally:
-            job["step"] = ""
+            with _lock:
+                if not cancelled():
+                    job.update(state="error", error=str(err), step="")
 
 
 def _public(job: dict, base: str = "/api") -> dict:
@@ -290,8 +298,19 @@ def api(method: str, sub: str, body: dict | None = None, base: str = "/api",
         job["staff_pick"] = [str(x) for x in pick][:500] if isinstance(pick, list) else None
         ppick = body.get("patents")  # 화면에서 고른 특허(없으면 공고 인정 분야에 이름이 맞는 것)
         job["patent_pick"] = [str(x) for x in ppick][:500] if isinstance(ppick, list) else None
-        job.update(state="building", error=None, zip=None)
-        threading.Thread(target=_run_build, args=(job,), daemon=True).start()
+        with _lock:
+            token = job["build_token"] = job.get("build_token", 0) + 1
+            job.update(state="building", step="", error=None, zip=None, warnings=[])
+        threading.Thread(target=_run_build, args=(job, token), daemon=True).start()
+        return _j({"id": job["id"]})
+    if sub.startswith("/cancel/"):  # 만들기 중도 취소(12/29 사용자 요청) — 불러온 공고는 그대로
+        job = _jobs.get(sub.rsplit("/", 1)[-1])
+        if not job:
+            return _j({"error": "작업이 없습니다(시간이 지나 지워졌을 수 있음)"}, 404)
+        with _lock:
+            if job.get("state") == "building":
+                job["build_token"] += 1
+                job.update(state="ready", step="")
         return _j({"id": job["id"]})
     return _j({"error": "없는 주소"}, 404)
 

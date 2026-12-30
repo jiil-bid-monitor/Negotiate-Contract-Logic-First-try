@@ -7281,3 +7281,18 @@ def test_byeolcheom_form_heads_cut_after_byeolji(tmp_path: Path):
     assert "(주)가상" in parts[2] and "홍길동" in parts[2], parts[2]
     for blank_part in parts[3:]:
         assert "(주)가상" not in blank_part and "홍길동" not in blank_part, blank_part
+
+
+@pytest.mark.parametrize("line,want", [
+    ("     제안사 : 회사명 기입  ", r"     제안사 : \(주\)가상 *$"),
+    ("     제안사 : ", r"     제안사 : +\(주\)가상"),
+    ("     대표자 : 법인대표자명 기입      (인)      ", r"     대표자 : 홍길동 +\(인\)      $"),
+])
+def test_proposer_line_and_fill_in_guide(tmp_path: Path, line: str, want: str):
+    """12/30 대전 통합서식: '제안사 :' 줄과 '회사명 기입'·'법인대표자명 기입' 안내가 남은 서명 줄이 빔."""
+    from quantdocs.fill import fill_hwpx
+
+    body = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{line}</hp:t></hp:run></hp:p>'
+    rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    got = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert re.search(want, got) and "기입" not in got and rep.seal_moved == [], got

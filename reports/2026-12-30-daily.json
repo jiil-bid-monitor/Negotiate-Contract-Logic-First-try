@@ -1,0 +1,296 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-30",
+ "reportedAt": "2026-12-29T23:59:45+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01928074",
+   "title": "2027년 동탄복합문화센터 인력경비 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "재단법인 화성시문화관광재단",
+    "budgetAmount": 342964545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "복합문화센터"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": null,
+    "deadline": "2026-12-30T09:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01928074&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01927793",
+   "title": "26년 클라우드 네이티브 전환 2차 사업(정부24)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "한국지능정보사회진흥원",
+    "budgetAmount": 3595454545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [],
+    "products": [
+     "정보시스템개발서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 54,
+    "deadline": "2026-12-30T09:30",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01927793&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01927536",
+   "title": "(PQ 후 가격입찰) 덕남정수장 노후시설 개량공사 기본 및 실시설계 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "전남광주통합특별시 상수도사업본부",
+    "budgetAmount": 1830000000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2027-01-05T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01927536&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "B3202604526",
+   "title": "대청댐 광역상수도 노후관 개량사업 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 재무관리처",
+    "budgetAmount": 582450000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 19,
+    "deadline": "2027-01-05T23:59",
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml&view=%2Fbidpblanc%2Fbidpblancsttus%2FBIDBD32000002.xml&tndrPbanno=B3202604526"
+   }
+  },
+  {
+   "noticeNo": "R26BK01927908",
+   "title": "공간 광 변조기(HDSLM80R DC1064)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "광운대학교 산학협력단",
+    "budgetAmount": 15300000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 23,
+    "deadline": "2027-01-06T10:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01927908&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924972",
+   "title": "루원중 학교복합시설 건립공사 설계용역(공모)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "인천광역시 서해구",
+    "budgetAmount": 913406364.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공사 설계 용역"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 74,
+    "deadline": "2027-01-13T17:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924972&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01925608",
+   "title": "보건관 동산홀 환경개선공사(LED 디스플레이)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "계명문화대학 산학협력단",
+    "budgetAmount": 166600000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 52,
+    "deadline": "2027-01-13T14:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01925608&bidPbancOrd=004"
+   }
+  },
+  {
+   "noticeNo": "R26BK01928324",
+   "title": "첨단과학기술연구관 103~109호 공간변경공사 증 건축공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "연세대학교",
+    "budgetAmount": 219981818.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 55,
+    "deadline": "2027-01-13T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01928324&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01927399",
+   "title": "유원대학교(영동) 식당 내•외부 인테리어 (환경개선) 공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "유원대학교",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "인테리어"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 59,
+    "deadline": "2027-01-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01927399&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01928002",
+   "title": "탑동지구 도시개발사업 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "수원도시공사",
+    "budgetAmount": 1089130000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 55,
+    "deadline": "2027-01-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01928002&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "B3202604509",
+   "title": "안동댐 수문관측국 난연처리 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 안동권지사",
+    "budgetAmount": 89836930.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "소액전자(소액수의)",
+    "score": 19,
+    "deadline": null,
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml&view=%2Fbidpblanc%2Fbidpblancsttus%2FBIDBD32000002.xml&tndrPbanno=B3202604509"
+   }
+  },
+  {
+   "noticeNo": "B3202604507",
+   "title": "임하댐 수문관측국 난연처리 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 안동권지사",
+    "budgetAmount": 48400000.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "소액전자(소액수의)",
+    "score": 19,
+    "deadline": null,
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml&view=%2Fbidpblanc%2Fbidpblancsttus%2FBIDBD32000002.xml&tndrPbanno=B3202604507"
+   }
+  }
+ ]
+}

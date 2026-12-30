@@ -22,10 +22,13 @@ _TAG = re.compile(r"<(/?)((?:[\w.-]+:)?)(p|run|t|secPr)\b([^>]*?)(/?)>")
 # '[서식 1]'·'〔서식 1호〕'·'【별지서식 4-1】'·'[별지 제1호 서식]'(11/10 경남교육청 학생안전체험원 — '별지'가 끼면 못 잘랐음)
 # 괄호 없이 '별지 제1호 서식  사업수행능력평가서 표지'(12/04 국립김해박물관 제안요청서 — 머리를 못 찾아 '서식이 PDF에만 있음'으로 나왔음):
 # 줄 맨 앞이 '별지 제N호 서식' + 제목 글자일 때만(본문 속 '(서식13호)에 작성'은 줄 맨 앞이 아니라 안 걸림)
-_HEAD = re.compile(r"^(?:[^\w\s]\s*(?:별\s*지\s*)?(?:서식\s*(?:제\s*)?(\d+)\s*호?\s*(?:[-–]\s*(\d+))?|제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서식)\s*[^\w\s]"
+_HEAD = re.compile(r"^(?:[^\w\s]\s*(?:별\s*[지첨]\s*)?(?:서식\s*(?:제\s*)?(\d+)\s*호?\s*(?:[-–]\s*(\d+))?|제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서식)\s*[^\w\s]"
                    r"|별\s*지\s*제\s*(\d+)\s*호\s*(?:[-–]\s*(\d+))?\s*서\s*식(?=\s*[가-힣(]))")
 
 
+# '【별첨 제N호 서식】'(12/30 논산시 — 머리를 몰라 별첨 12개가 앞 '별지 제8호' 서식에 붙어 공동수급협정서·합의각서까지 채워짐).
+# 별지와 번호가 따로 1부터라 별지(서식) 마지막 번호 뒤로 이어 매김(별지 1~8 다음 별첨 1 = 서식 9)
+_APPX_FORM = re.compile(r"^[^\w\s]\s*별\s*첨")
 # '【양식1】'(11/13 한국산업단지공단 제안요청서 — '서식' 대신 '양식'), 번호 없는 '【별첨】'(양식 목록 끝 묶음)
 _YHEAD = re.compile(r"^[^\w\s]\s*양식\s*(?:제\s*)?(\d+)\s*호?\s*(?:[-–]\s*(\d+))?\s*[^\w\s]")
 _APPX = re.compile(r"^[^\w\s]\s*별첨\s*[^\w\s]")
@@ -323,6 +326,9 @@ def _last_end(paras: list[Para], start: int, end: int) -> int:
 def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, source: str = "") -> list[CutForm]:
     found: dict[str, CutForm] = {}
     order: list[str] = []
+    marks = (_HEAD.match(_squash(p.text)) for xml in sections.values() for p in _top_paragraphs(xml))
+    base = max((int(next(m.group(i) for i in (1, 3, 5) if m.group(i))) for m in marks
+                if m and not _APPX_FORM.match(m.string)), default=0)  # 별첨 번호 앞에 더할 수
     for name, xml in sections.items():
         paras = _top_paragraphs(xml)
         heads, toc = [], []
@@ -331,12 +337,14 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             m = _HEAD.match(sq)
             if not m:
                 continue
-            if len(re.findall(r"[^\w\s](?:별지)?서식\d+", sq)) >= 2:  # 서식 목차 표 — 본문 아님
+            if len(re.findall(r"[^\w\s](?:별[지첨])?서식\d+", sq)) >= 2:  # 서식 목차 표 — 본문 아님
                 continue
             if _toc_row(xml, p):  # 서식으로 시작하지 않되 앞 서식은 여기서 끝
                 toc.append(idx)
                 continue
             no, sub_no = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5) if m.group(i))
+            if _APPX_FORM.match(sq):
+                no = str(base + int(no))
             heads.append((idx, no + (f"-{sub_no}" if sub_no else "")))
         if not heads:
             heads = _yangsik_heads(paras, xml)
@@ -417,7 +425,7 @@ def _norm_title(line: str) -> str:
 
 def _guess_title(body: list[Para]) -> str:
     """제목 문단의 '[서식 N]' 뒤 글, 없으면 다음 줄들 중 처음 2글자 넘는 줄."""
-    rest = re.sub(r"^\s*[^\w\s]\s*(?:별\s*지\s*)?(?:[서양]식\s*(?:제\s*)?[\d\s\-–호]+|제[\d\s\-–호]+서식\s*)[^\w\s]", "", body[0].text)  # '〔서식 1호〕'도(11/04 당진)
+    rest = re.sub(r"^\s*[^\w\s]\s*(?:별\s*[지첨]\s*)?(?:[서양]식\s*(?:제\s*)?[\d\s\-–호]+|제[\d\s\-–호]+서식\s*)[^\w\s]", "", body[0].text)  # '〔서식 1호〕'도(11/04 당진)
     lines = [ln for p in [rest] + [p.text for p in body[1:4]] for ln in p.splitlines()]
     for ln in lines:
         t = _norm_title(ln)

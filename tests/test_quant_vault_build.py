@@ -7220,3 +7220,25 @@ def test_signer_rep_without_colon(tmp_path: Path, label: str):
     assert re.search(rf"{label}  홍길동 +\(인\)", got) and got.count("홍길동") == 1, got
     for other in (f"대표{sp}(인)", f"대 리 인{sp}(인)", "대표이사 ○○○ (인)"):
         assert filled(other) == other
+
+
+def test_byeolcheom_form_heads_cut_after_byeolji(tmp_path: Path):
+    """12/30 사용자 제보(논산시 도로대장 전산화): '【별첨 제N호 서식】' 머리를 몰라 별첨 서식 전부가 앞 '별지' 서식에 붙어
+    공동수급협정서·합의각서에까지 회사 정보가 채워짐. 별지와 번호가 겹치지 않게 별지 뒤로 이어 매김."""
+    from quantdocs import build, forms_cut
+
+    para = lambda t, brk="0": f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = tmp_path / "rfp.hwpx"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/header.xml", '<hh:head xmlns:hh="h" secCnt="1"><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"></hh:charPr></hh:charProperties></hh:head>')
+        body = "".join(para(head, "1") + para(title) for head, title in (
+            ("【별지 제1호 서식】", "일반현황"), ("【별지 제2호 서식】", "자기평가표"),
+            ("【별첨 제1호 서식】", "청렴계약 이행서약서"), ("【별첨 제2호 서식】", "공동수급표준협정서(공동이행방식)"),
+            ("【별첨 제3호 서식】", "합 의 각 서"), ("【별첨 제4호 서식】", "서  면  질  의  서")))
+        z.writestr("Contents/section0.xml", f"<hs:sec>{body}</hs:sec>")
+    forms = forms_cut.cut(src, tmp_path / "cut")
+    assert [f.no for f in forms] == ["1", "2", "3", "4", "5", "6"]
+    assert build._form_heads(src) == 6
+    blank = [f.no for f in forms if build._blank_form(f.title, tmp_path / "cut" / f.file)]
+    assert blank == ["4", "5", "6"], [f.title for f in forms]

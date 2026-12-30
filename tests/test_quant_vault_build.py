@@ -7296,3 +7296,14 @@ def test_proposer_line_and_fill_in_guide(tmp_path: Path, line: str, want: str):
     rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
     got = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     assert re.search(want, got) and "기입" not in got and rep.seal_moved == [], got
+
+
+@pytest.mark.parametrize("label", ["서약자      회사 대표", "서 약 자   업체 대표"])
+def test_signer_company_rep_without_colon(tmp_path: Path, label: str):
+    """12/30 통합서식: 쌍점 없는 '서약자      회사 대표          (인)'의 대표자 이름이 빔."""
+    from quantdocs.fill import fill_hwpx
+
+    body = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{label}            (인)</hp:t></hp:run></hp:p>'
+    rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+    got = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert re.search(rf"{label} 홍길동 +\(인\)$", got) and rep.seal_moved == [], got

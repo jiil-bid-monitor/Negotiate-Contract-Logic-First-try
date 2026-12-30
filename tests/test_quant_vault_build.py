@@ -5818,6 +5818,7 @@ def test_seal_positions_kept_on_every_signature_shape(tmp_path: Path):
         "서약자 상호 대표자": p(f"서 약 자 상 호{sp}대표자{sp}(인)"),
         "신청인 (주) 성명": p(f"신청인 : 대표자 (주){sp}대표자 성명 :{sp}(인)"),
         "업체 대표 미리 적힘": p(f"서 약 자 : 업체 대표{sp}(인)"),
+        "신청인 대표": p(f"신청인 대표{sp}(인)"),
         "자리표시 서명 줄": p("   ○○○업체 대표자 :      ○○○ (인)"),
         "대표(자 없이)": p(f"업 체 명 :{sp}") + p(f"대    표 :{sp}(인)"),
         "가운데 정렬 묶음": p(f"업 체 명 :{sp}", "7") + p(f"주    소 :{sp}", "7") + p(f"대 표 자 :{sp}(인)", "7"),
@@ -6569,7 +6570,7 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
              "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
              "○○○업체 대표자 :      ○○○ (인)",
              "작성자            업체명 :               대표자 :               (인)", "서약자: ○○○(업체명) 대표  ○○○ (인)",
-             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다."]
+             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다.", "신청인 대표            (인)", "서 약 자  대 표 자            (인)"]
 
     def filled(parts):
         body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
@@ -7201,3 +7202,21 @@ def test_seal_line_spaced_with_tabs_drops_tabs_not_wrapping(tmp_path: Path):
         assert "홍길동" in after and before.count("<hp:tab") == 7, x
         assert after.count("<hp:tab") < 3, x
         assert rep.seal_wrapped == [], rep.seal_wrapped
+
+
+@pytest.mark.parametrize("label", ["신청인 대표", "신 청 인  대 표", "신청인 대표자", "서약자 대표"])
+def test_signer_rep_without_colon(tmp_path: Path, label: str):
+    """12/30 국립공주대 통합서식: 쌍점·괄호 없는 '신청인 대표        (인)' 줄의 대표자 이름이 빔. 서명자 없는 '대표'·대리인·봉투 예시는 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    def filled(line):
+        body = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{line}</hp:t></hp:run></hp:p>'
+        rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        assert rep.seal_moved == [], rep.seal_moved
+        return re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+
+    sp = " " * 12
+    got = filled(f"{label}{sp}(인)")
+    assert re.search(rf"{label}  홍길동 +\(인\)", got) and got.count("홍길동") == 1, got
+    for other in (f"대표{sp}(인)", f"대 리 인{sp}(인)", "대표이사 ○○○ (인)"):
+        assert filled(other) == other

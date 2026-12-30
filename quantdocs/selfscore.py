@@ -302,6 +302,29 @@ def staff_count_table(cells) -> tuple[int, dict[str, int]] | None:
     return head.col, rows
 
 
+def headcount_table(cells) -> tuple[dict, object] | None:
+    """'구분 | 평가배점×인원 | 총합(전체인원)' 표 — 등급 줄마다 '각 0.5점' 옆 빈 칸에 인원, 총합 칸에 전체 인원(12/30 사용자 '인원수 넣게').
+    ({등급: 인원 칸}, 총합 칸 또는 None). 점수 머리(평점·점수)가 없어 자기평가표로는 안 읽히는 표만."""
+    head = next((c for c in cells if re.search(r"배점[×xX✕*]인원", _sq(c.text))), None)
+    if head is None or read_form(cells):
+        return None
+    out = {}
+    for c in cells:
+        m = _COUNT_GRADE.fullmatch(_sq(c.text))
+        if not m or c.row <= head.row:
+            continue
+        right = sorted((d for d in cells if d.row == c.row and d.col > c.col), key=lambda d: d.col)
+        if len(right) > 1 and _per_person(right[0].text) is not None and right[1].blank:
+            out.setdefault(m.group(1), right[1])
+    if len(out) < 2:
+        return None
+    total_head = next((c for c in cells if re.fullmatch(r"(?:총합|총계|합계|계)[(（](?:전체)?인원[)）]", _sq(c.text))), None)
+    first = min(c.row for c in out.values())
+    total = next((c for c in cells if total_head is not None and c.col == total_head.col and c is not total_head
+                  and c.blank and c.row <= first < c.row + c.rowspan), None)
+    return out, total
+
+
 def has_staff_count_table(paths: list[Path]) -> bool:
     """서식에 기술자 보유현황 표가 있는지 — 화면 기술인력 고르기 칸을 띄울지(11/23)."""
     for path in paths:

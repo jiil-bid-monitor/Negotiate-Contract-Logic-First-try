@@ -4552,29 +4552,38 @@ def _paren_slot_edits(cells: list[Cell], vault, rep: FillReport) -> list[tuple[C
 def _staff_count_edits(cells: list[Cell], vault, rep: FillReport) -> list[tuple[Cell, list[str], bool]]:
     """기술자 보유현황 표 '계' 열 — 등급별 인원(화면에서 고른 사람, 안 골랐으면 인력목록 재직자), '계' 줄 = 합(11/23 사용자 요청).
     분야별 칸(정보통신·소프트웨어 …)은 인력 자료에 분야가 없어 비움. 기술사 줄이 없으면 기술사는 특급에 셈."""
-    from .selfscore import staff_count_table, staff_status
+    from .selfscore import headcount_table, staff_count_table, staff_status
 
     found = staff_count_table(cells)
-    if found is None or not (getattr(vault, "staff", None) or getattr(vault, "staff_pick_from_screen", False)):
+    heads = None if found else headcount_table(cells)
+    if (found is None and heads is None) or not (getattr(vault, "staff", None) or getattr(vault, "staff_pick_from_screen", False)):
         return []
-    col, rows = found
-    count = {g: 0 for g in rows if g != "계"}
+    grades = [g for g in found[1] if g != "계"] if found else list(heads[0])
+    count = {g: 0 for g in grades}
     for p in staff_status(None, vault, date.today()):
         if not p["counted"]:
             continue
         g = p["등급"] if p["등급"] in count else ("특급" if p["등급"] == "기술사" and "특급" in count else None)
         if g:
             count[g] += 1
-    by_pos = {(c.row, c.col): c for c in cells}
+    total = sum(count.values())
     out = []
-    for g, r in rows.items():
-        cell = by_pos.get((r, col))
-        if cell is None or not cell.blank:
-            continue
-        n = sum(count.values()) if g == "계" else count[g]
-        out.append((cell, [str(n)], False))
+    if heads:  # '평가배점×인원 | 총합(전체인원)' 표 — 'N명'(12/30)
+        cells_by_grade, total_cell = heads
+        out = [(cell, [f"{count[g]}명"], False) for g, cell in cells_by_grade.items()]
+        if total_cell is not None:
+            out.append((total_cell, [f"{total}명"], False))
+        title = "기술인력 인원"
+    else:
+        col, rows = found
+        by_pos = {(c.row, c.col): c for c in cells}
+        for g, r in rows.items():
+            cell = by_pos.get((r, col))
+            if cell is not None and cell.blank:
+                out.append((cell, [str(total if g == "계" else count[g])], False))
+        title = "기술자 보유현황 계"
     if out:
-        rep.filled.append("기술자 보유현황 계 → " + " · ".join(f"{g} {n}명" for g, n in count.items()) + f" (계 {sum(count.values())}명, 분야별 칸은 직접)")
+        rep.filled.append(f"{title} → " + " · ".join(f"{g} {n}명" for g, n in count.items()) + f" (계 {total}명{'' if heads else ', 분야별 칸은 직접'})")
     return out
 
 

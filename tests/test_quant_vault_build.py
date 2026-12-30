@@ -4882,6 +4882,24 @@ def test_staff_count_table_total_column(tmp_path: Path):
     assert sm["staff_on"] and len(sm["staff"]) == 6 and "기술자 보유현황" in sm["staff_rule"], sm["staff_rule"]
 
 
+def test_headcount_by_grade_table(tmp_path: Path):
+    """12/30 사용자 제보: '구분 | 평가배점×인원 | 총합(전체인원)' 표(특급기술자 | 각 0.5점 | __)가 통째로 빔 — 인원수를 넣음."""
+    from quantdocs.fill import fill_hwpx
+
+    c = lambda col, row, t, span=1, rs=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+                                           f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rs}"/></hp:tc>')
+    rows = [[c(0, 0, "참여인력 전문성", 1, 5), c(1, 0, "등급 및 인원", 1, 5), c(2, 0, "구분"), c(3, 0, "평가배점×인원", 2), c(5, 0, "총합(전체인원)")]]
+    for r, (g, pts) in enumerate([("특급", "0.5"), ("고급", "0.4"), ("중급", "0.3"), ("초급", "0.2")], 1):
+        rows.append([c(2, r, g + "기술자"), c(3, r, f"각 {pts}점"), c(4, r, "")] + ([c(5, 1, "", 1, 4)] if r == 1 else []))
+    body = "<hp:p><hp:run><hp:tbl>" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl></hp:run></hp:p>"
+    src = _mini_hwpx(tmp_path / "s.hwpx", body)
+    v = vault.Vault({}, info={"회사명": "(주)가상"})
+    v.staff = [{"이름": f"직원{i}", "입사일": "2010-01-01", "등급": g} for i, g in enumerate(["특급"] * 3 + ["고급"] * 4 + ["초급"] * 3)]
+    fill_hwpx(src, tmp_path / "o.hwpx", v)
+    text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()))
+    assert "|특급기술자|각 0.5점|3명|10명|고급기술자|각 0.4점|4명|중급기술자|각 0.3점|0명|초급기술자|각 0.2점|3명|" in text, text
+
+
 def test_history_rows_without_header_and_license_label(tmp_path: Path):
     """11/23 사용자 지적: 일반현황 '주요연혁 | (연월) | (내용) | (비고)' 줄 + 같은 모양 빈 줄(머리 줄 없음) — 연혁 21줄을 이름표 옆 좁은 칸 하나에 몰아넣었음.
     줄마다 연월·내용 칸에, 모자라면 줄을 늘림. 같은 표 '면허/허가/등록 중 보유현황'('증'이 아니라 '중')도 보유 면허·등록증 목록."""

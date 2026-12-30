@@ -2685,11 +2685,11 @@ def test_long_track_table_splits_across_pages(tmp_path: Path):
                                f'<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
                                f'<hp:cellSz width="{w}" height="3000"/></hp:tc>')
 
-    def run(n):
+    def run(n, page_break="NONE"):
         widths = [3000, 6000, 8000]
         rows = [[cell(i, 0, h, widths[i]) for i, h in enumerate(["연번", "사업명", "계약금액"])]]
         rows += [[cell(i, r, "", widths[i]) for i in range(3)] for r in range(1, n + 1)]
-        body = page + ('<hp:p><hp:run><hp:tbl pageBreak="NONE" repeatHeader="1"><hp:sz width="17000" height="9000"/>'
+        body = page + (f'<hp:p><hp:run><hp:tbl pageBreak="{page_break}" repeatHeader="1"><hp:sz width="17000" height="9000"/>'
                        '<hp:pos treatAsChar="1" affectLSpacing="0"/>'
                        + "".join("<hp:tr>" + "".join(x) + "</hp:tr>" for x in rows)
                        + '</hp:tbl></hp:run><hp:linesegarray><hp:lineseg/></hp:linesegarray></hp:p>')
@@ -2707,6 +2707,12 @@ def test_long_track_table_splits_across_pages(tmp_path: Path):
     sec, rep = run(2)
     assert 'pageBreak="NONE"' in sec and 'treatAsChar="1"' in sec
     assert not any("실적 표가 한 쪽보다 길어" in x for x in rep.filled)
+    # 12/30: 원본이 '나눔'인데 '글자처럼 취급'이면 안 나뉘어 쪽 아래로 삐져나옴 — 글자처럼 취급을 풂
+    for value in ("TABLE", "CELL"):
+        sec, rep = run(12, value)
+        assert f'pageBreak="{value}"' in sec and 'treatAsChar="0"' in sec, sec[:400]
+    sec, rep = run(2, "TABLE")
+    assert 'treatAsChar="1"' in sec
 
 
 def test_track_amount_widens_first_period_shrinks(tmp_path: Path):

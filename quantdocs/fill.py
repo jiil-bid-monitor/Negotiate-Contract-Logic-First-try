@@ -3921,7 +3921,7 @@ def _make_breakable(xml: str, ts: int, te: int) -> str:
     """표(xml[ts:te])를 쪽 경계에서 나뉘게 — '글자처럼 취급'을 풀고 '나눔'(TABLE), 표가 든 문단 줄 배치는 지워 한글이 다시 계산."""
     tbl = xml[ts:te]
     head = re.match(r"<[^>]+>", tbl).group(0)
-    new_head = re.sub(r'\bpageBreak="\w+"', 'pageBreak="TABLE"', head) if "pageBreak=" in head else head[:-1] + ' pageBreak="TABLE">'
+    new_head = re.sub(r'\bpageBreak="(?!CELL")\w+"', 'pageBreak="TABLE"', head) if "pageBreak=" in head else head[:-1] + ' pageBreak="TABLE">'
     tbl = new_head + tbl[len(head):]
     tbl = re.sub(r'(<(?:[\w.-]+:)?pos\b[^>]*\btreatAsChar=")1(")', r"\g<1>0\2", tbl, count=1)
     tbl = re.sub(r'(<(?:[\w.-]+:)?pos\b[^>]*\baffectLSpacing=")1(")', r"\g<1>0\2", tbl, count=1)  # 한글이 쓰는 '나눔' 표 모양 그대로
@@ -4008,7 +4008,10 @@ def _split_track_tables(xml: str, chars: "_Chars", rep: FillReport, markers: lis
             xml = xml[:ts] + new_tbl + xml[te:]
             te = ts + len(new_tbl)
             rep.filled.append("실적 표 '수행실적' 합친 칸을 줄마다 나눔(쪽이 넘어가도 줄이 이어지게) — 한글에서 확인")
-        if 'pageBreak="TABLE"' in head or 'pageBreak="CELL"' in head:
+        # '나눔'이 켜져 있어도 '글자처럼 취급'이면 한글이 안 나눔(12/30 사용자 제보 — 다음 쪽으로 못 넘어가 쪽 번호를 침범)
+        pos = re.search(r"<(?:[\w.-]+:)?pos\b[^>]*>", tbl)  # 첫 pos = 표 자신(칸 안 그림의 pos가 뒤에 올 수 있음)
+        inline = bool(pos and 'treatAsChar="1"' in pos.group(0))
+        if ('pageBreak="TABLE"' in head or 'pageBreak="CELL"' in head) and not inline:
             continue
         xml = _make_breakable(xml, ts, te)
         rep.filled.append(f"실적 표가 한 쪽보다 길어(약 {height / 2834.6:.0f}cm) 쪽에서 나뉘게 함 — 한글에서 확인")

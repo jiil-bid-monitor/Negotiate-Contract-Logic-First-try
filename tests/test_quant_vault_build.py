@@ -7313,3 +7313,42 @@ def test_signer_company_rep_without_colon(tmp_path: Path, label: str):
     rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
     got = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
     assert re.search(rf"{label} 홍길동 +\(인\)$", got) and rep.seal_moved == [], got
+
+
+def test_box_title_form_split_from_byeolji_block():
+    """12/30 사용자 제보: '별지 제4호' 뒤에 '서식 26 | 확약서'·'서식 27 | 합의각서' 상자로 이어진 것이 한 묶음이 되어 통째로 공란."""
+    from quantdocs.forms_cut import find_forms
+
+    p = lambda t, pb=0: f'<hp:p pageBreak="{pb}"><hp:run><hp:t>{t}</hp:t></hp:run></hp:p>'
+    box = lambda t, pb=0: (f'<hp:p pageBreak="{pb}"><hp:run><hp:tbl rowCnt="1" colCnt="1"><hp:tr><hp:tc><hp:subList>'
+                           f'<hp:p><hp:run><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>')
+    xml = "<hs:sec>" + "".join([
+        box("서식 3 장 구분"), p("[별지 제4호 서식]"), p("입찰참가신청서"), box("서식 26  확약서"), p("확 약 서 본문"),
+        box("서식 27  공동수급합의각서", 1), p("합의각서 본문"), box("서식 28 장 구분"), p("[별지 제5호 서식]"), box("서식 23 이름"), p("내용")]) + "</hs:sec>"
+    got = [(f.no, "".join(x.text for x in f.paras)) for f in find_forms({"s": xml})]
+    assert [no for no, _ in got] == ["4", "4-1", "4-2", "5"], got
+    assert "확 약 서 본문" in got[1][1] and "27" not in got[1][1]
+    assert got[2][1].startswith("서식 27") and "서식 28" in got[2][1]
+
+
+def test_retiree_pledge_and_confirmation_lines(tmp_path: Path):
+    """12/30 사용자 제보: '퇴직자 재직여부 확인서'(계약명·소속)와 확약서(연락처·'(인) * 안내' 줄), 연도 없는 '제 - 호' 칸."""
+    from quantdocs.build import _MANUAL_FORM
+    from quantdocs.fill import fill_hwpx
+
+    assert not _MANUAL_FORM.search("퇴직자 재직여부 확인서") and _MANUAL_FORM.search("재직증명서")
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    c = lambda col, row, t: (f'<hp:tc><hp:subList>{p(t)}</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                             f'<hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="9000" height="2000"/></hp:tc>')
+    rows = [[c(0, 0, "소    속 :"), c(1, 0, "")], [c(0, 1, "주    소 :"), c(1, 1, "")], [c(0, 2, "대 표 자 :"), c(1, 2, "        (서명 또는 인)")]]
+    table = "<hp:p><hp:run><hp:tbl>" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl></hp:run></hp:p>"
+    number = "<hp:p><hp:run><hp:tbl><hp:tr>" + c(0, 0, "입 찰 공 고") + c(1, 0, " 제  -  호") + "</hp:tr></hp:tbl></hp:run></hp:p>"
+    body = (p("○ 계 약 명 :        ") + table + number + p("기 관 명 :") + p("주    소 :") + p("연 락 처 :")
+            + p("대 표 자 :             (인)  * 반드시 법인인감 날인"))
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "주소": "강원 정선군", "대표전화": "033-111-2222"})
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", v, title="가상 사업", g2b_no="R26BK01234567-000")
+    text = re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    assert re.search(r"계 약 명 : 가상 사업", text), text
+    assert re.search(r"소    속 :\(주\)가상", text), text
+    assert "R26BK01234567-000" in text and "033-111-2222" in text
+    assert re.search(r"홍길동\s+\(인\)  \* 반드시", text), text

@@ -453,6 +453,20 @@ def _sealed_name_row(cells: list[Cell], name: Cell) -> bool:
         and not any(re.search(r"대리인|담당|작성자|확인자|수임", _sq(o.text)) for o in cells)
 
 
+def _pledge_affiliation(cell: Cell, cells: list[Cell], by_pos: dict) -> bool:
+    """'소 속 / 주 소 / 대 표 자 (서명)' 작은 서명 표의 '소 속' = 회사명(12/30 사용자 — 퇴직자 재직여부 확인서).
+    대리인·사람별 칸(성명·직위·생년월일)이 있는 표는 아님."""
+    if _sq(cell.text).rstrip(":：") != "소속" or len({c.row for c in cells}) > 5 \
+            or any(re.search(r"대리|성명|직위|직급|생년월일", _sq(c.text)) for c in cells):
+        return False
+    for c in cells:
+        if _sq(c.text).rstrip(":：") == "대표자":
+            right = by_pos.get((c.row, c.col + c.colspan))
+            if right is not None and _SEAL_ONLY.match(_sq(right.text)):
+                return True
+    return False
+
+
 def _sign_table(cells: list[Cell], by_pos: dict) -> bool:
     """작은 서명 표 — '대표 | (인)' 줄이 있는 5줄 이하 표(11/18 봉평 '제출일 / 기관명 / 대표 (인)')."""
     if len({c.row for c in cells}) > 5:
@@ -2366,6 +2380,8 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         # 쌍점 뒤에 '(대표사)'가 미리 적힌 줄 '업 체 명 :  (대표사)'(11/13 사용자 지적: 부산 업사이클센터 — 업체명이 빔)도 — 값은 '(대표사)' 앞에
         # (인) 뒤 덧붙인 괄호 '대 표 자 :      (인)(사용인감)'(11/20 사용자 제보 — 대표자 이름이 빠졌음)도 서명 줄
         m = re.fullmatch(rf"\s*(.{{2,16}}?)\s*[:：]\s*({_SEAL_TAIL}(?:\s*[(（][^()（）]{{1,8}}[)）])*|[(（]\s*(?:공\s*동\s*)?대\s*표\s*사\s*[)）]|[(（][^()（）]{{1,8}}[)）])?\s*", text)
+        # '대 표 자 :      (인)  * 반드시 법인인감 날인' — 도장 글 뒤 '*'·'※' 안내는 있어도 됨(12/30 사용자 제보)
+        m = m or re.fullmatch(rf"\s*(.{{2,16}}?)\s*[:：]\s*({_SEAL_TAIL})\s*[*＊∗※].{{0,30}}", text)
         # 쌍점 뒤에 짧은 괄호 덧붙임('(법인인감)'·'(대표사)' …)만 있어도 이름표 줄 — 12/21 전남도청 조형물 사용인감계 '대 표 자 :      (법인인감)'
         if m:
             cands.append((s, e, m.group(1), bool(m.group(2)) and bool(re.match(_SEAL_TAIL, m.group(2))), False, n))
@@ -2397,7 +2413,14 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         memo_signer = lambda l2, sl2: sl2 and _sq(l2) == "성명" and bool(memo)
         if not key and memo_signer(label, seal) and not any(cs <= s and e <= ce for cs, ce in single):
             key = "대표자"
+        # 서명 묶음 '기 관 명 : / … / 연 락 처 : / 대 표 자 : (인)'의 연락처 = 회사 전화(12/30 사용자 — 확약서)
+        if not key and not bare and _sq(label) == "연락처" \
+                and any(abs(n2 - n) <= 2 and sl2 and _label_key(l2) == "대표자" for _s2, _e2, l2, sl2, _b2, n2 in cands):
+            key = "전화번호"
         value = _value(key, vault) if key else ""
+        # '○ 계 약 명 :' 줄 = 공고명(12/30 사용자 — 퇴직자 재직여부 확인서). 실적증명서의 계약명은 과거 사업 이름이라 비움
+        if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍]\s*)?계\s*약\s*명\s*[:：]\s*", _text(xml[s:e])) and not _in_certificate(xml, s):
+            label, value = "계약명", _value("_title", vault)
         # 공고번호 줄 바로 옆 '○ 사 업 명 :'·'2. 사 업 명 :' = 공고명(12/22 접수증, 12/23 번호 머리). 그 밖의 '사업명'은 실적 이름일 수 있어 그대로 비움
         if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍①-⑳]|\(?\s*(?:\d{1,2}|[가-하])\s*[.)])?\s*사\s*업\s*명\s*[:：]\s*", _text(xml[s:e])) \
                 and any(0 <= i < len(order) and re.search(_NOTICE_NO_LABEL, _text(xml[order[i][0]:order[i][1]])) for i in (n - 1, n + 1)):
@@ -4179,7 +4202,7 @@ def _absorb_growth(before: str, after: str, chars: "_Chars", rep: FillReport) ->
     return after
 
 
-_NO_SLOT = re.compile(r"\s*(?:(?:공\s*고\s*)?제\s*(?:\d{4}\s*[-–]?\s*)?|20\d{2}\s*[-–]\s*)호\s*")  # 서식에 미리 적힌 '제 2026 - 호'·'공고 제   호'(11/06 청주)
+_NO_SLOT = re.compile(r"\s*(?:(?:공\s*고\s*)?제\s*(?:\d{4}\s*)?(?:[-–]\s*)?|20\d{2}\s*[-–]\s*)호\s*")  # 서식에 미리 적힌 '제 2026 - 호'·'공고 제   호'(11/06 청주)
 
 
 # 기관 이름이 앞에 붙고 번호·'호'가 빈 자리표시 '평창군 공고 제2026-'(11/18 봉평) — 글은 그대로 두고 '-' 뒤에 번호만
@@ -4956,6 +4979,8 @@ def fill_hwpx(src: Path, dst: Path, vault, tracks: list[dict] | None = None, tit
                     if key is None and re.fullmatch(r"기관명|대표", _sq(c.text)) and _sign_table(cells, by_pos):
                         # 각서·신청서 끝 서명 표 '제 출 일 | 2026년 월 일 / 기 관 명 | __ / 대    표 | (인)'(11/18 봉평) — 기관명 = 지일(입찰자), 대표 = 대표자
                         key = "회사명" if _sq(c.text) == "기관명" else "대표자"
+                    if key is None and _pledge_affiliation(c, cells, by_pos):
+                        key = "회사명"
                     agent = getattr(vault, "agent", None) or {}
                     if agent and (group == "대리인" or c.row in agent_rows):
                         # (11/25 사용자 결정 — 그리다 위임장 샘플) 대리인 칸 = .env 지정 임원(그리다만 — 지일은 vault.agent가 없어 예전대로 업체명만):

@@ -346,6 +346,7 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             if _APPX_FORM.match(sq):
                 no = str(base + int(no))
             heads.append((idx, no + (f"-{sub_no}" if sub_no else "")))
+        heads = _box_heads(paras, xml, heads)
         if not heads:
             heads = _yangsik_heads(paras, xml)
         if not heads:
@@ -358,10 +359,49 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             body = paras[idx:end]
             title = (page_title(xml[body[0].start:body[-1].end], heights, source) if heights else "") or _guess_title(body)
             title = re.sub(r"^[^\w\s]\s*붙\s*임\s*\d+\s*[^\w\s]\s*", "", title)  # '[붙임 5] 참여 인력 총괄표' → 제목만(11/23)
+            title = re.sub(r"^서식\s*\d+\s+", "", title)  # '서식 11  비밀유지 계약서' 상자 → 제목만(12/30)
             if no not in found:
                 order.append(no)
             found[no] = CutForm(no, title, name, body)  # 같은 번호는 뒤(본문) 것으로
     return [found[n] for n in order]
+
+
+_BOX = re.compile(r"^서식(\d+)(?![\d호])")
+
+
+def _box_heads(paras: list[Para], xml: str, heads: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """'별지 제N호' 머리만 있는 서식 안에 '서식 26 | 확약서' 한 줄 상자로 시작하는 다른 서식이 이어 붙은 것을 나눔(12/30 사용자 제보 —
+    입찰참가신청서·확약서가 뒤의 공동수급합의각서와 한 묶음이 되어 통째로 공란). 번호는 앞 서식의 하위 번호('4-1').
+    머리 바로 뒤의 상자(그 서식의 이름)와 다음 머리 바로 앞의 상자(장 구분)는 나누지 않음."""
+    if not heads:
+        return heads
+
+    def filled(p: Para) -> bool:
+        return bool(p.text.strip()) or "tbl " in xml[p.start:p.end]
+
+    out, used = list(heads), {no for _i, no in heads}
+    split: set[int] = set()  # 상자로 나눈 시작 — 그 문단부터가 내용
+    for i, p in enumerate(paras):
+        seg = xml[p.start:p.end]
+        table = re.search(r"<(?:[\w.-]+:)?tbl\b[^>]*>", seg)
+        if not table or 'rowCnt="1"' not in table.group(0) or len(_squash(p.text)) > 60 or not _BOX.match(_squash(p.text)):
+            continue
+        prev = max((h for h in out if h[0] < i), default=None, key=lambda h: h[0])
+        if prev is None or not any(filled(q) for q in paras[prev[0] + (prev[0] not in split):i]):
+            continue
+        after = next((q for q in paras[i + 1:] if filled(q)), None)
+        if after is None or _HEAD.match(_squash(after.text)):
+            continue
+        # 상자가 새 쪽에서 시작하지 않으면 원본처럼 앞 서식 쪽 아래에 두고 그다음 문단부터
+        start = i if 'pageBreak="1"' in seg[:seg.find(">") + 1] else i + 1
+        base, k = prev[1].split("-")[0], 1
+        while f"{base}-{k}" in used:
+            k += 1
+        used.add(f"{base}-{k}")
+        out.append((start, f"{base}-{k}"))
+        split.add(start)
+        out.sort(key=lambda h: h[0])
+    return out
 
 
 def _yangsik_heads(paras: list[Para], xml: str) -> list[tuple[int, str]]:

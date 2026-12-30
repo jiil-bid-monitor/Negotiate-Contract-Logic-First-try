@@ -7352,3 +7352,26 @@ def test_retiree_pledge_and_confirmation_lines(tmp_path: Path):
     assert re.search(r"소    속 :\(주\)가상", text), text
     assert "R26BK01234567-000" in text and "033-111-2222" in text
     assert re.search(r"홍길동\s+\(인\)  \* 반드시", text), text
+
+
+def test_client_block_title_and_bond_short_label(tmp_path: Path):
+    """12/30 상자 서식을 나누며 새로 채우게 된 서식: 제목 칸은 그대로, '(발주자)' 묶음은 비움, 서약자 표의 '기 관 명', '보 증 액'."""
+    from quantdocs.fill import fill_hwpx
+
+    p = lambda t: f'<hp:p><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    c = lambda col, row, t: (f'<hp:tc><hp:subList>{p(t)}</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/>'
+                             f'<hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="9000" height="2000"/></hp:tc>')
+    tbl = lambda rows: "<hp:p><hp:run><hp:tbl>" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl></hp:run></hp:p>"
+    body = (tbl([[c(0, 0, "서식 8"), c(1, 0, " 대표자 보안 서약서")]])
+            + tbl([[c(0, 0, "서약자"), c(1, 0, "기 관 명 :"), c(2, 0, "")], [c(0, 1, ""), c(1, 1, "대 표 자 :"), c(2, 1, "   (서명 또는 인)")]])
+            + p("원장 (발주자) ") + p("주소:") + p("성명:                    (인)")
+            + p("(업체명) 대표 (계약자) ") + p("주소:")
+            + p("∙보증금율 :  %") + p("∙보 증 액 :  금                 원정(￦              )") + p("입찰보증금 지급 확약"))
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "주소": "강원 정선군"})
+    fill_hwpx(_mini_hwpx(tmp_path / "a.hwpx", body), tmp_path / "o.hwpx", v, basis=100_000_000)
+    text = re.sub(r"<[^>]+>", "|", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+    text = re.sub(r"\|+", "|", text)
+    assert "| 대표자 보안 서약서|" in text, text
+    assert "기 관 명 :|(주)가상" in text, text
+    assert text.count("강원 정선군") == 1 and text.index("강원 정선군") > text.index("(계약자)"), text
+    assert "5%" in text and "￦ 5,000,000" in text, text

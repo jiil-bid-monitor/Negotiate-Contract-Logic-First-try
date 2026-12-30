@@ -454,9 +454,11 @@ def _sealed_name_row(cells: list[Cell], name: Cell) -> bool:
 
 
 def _pledge_affiliation(cell: Cell, cells: list[Cell], by_pos: dict) -> bool:
-    """'소 속 / 주 소 / 대 표 자 (서명)' 작은 서명 표의 '소 속' = 회사명(12/30 사용자 — 퇴직자 재직여부 확인서).
+    """'소 속 / 주 소 / 대 표 자 (서명)' 작은 서명 표의 '소 속'(서약자 표의 '기 관 명'도) = 회사명(12/30 사용자).
     대리인·사람별 칸(성명·직위·생년월일)이 있는 표는 아님."""
-    if _sq(cell.text).rstrip(":：") != "소속" or len({c.row for c in cells}) > 5 \
+    lab = _sq(cell.text).rstrip(":：")
+    if lab not in ("소속", "기관명") or len({c.row for c in cells}) > 5 \
+            or lab == "기관명" and not any(_sq(c.text) == "서약자" for c in cells) \
             or any(re.search(r"대리|성명|직위|직급|생년월일", _sq(c.text)) for c in cells):
         return False
     for c in cells:
@@ -540,6 +542,10 @@ def _label_key(text: str) -> str | None:
         return "_co_rep"  # '회사명 / 대표자 :      (인)' = '(주)지일 / 이운봉'(11/13 사용자 지적 — 회사명만 들어갔음)
     if not t or _SKIP_LABEL.search(t) or _SENTENCE.search(t):
         return None
+    if re.search(r"(?:서약서|확약서|각서|계약서|확인서)(?:\([^()]*\))?$", t):
+        return None  # 서식 제목 '대표자 보안 서약서' — '대표자'로 읽어 제목 뒤에 이름이 붙었음(12/30)
+    if t == "수탁기관명":
+        return "회사명"  # 개인정보처리 위탁 계약서의 수탁자 = 지일(12/30)
     if re.fullmatch(r"단체\(또는법인\)명|법인\(또는단체\)명|단체\(법인\)명|법인\(단체\)명|(?:단체|법인)명", t):
         return "회사명"  # 서약서 '단체(또는 법인) 명 :'(11/25 사용자 — 해남 그리다 서약서)
     if re.fullmatch(r"기관\((?:회사|업체)\)명|(?:회사|업체)\(기관\)명|기관명\((?:회사|업체)명\)", t):
@@ -2041,6 +2047,11 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         role = re.fullmatch(r"\s*(?:[○●◦□■▪·\-]\s*)?(위\s*탁|수\s*탁)\s*(?:자|기\s*관|업\s*체|사)\s*(?:\([^()]{0,20}\))?\s*[:：]?\s*", text)
         if role:
             party = "other" if _sq(role.group(1)) == "위탁" else "own"
+            continue
+        # '○○원장 (발주자)' / '(업체명) 대표 (계약자)' 머리 — 발주자 묶음은 비움(12/30 국립중앙의료원 비밀유지 계약서)
+        role = re.search(r"[(（]\s*(발\s*주\s*(?:자|기\s*관)|계\s*약\s*(?:상\s*대\s*)?자)\s*[)）]\s*$", text)
+        if role and not re.search(r"[:：]", text):
+            party = "other" if _sq(role.group(1)).startswith("발주") else "own"
             continue
         # '○ 대 표 사      업 체 명 :' / '○ 공동참여자      업 체 명 :'처럼 묶음 머리가 앞에 붙은 이름표 줄(11/06 청주 서식) —
         # 머리는 떼고 이름표만 보고, 공동참여자·구성원 묶음 아래 줄(업체명·주소·대표자)은 다른 회사 칸이라 비움
@@ -4441,7 +4452,7 @@ def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") ->
 
     def fill_t(m):
         body = m.group(2)
-        for label, value in ((_BID_AMOUNT, basis), (r"보\s*증\s*금(?:\s*액)?", bond)):  # '보증금액 : 금   원정(￦   )'(11/18 봉평)
+        for label, value in ((_BID_AMOUNT, basis), (r"(?:보\s*증\s*금(?:\s*액)?|(?<![가-힣])(?<![가-힣]\s)보\s*증\s*액)", bond)):  # '보증금액 : 금   원정(￦   )'(11/18 봉평)
             rx = re.compile(rf"({label}\s*[:：]\s*){blank}")
             if rx.search(body):
                 body = rx.sub(lambda mm: f"{mm.group(1)}금 {_mark(_won_text(value))}", body, count=1)
@@ -4479,8 +4490,8 @@ def _fill_bond(xml: str, basis: int | None, rep: FillReport, title: str = "") ->
             body = _BOND_SHORT.sub(lambda mm: f"{mm.group(1)} {_mark(f'{bond:,}')} {mm.group(2)}", body, count=1)
             done.append(bond)
         # '○ 보증금율 :'(빈칸, 11/13 제천 입찰참가 신청서) — 서식에 적힌 '100분의 N'(없으면 5)을 'N%'로
-        if "rate" not in done and re.search(r"보\s*증\s*금\s*율\s*[:：]\s*$", body) and not _rest_of_para(xml, m.end()):
-            body = re.sub(r"(보\s*증\s*금\s*율\s*[:：])\s*$",
+        if "rate" not in done and re.search(r"보\s*증\s*금\s*율\s*[:：]\s*%?\s*$", body) and not _rest_of_para(xml, m.end()):
+            body = re.sub(r"(보\s*증\s*금\s*율\s*[:：])\s*%?\s*$",
                           lambda mm: f"{mm.group(1)} {_mark(f'{pct_txt}%')}", body, count=1)  # 율만 '5%'(11/13 사용자 요청 — 원본에 없는 금액은 안 붙임)
             done.append("rate")
         in_label_cell = any(a <= m.start() < b for a, b in label_only)

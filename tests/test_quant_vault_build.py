@@ -7242,3 +7242,24 @@ def test_byeolcheom_form_heads_cut_after_byeolji(tmp_path: Path):
     assert build._form_heads(src) == 6
     blank = [f.no for f in forms if build._blank_form(f.title, tmp_path / "cut" / f.file)]
     assert blank == ["4", "5", "6"], [f.title for f in forms]
+    # 만든 통합서식: 여섯 서식이 차례로 이어지고 청렴서약서에만 회사 정보
+    sign = para("상   호 :") + para("대 표 자 :                 (인)")
+    xml = zipfile.ZipFile(src).read("Contents/section0.xml").decode()
+    for title in ("청렴계약 이행서약서", "공동수급표준협정서(공동이행방식)", "합 의 각 서", "서  면  질  의  서"):
+        xml = xml.replace(para(title), para(title) + sign)
+    full = tmp_path / "full.hwpx"
+    with zipfile.ZipFile(src) as z, zipfile.ZipFile(full, "w") as out:
+        for n in z.namelist():
+            out.writestr(n, xml if n == "Contents/section0.xml" else z.read(n))
+    made = build.build([full], vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), tmp_path / "o.zip", "가상", dt.date(2026, 12, 30))
+    with zipfile.ZipFile(made) as z:
+        name = next(n for n in z.namelist() if n.endswith("통합서식.hwpx"))
+        (tmp_path / "merged.hwpx").write_bytes(z.read(name))
+    sec = zipfile.ZipFile(tmp_path / "merged.hwpx").read("Contents/section0.xml").decode()
+    at = [sec.index(f"제{n}호 서식】") for n in (1, 2)]
+    at += [sec.index(f"【별첨 제{n}호 서식】") for n in (1, 2, 3, 4)]
+    assert at == sorted(at)
+    parts = [sec[a:b] for a, b in zip(at, at[1:] + [len(sec)])]
+    assert "(주)가상" in parts[2] and "홍길동" in parts[2], parts[2]
+    for blank_part in parts[3:]:
+        assert "(주)가상" not in blank_part and "홍길동" not in blank_part, blank_part

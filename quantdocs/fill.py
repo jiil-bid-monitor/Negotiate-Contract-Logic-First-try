@@ -2053,7 +2053,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 edits.append((s, e, seg))
                 rep.filled.append(f"본문 사업명 빈칸 → {title[:40]}")
                 continue
-        if sign_only and not re.search(_SEAL_TAIL, text) and not re.search(r"업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사\s*명|주\s*소", text):
+        if sign_only and not re.search(_SEAL_TAIL, text) and not re.search(r"업\s*체\s*명|기\s*업\s*명|상\s*호|회\s*사\s*명|주\s*소|제\s*안\s*사", text):
             continue
         # 쌍점 없는 서명 줄 '서 약 자 상 호          대표자          (인)'(11/16 사용자 지적 — 상호·대표자 둘 다 빔:
         # 쌍점 있는 '업체명 : … 대표자 :' 규칙과 '서 약 자      (인)' 규칙 어느 쪽에도 안 맞았음) → 상호 뒤 회사명, 대표자 뒤 대표자 이름
@@ -2345,6 +2345,22 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                     edits.append((s, e, seg))
                     rep.filled.append(f"이름표 + 괄호 자리 → {_sq(slot.group(1))} {v1[:20]} · {_sq(slot.group(2))} {v2[:20]}")
                     continue
+        # '제안사 : 회사명 기입'·'대표자 : 법인대표자명 기입      (인)'(12/30 사용자 — 대전 통합서식) — 값 자리의 작성 안내는 지우고 값
+        hint = re.fullmatch(rf"\s*(?:[○●◦□■▪·\-❍]\s*)?(제\s*안\s*사|회\s*사\s*명|업\s*체\s*명|상\s*호|대\s*표\s*(?:자|이\s*사))\s*[:：]\s*"
+                            rf"([가-힣() ]{{2,16}}?기\s*(?:입|재))\s*(?:{_SEAL_TAIL})?\s*", text)
+        if hint:
+            key = "대표자" if _sq(hint.group(1)).startswith("대표") else "회사명"
+            guide, value = hint.group(2), _value(key, vault)
+            if value and re.search("대표" if key == "대표자" else "회사|업체|상호|법인(?!대표)", _sq(guide)):
+                def put_hint(mm, guide=guide, value=value):
+                    pad = len(mm.group(3)) + _span(guide) - _span(value)  # '(인)'은 원래 자리
+                    return mm.group(1) + _mark(value) + (" " * max(2, pad) if mm.group(3) else "")
+                seg = _sub_t(xml[s:e], rf"([:：]\s*)({re.escape(guide)})( *)", put_hint)
+                if seg != xml[s:e]:
+                    seg = re.sub(r"<(?:[\w.-]+:)?linesegarray\b.*?</(?:[\w.-]+:)?linesegarray>", "", seg, flags=re.S)
+                    edits.append((s, e, seg))
+                    rep.filled.append(f"작성 안내 → {_sq(hint.group(1))} {value[:40]}")
+                    continue
         # '업 체 명 :' 또는 서명 줄 '대표자 :          (인)'(11/04 서식 8·9) · '신청인(대표자) :      (인 또는 서명)'(서식 1)
         # 쌍점 뒤에 '(대표사)'가 미리 적힌 줄 '업 체 명 :  (대표사)'(11/13 사용자 지적: 부산 업사이클센터 — 업체명이 빔)도 — 값은 '(대표사)' 앞에
         # (인) 뒤 덧붙인 괄호 '대 표 자 :      (인)(사용인감)'(11/20 사용자 제보 — 대표자 이름이 빠졌음)도 서명 줄
@@ -2365,6 +2381,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if bare and not ({n - 1, n + 1} & bare_at):
             continue  # 혼자 있는 '주소' 같은 줄은 제목일 수 있음
         key = _BARE_LABELS[label] if bare else _label_key(label)
+        # '제안사 :' 서명 줄 = 회사명(12/30 사용자). 표 이름표 칸은 평가표의 '제안사' 열이 있어 여기(쌍점 줄)에서만
+        if not key and not bare and re.sub(r"[\s□■○●❍◦•▪·\-]", "", label) == "제안사":
+            key = "회사명"
         if not key and _sq(label) == "기관명" and re.search(r"각\s*서|확\s*약\s*서|서\s*약\s*서", _text(xml)) \
                 and not any(cs <= s and e <= ce for cs, ce in single):
             key = "회사명"  # 각서·확약서 끝 '기관명 :  / 대표자 : (인)' = 입찰자(11/05 창업진흥원 서식 7) — 증명서 발급기관 칸(한 줄 칸)은 아님

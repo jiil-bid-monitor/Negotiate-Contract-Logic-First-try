@@ -5818,6 +5818,7 @@ def test_seal_positions_kept_on_every_signature_shape(tmp_path: Path):
         "서약자 상호 대표자": p(f"서 약 자 상 호{sp}대표자{sp}(인)"),
         "신청인 (주) 성명": p(f"신청인 : 대표자 (주){sp}대표자 성명 :{sp}(인)"),
         "업체 대표 미리 적힘": p(f"서 약 자 : 업체 대표{sp}(인)"),
+        "신청인 대표": p(f"신청인 대표{sp}(인)"),
         "자리표시 서명 줄": p("   ○○○업체 대표자 :      ○○○ (인)"),
         "대표(자 없이)": p(f"업 체 명 :{sp}") + p(f"대    표 :{sp}(인)"),
         "가운데 정렬 묶음": p(f"업 체 명 :{sp}", "7") + p(f"주    소 :{sp}", "7") + p(f"대 표 자 :{sp}(인)", "7"),
@@ -6569,7 +6570,7 @@ def test_filling_same_however_text_is_split(tmp_path: Path):
              "서 약 자 상 호          대표자          (인)", "전화번호 :          (FAX :          )", "연락처(일반전화) :            법인 E-mail : ",
              "○○○업체 대표자 :      ○○○ (인)",
              "작성자            업체명 :               대표자 :               (인)", "서약자: ○○○(업체명) 대표  ○○○ (인)",
-             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다."]
+             " ○○○(업체명)은 본 사업 내용을 이행할 것을 확약합니다.", "신청인 대표            (인)", "서 약 자  대 표 자            (인)"]
 
     def filled(parts):
         body = '<hp:p paraPrIDRef="0">' + "".join(f'<hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run>' for t in parts) + "</hp:p>"
@@ -7201,3 +7202,64 @@ def test_seal_line_spaced_with_tabs_drops_tabs_not_wrapping(tmp_path: Path):
         assert "홍길동" in after and before.count("<hp:tab") == 7, x
         assert after.count("<hp:tab") < 3, x
         assert rep.seal_wrapped == [], rep.seal_wrapped
+
+
+@pytest.mark.parametrize("label", ["신청인 대표", "신 청 인  대 표", "신청인 대표자", "서약자 대표"])
+def test_signer_rep_without_colon(tmp_path: Path, label: str):
+    """12/30 국립공주대 통합서식: 쌍점·괄호 없는 '신청인 대표        (인)' 줄의 대표자 이름이 빔. 서명자 없는 '대표'·대리인·봉투 예시는 그대로."""
+    from quantdocs.fill import fill_hwpx
+
+    def filled(line):
+        body = f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{line}</hp:t></hp:run></hp:p>'
+        rep = fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", body), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}))
+        assert rep.seal_moved == [], rep.seal_moved
+        return re.sub(r"<[^>]+>", "", zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode())
+
+    sp = " " * 12
+    got = filled(f"{label}{sp}(인)")
+    assert re.search(rf"{label}  홍길동 +\(인\)", got) and got.count("홍길동") == 1, got
+    for other in (f"대표{sp}(인)", f"대 리 인{sp}(인)", "대표이사 ○○○ (인)"):
+        assert filled(other) == other
+
+
+def test_byeolcheom_form_heads_cut_after_byeolji(tmp_path: Path):
+    """12/30 사용자 제보(논산시 도로대장 전산화): '【별첨 제N호 서식】' 머리를 몰라 별첨 서식 전부가 앞 '별지' 서식에 붙어
+    공동수급협정서·합의각서에까지 회사 정보가 채워짐. 별지와 번호가 겹치지 않게 별지 뒤로 이어 매김."""
+    from quantdocs import build, forms_cut
+
+    para = lambda t, brk="0": f'<hp:p paraPrIDRef="0" pageBreak="{brk}"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    src = tmp_path / "rfp.hwpx"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/header.xml", '<hh:head xmlns:hh="h" secCnt="1"><hh:charProperties itemCnt="1"><hh:charPr id="0" height="1000"></hh:charPr></hh:charProperties></hh:head>')
+        body = "".join(para(head, "1") + para(title) for head, title in (
+            ("【별지 제1호 서식】", "일반현황"), ("【별지 제2호 서식】", "자기평가표"),
+            ("【별첨 제1호 서식】", "청렴계약 이행서약서"), ("【별첨 제2호 서식】", "공동수급표준협정서(공동이행방식)"),
+            ("【별첨 제3호 서식】", "합 의 각 서"), ("【별첨 제4호 서식】", "서  면  질  의  서")))
+        z.writestr("Contents/section0.xml", f"<hs:sec>{body}</hs:sec>")
+    forms = forms_cut.cut(src, tmp_path / "cut")
+    assert [f.no for f in forms] == ["1", "2", "3", "4", "5", "6"]
+    assert build._form_heads(src) == 6
+    blank = [f.no for f in forms if build._blank_form(f.title, tmp_path / "cut" / f.file)]
+    assert blank == ["4", "5", "6"], [f.title for f in forms]
+    # 만든 통합서식: 여섯 서식이 차례로 이어지고 청렴서약서에만 회사 정보
+    sign = para("상   호 :") + para("대 표 자 :                 (인)")
+    xml = zipfile.ZipFile(src).read("Contents/section0.xml").decode()
+    for title in ("청렴계약 이행서약서", "공동수급표준협정서(공동이행방식)", "합 의 각 서", "서  면  질  의  서"):
+        xml = xml.replace(para(title), para(title) + sign)
+    full = tmp_path / "full.hwpx"
+    with zipfile.ZipFile(src) as z, zipfile.ZipFile(full, "w") as out:
+        for n in z.namelist():
+            out.writestr(n, xml if n == "Contents/section0.xml" else z.read(n))
+    made = build.build([full], vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동"}), tmp_path / "o.zip", "가상", dt.date(2026, 12, 30))
+    with zipfile.ZipFile(made) as z:
+        name = next(n for n in z.namelist() if n.endswith("통합서식.hwpx"))
+        (tmp_path / "merged.hwpx").write_bytes(z.read(name))
+    sec = zipfile.ZipFile(tmp_path / "merged.hwpx").read("Contents/section0.xml").decode()
+    at = [sec.index(f"제{n}호 서식】") for n in (1, 2)]
+    at += [sec.index(f"【별첨 제{n}호 서식】") for n in (1, 2, 3, 4)]
+    assert at == sorted(at)
+    parts = [sec[a:b] for a, b in zip(at, at[1:] + [len(sec)])]
+    assert "(주)가상" in parts[2] and "홍길동" in parts[2], parts[2]
+    for blank_part in parts[3:]:
+        assert "(주)가상" not in blank_part and "홍길동" not in blank_part, blank_part

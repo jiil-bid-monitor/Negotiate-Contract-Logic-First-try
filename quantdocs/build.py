@@ -320,7 +320,7 @@ _MANUAL_FORM = re.compile(r"인력|인원|PM|책임자|투입|이력|경력|참�
 
 
 # 공란으로 두는 서식(11/05 사용자 요청) — 서면질의서(질의할 때 직접)·공동수급 관련 서류(공동수급할 때만 직접)
-_BLANK_FORM = re.compile(r"질\s*의|공동\s*수급|공동\s*이행|분담\s*이행|공동\s*도급|합의\s*각서|공동\s*(?:참가|응모|참여)\s*(?:협정|합의|계약)")
+_BLANK_FORM = re.compile(r"질\s*의|공동\s*수급|공동\s*이행|분담\s*이행|공동\s*도급|합\s*의\s*각\s*서|공동\s*(?:참가|응모|참여)\s*(?:협정|합의|계약)")
 
 
 def _note_seal(a: "Analysis", form, rep) -> None:
@@ -417,7 +417,8 @@ _EVERY_BIDDER = re.compile(r"입찰에(?:공모|참가|참여)함에있어.*공�
 def _blank_form(title: str, path: Path) -> bool:
     if not _BLANK_FORM.search(title or ""):
         return False
-    if re.search(r"합의\s*각서", title) and not _BLANK_FORM.search(re.sub(r"합의\s*각서", "", title)):
+    pledge = r"합\s*의\s*각\s*서"  # 제목을 '합 의 각 서'로 띄어 쓰기도 함(12/30)
+    if re.search(pledge, title) and not _BLANK_FORM.search(re.sub(pledge, "", title)):
         from .fill import _text
 
         try:
@@ -466,7 +467,7 @@ _JIIL_VAULT: list = []  # 그리다 사용인감계에 쓸 지일 자료(작업�
 # 제목('사용인감계·사용인감 신고')은 서식 머리 바로 뒤에 있을 때만 — 위임장 안내 '※ … 사용인감계에 등록된 사용인감'은 아님(11/27 운리단길)
 _SEAL_TITLE = re.compile(r"사용인감(?:계|신고)")
 _SEAL_TABLE = re.compile(r"사용인감.{0,6}인적사항")
-_FORM_HEAD = re.compile(r"^[^\w\s]?(?:별지)?(?:서식|양식|붙임)?(?:제)?[\d-]*호?(?:서식)?[^\w\s]?")
+_FORM_HEAD = re.compile(r"^[^\w\s]?(?:별[지첨])?(?:서식|양식|붙임)?(?:제)?[\d-]*호?(?:서식)?[^\w\s]?")
 
 
 def _seal_body(path: Path | None) -> bool:

@@ -5051,6 +5051,8 @@ def test_bare_byeolji_box_heads(tmp_path: Path):
     assert [(f.no, f.name) for f in notice.read_forms(notice.byeolji_text(text), "x", [])] == [
         (1, "현장설명참가신청서"), (19, "LED디스플레이의 규격 및 성능")]
     assert notice.byeolji_text("별지 1\n 사용인감계\n") == "별지 1\n 사용인감계\n"  # 하나뿐이면 그대로
+    wrapped = "별지 1 및 별지 2에 따라 제출한다\n별지 3에 의한 서류를 낸다\n"  # 줄바꿈으로 줄 앞에 온 문장은 그대로
+    assert notice.byeolji_text(wrapped) == wrapped
 
     p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
     box = lambda t: (f'<hp:p paraPrIDRef="0"><hp:run><hp:tbl rowCnt="1" colCnt="1"><hp:tr><hp:tc><hp:subList>{p(t)}</hp:subList>'

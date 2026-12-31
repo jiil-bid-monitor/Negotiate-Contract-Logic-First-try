@@ -249,7 +249,7 @@ def byeolji_text(text: str) -> str:
     lines = text.splitlines()
     found: list[tuple[int, int, str, str]] = []  # (머리 줄, 제목 줄, 번호, 제목)
     for i, ln in enumerate(lines):
-        m = re.match(r"^\s*별\s*지\s*(\d+)(?:\s*\|\s*|\s+|\s*$)(.*)$", ln)
+        m = re.match(r"^\s*별\s*지\s*(\d+)(?:\s*\|\s*|\s*$)(.*)$", ln)
         if not m:
             continue
         j, title = i, m.group(2).strip(" |")

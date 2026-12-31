@@ -48,6 +48,7 @@ class CutForm:
     section: str
     paras: list[Para]
     file: str = ""
+    boxed: str = ""  # '별지 N | 제목' 상자 머리의 제목
 
 
 def _top_paragraphs(xml: str) -> list[Para]:
@@ -255,7 +256,7 @@ def page_titles(path: Path, source: str = "") -> dict[int, str]:
         if "-" in f.no:
             continue
         xml = sections[f.section]
-        t = page_title(xml[f.paras[0].start:f.paras[-1].end], heights, source)
+        t = _boxed_title(page_title(xml[f.paras[0].start:f.paras[-1].end], heights, source), f.boxed)
         if t:
             out[int(f.no)] = t
     return out
@@ -323,6 +324,11 @@ def _last_end(paras: list[Para], start: int, end: int) -> int:
     return end if to is None else to + 1
 
 
+def _boxed_title(title: str, boxed: str) -> str:
+    """상자 머리 서식에서 쪽 제목이 '별지 20'·'□ 제안내용 요약'처럼 서식 이름이 아니면 상자에 적힌 제목(12/31)."""
+    return boxed if boxed and (not title or re.match(r"별\s*지\s*\d|[□■○]", title)) else title
+
+
 def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, source: str = "") -> list[CutForm]:
     found: dict[str, CutForm] = {}
     order: list[str] = []
@@ -363,13 +369,12 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             body = paras[idx:end]
             title = (page_title(xml[body[0].start:body[-1].end], heights, source) if heights else "") or _guess_title(body)
             title = re.sub(r"^[^\w\s]\s*붙\s*임\s*\d+\s*[^\w\s]\s*", "", title)  # '[붙임 5] 참여 인력 총괄표' → 제목만(11/23)
-            if idx in boxed and (not title or re.match(r"별\s*지\s*\d|[□■○]", title)):  # '별지 20' · '□ 제안내용 요약'(12/31)
-                title = boxed[idx]
+            title = _boxed_title(title, boxed.get(idx, ""))
             title = re.sub(r"^별\s*지\s*\d+\s+", "", title)  # '별지 1  현장설명 참가신청서' 상자 → 제목만(12/31)
             title = re.sub(r"^서식\s*\d+\s+", "", title)  # '서식 11  비밀유지 계약서' 상자 → 제목만(12/30)
             if no not in found:
                 order.append(no)
-            found[no] = CutForm(no, title, name, body)  # 같은 번호는 뒤(본문) 것으로
+            found[no] = CutForm(no, title, name, body, boxed=boxed.get(idx, ""))  # 같은 번호는 뒤(본문) 것으로
     return [found[n] for n in order]
 
 

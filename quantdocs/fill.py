@@ -846,6 +846,9 @@ def _bare_head(h: str) -> str:
 
 _TOP_NOTE = re.compile(r"최대실적")  # 금액이 가장 큰 실적 줄에 서식이 미리 적어 둔 비고
 
+# 비고가 아니라 '구분' 칸에 '①최대실적 (1건)'이라 적은 줄도 가장 큰 실적 자리(12/31 사용자 제보 — 연도순이라 작은 실적이 들어감)
+_TOP_ROW = re.compile(r"[①-⑳]?최대실적(\(1건\))?")
+
 
 def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillReport) -> list[tuple[Cell, list[str], bool]]:
     rows: dict[int, list[Cell]] = {}
@@ -873,7 +876,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         amount_head = next((headtext[k] for k, fn in colmap.items() if fn is _amount), "")
 
         def empty(line):  # 빈 줄 — 연번 칸에 번호만 미리 적힌 줄도 빈 줄(11/04 당진 '1'), '※ 간략하게 기재' 안내만 있는 칸도(11/18 봉평 서식 16)
-            return all(c.blank or _note_only(c.text) or c.rowspan > 1 or _TOP_NOTE.fullmatch(_sq(c.text))  # 세로로 합친 머리 칸('수행실적')은 첫 줄에도 실적을 넣음(12/21)
+            return all(c.blank or _note_only(c.text) or c.rowspan > 1 or _TOP_ROW.fullmatch(_sq(c.text))  # 세로로 합친 머리 칸('수행실적')은 첫 줄에도 실적을 넣음(12/21)
                        or (c.col in (no_col, line[0].col) and re.fullmatch(r"\d+\.?", _sq(c.text))) for c in line)
 
         def is_total(line):
@@ -892,7 +895,7 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         # 비고에 '최대실적'이 미리 적힌 줄이 있으면 그 줄엔 금액이 가장 큰 실적, 나머지는 원래 순서(연도순) — 12/22 서식 5호
         amt = lambda t: float(t.get("인정 금액(원)") or t.get("계약금액(원)") or 0)
         top_row = next((k for k in later if not is_total(rows[k]) and empty(rows[k])
-                        and any(_TOP_NOTE.fullmatch(_sq(c.text)) for c in rows[k])), None)
+                        and any(_TOP_ROW.fullmatch(_sq(c.text)) for c in rows[k])), None)
         top = None
         if top_row is not None and queue:
             top = max(queue, key=amt)
@@ -900,14 +903,21 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         tracks = ([top] if top else []) + queue
         n = 0
         totals = []
-        group = 0.0  # 지난 '①소계' 줄 뒤에 넣은 실적 금액
+        group = 0.0  # 지난 소계 줄 뒤에 넣은 실적 금액
+        amount_col = next((k for k, fn in colmap.items() if fn is _amount), None)
+        span = next((c.colspan for c in rows[r] if c.col == amount_col), 1)
         for rr in later:
             line = rows[rr]
-            # '①소계 | 원' · '②소계 | 원'(12/29 사용자 — 서식 18 사업수행 실적 집계표): 그 묶음에 넣은 실적의 합
-            sub = next((c for c in line if re.fullmatch(r"[①-⑳]소계", _sq(c.text))), None)
+            # '①소계 | 원' · '소 계'(12/29·12/31 사용자 — 사업수행 실적 집계표): 그 묶음에 넣은 실적의 합을 금액 열에.
+            # 금액 열 안에 놓인 '소계 | 금액'(12/22 서식 5호)은 아래 합계 줄에서 따로 채움
+            sub = next((c for c in line if re.fullmatch(r"[①-⑳]?소계", _sq(c.text))
+                        and amount_col is not None and c.col + c.colspan <= amount_col), None)
             if sub is not None:
-                value = next((c for c in line if c.col == sub.col + sub.colspan), None)
-                if group and value is not None and (value.blank or _sq(value.text) in ("원", "천원", "백만원")):
+                units = ("원", "천원", "백만원")
+                value = next((c for c in line if amount_col <= c.col < amount_col + span), None)
+                if value is None:
+                    value = next((c for c in line if c.col == sub.col + sub.colspan and _sq(c.text) in units), None)
+                if group and value is not None and (value.blank or _sq(value.text) in units):
                     edits.append((value, [_in_unit(group, amount_head)], False))
                     rep.one_line.add(value.start)
                 group = 0.0
@@ -940,8 +950,6 @@ def _fill_tracks(xml: str, cells: list[Cell], tracks: list[dict], rep: FillRepor
         labels = [_sq(line[0].text) for line in totals]
         # '누계금액' / '누계건수' 줄이 따로 있으면 줄마다 제 값만 — 건수 줄엔 건수, 금액 줄엔 금액(12/21 사용자: 둘 다 같은 값이 중복 기재됐음)
         split = any("건수" in x for x in labels) and any("금액" in x for x in labels)
-        amount_col = next((k for k, fn in colmap.items() if fn is _amount), None)
-        span = next((c.colspan for c in rows[r] if c.col == amount_col), 1)
         for line in totals if n else []:
             label = _sq(line[0].text)
             # '소계 | 금액' / '누계 | 금액' — 금액 머리 칸 아래에 줄 이름과 값 칸이 나란한 모양(12/22 서식 5호). 소계는 최대실적을 뺀 합

@@ -436,7 +436,7 @@ def save_attachment_texts(
     """
     from .qualification_text import find_qualification_section
     from .qualify import api_code_names, evaluate_attachment_text, merge_results, named_codes
-    from .schedule_text import extract_deadlines
+    from .schedule_text import extract_briefing, extract_deadlines
 
     text_dir = output_dir / "attachment_text"
     text_dir.mkdir(parents=True, exist_ok=True)
@@ -466,6 +466,7 @@ def save_attachment_texts(
         needs_deadline = schedule is not None and getattr(schedule, "needs_attachment_deadline", schedule.earliest is None)
         all_items: list[str] = []
         read_files: list[tuple[str, str]] = []  # (파일명, 원문) — 칩 원문의 출처 파일을 찾을 때 쓴다
+        briefing_texts: list[tuple[str, str]] = []  # 현장설명회 일시를 찾을 글(사전규격 첨부는 뺌)
         deadline = None
 
         key = (notice.source, notice.kind, notice.notice_no, notice.notice_ord)
@@ -487,6 +488,8 @@ def save_attachment_texts(
             base = _safe_filename(f"{notice.notice_no}_{notice.notice_ord}_{result.seq}_{result.file_name}")
             (text_dir / f"{base}.txt").write_text(result.text, encoding="utf-8")
             read_files.append((result.file_name, result.text))
+            if not result.seq.startswith("사전규격"):
+                briefing_texts.append((result.file_name, result.text))
             if hasattr(candidate, "attachment_text"):
                 candidate.attachment_text += f"\n\n=== {result.file_name} ===\n{result.text}"
             # 과업 문서(과업지시서·제안요청서·시방서·규격서·공내역서·연결 사전규격 첨부)의 글 — 싱크로율·과업 근거용
@@ -529,6 +532,16 @@ def save_attachment_texts(
             # 다시 계산해야 "잔여일수"(D-N)가 새로 채운 마감/일정과 어긋나지 않는다.
             if hasattr(candidate, "days_left"):
                 candidate.days_left = schedule.days_left(now)
+
+        # 나라장터 '현장설명일시'가 빈 공고는 첨부에서 — 이름에 '공고'가 든 문서 먼저(2026-12-30 사용자 요청)
+        if schedule is not None and getattr(schedule, "site_briefing_at", None) is None:
+            close = (getattr(schedule, "bid_deadline", None) or getattr(schedule, "qualification_deadline", None)
+                     or getattr(schedule, "attachment_deadline", None))
+            for _, text in sorted(briefing_texts, key=lambda f: "공고" not in f[0]):
+                briefing = extract_briefing(text, getattr(schedule, "posted_at", None), close)
+                if briefing is not None:
+                    schedule.site_briefing_at, notice.site_briefing_place = briefing
+                    break
 
         # 첨부 참가자격의 "주된 영업소 소재지가 ○○도" 같은 지역 요건 — 제외에 쓰지 않고 "지역 제한 의심" 표시만
         # (2026-10-19 통합 결정 7번). 제외는 나라장터 참가가능지역 API 판정(`region_check`)으로만.

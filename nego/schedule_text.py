@@ -125,3 +125,47 @@ def _date_time_at(text: str, date_match: re.Match, default_year: int | None = No
         return datetime(year, month, day, hour, minute), end
     except ValueError:
         return None
+
+
+# 현장설명회 일시 — 나라장터 '현장설명일시' 칸이 빈 공고는 첨부 공고문에서 읽는다(2026-12-30 사용자 요청, 10/14 '안 찾음'을 일부 바꿈).
+# 설명회가 남은 공고는 목록 맨 위로 올라가므로 애매하면 안 잡는다: 이름표와 날짜 사이엔 '일시·장소·개최' 같은 말만 올 수 있고
+# ('생략'·'입찰서 제출' 등이 끼면 버림), 게시일 ~ 입찰 마감 사이의 날짜만 본다.
+_BRIEFING_LABEL_RE = re.compile(
+    r"(?:현\s*장\s*설\s*명(?!\s*서)(?:\s*회)?|(?:과\s*업|입\s*찰)\s*설\s*명\s*회|제\s*안\s*요\s*청\s*(?:서\s*)?설\s*명\s*회)"
+)
+_BRIEFING_FILLER_RE = re.compile(
+    r"(?:[\s:：\-–·•ㆍ○●□■◦▶※*|.,()\[\]<>〈〉]|\d{1,2}\s*[).]|[가-하]\s*[.)]|[①-⑮]|일\s*시|일\s*자|일|및|장\s*소|개\s*최|실\s*시|참\s*석|예\s*정|필\s*수|의\s*무)*"
+)
+_BRIEFING_TIME_RE = re.compile(
+    r"\s*(?:\([^)\n]{1,4}\))?\s*,?\s*(?P<ampm>오전|오후)?\s*(?P<h>[01]?\d|2[0-3])\s*(?::\s*(?P<m>[0-5]\d)|시(?:\s*(?P<m2>[0-5]?\d)\s*분)?)"
+)
+_BRIEFING_PLACE_RE = re.compile(r"장\s*소\s*[:：]\s*(?P<place>[^\n]{2,40})")
+
+
+def extract_briefing(text: str, posted: datetime | None = None,
+                     close: datetime | None = None) -> tuple[datetime, str | None] | None:
+    """(설명회 시작 일시, 장소). 시각이 안 적혔으면 00:00(화면은 날짜만 보임). 못 찾으면 None."""
+    for label in _BRIEFING_LABEL_RE.finditer(text):
+        date_match = _DATE_RE.search(text, label.end(), label.end() + 60)
+        if not date_match or not _BRIEFING_FILLER_RE.fullmatch(text[label.end():date_match.start()]):
+            continue
+        try:
+            found = datetime(int(date_match["year"]), int(date_match["month"]), int(date_match["day"]))
+        except ValueError:
+            continue
+        end = date_match.end()
+        time_match = _BRIEFING_TIME_RE.match(text, end)
+        if time_match:
+            hour = int(time_match["h"])
+            if time_match["ampm"] == "오후" and hour < 12:
+                hour += 12
+            found = found.replace(hour=hour, minute=int(time_match["m"] or time_match["m2"] or 0))
+            end = time_match.end()
+        if (posted and found.date() < posted.date()) or (close and found.date() > close.date()):
+            continue
+        place_match = _BRIEFING_PLACE_RE.search(text, end, end + 80)
+        place = None
+        if place_match and not _DATE_RE.search(text, end, place_match.start()):
+            place = place_match["place"].strip(" .,|") or None
+        return found, place
+    return None

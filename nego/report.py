@@ -269,7 +269,8 @@ def _deadline_cell_html(c: Candidate, esc) -> str:
         dday_html = f'<div class="dday">{esc(f"D-{days}")}</div>'
     # 커서를 올리면 공고의 마감 일시 전부(2026-10-19 통합 결정 4번 — 기준 마감은 가장 이른 것, 공동수급협정 마감은 여기에만)
     all_lines = "\n".join(
-        f"{name} {_fmt_kr_deadline(dt)}" + (" (기준)" if (name, dt) == earliest else "")
+        f"{name} {_fmt_kr_deadline(dt).removesuffix(' 00시') if name == '현장설명회' else _fmt_kr_deadline(dt)}"
+        + (" (기준)" if (name, dt) == earliest else "")
         for name, dt in c.schedule.all_deadlines
     )
     return (

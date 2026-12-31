@@ -4,7 +4,7 @@
 
 - 분야 이름만 적은 업종 32건 — "산업디자인 전문회사(시각디자인, 제품디자인, 종합디자인 분야 중 하나 이상)"
 - 품명만 적은 직접생산증명 29건 — "직접생산증명서(실물모형)", "〈물품분류번호 : 60121002〉"(8자리)
-- 실적 요건 22건, 현장설명회 참가 필수 6건(2026-10-14부터 안 찾음 — 사용자 결정), 기술인력 보유 1건
+- 실적 요건 22건, 현장설명회 참가 필수 6건(2026-10-14부터 요건 칩은 안 만듦 — 일시는 12/30부터 `schedule_text.extract_briefing`), 기술인력 보유 1건
 
 앞의 둘은 지일 보유 목록과 **이름으로 대조해 판정**하고(`name_bundles`), 뒤의 셋은 판정하지 않고
 **"확인 필요" 칩**으로만 보여준다(`flag_requirements`). 중소기업·소상공인 확인서는 지일이 보유해
@@ -381,7 +381,7 @@ def flag_requirements(
     items: list[str], held_code_names: dict[str, str] | None = None, lookup: dict[str, str] | None = None
 ) -> list[dict]:
     """실적·기술인력·건축사사무소 요건, 이름만 적힌 모르는 업종 요건을 찾아 [{kind, text}]로. 판정은 하지 않는다.
-    현장설명회 참석 요건은 찾지 않는다(2026-10-14 사용자 결정 — 굳이 파싱할 필요 없음)."""
+    현장설명회 참석 요건은 찾지 않는다(2026-10-14 사용자 결정) — 일시만 `schedule_text.extract_briefing`이 읽는다."""
     out: dict[str, dict] = {}
     per_item = [_sentences(item) for item in items]
     sentences = [s for sents in per_item for s in sents]

@@ -1,0 +1,203 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2026-12-31",
+ "reportedAt": "2026-12-30T23:59:39+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01924973",
+   "title": "산림목재클러스터 조상사업(통신)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원특별자치도 삼척시",
+    "budgetAmount": 31529091.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 40,
+    "deadline": "2027-01-05T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924973&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01924449",
+   "title": "행정동 사무공간 환경개선 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "(주)강원랜드",
+    "budgetAmount": 38864545.0,
+    "confidence": "참고용",
+    "bidMethod": "수의",
+    "keywords": [
+     "공간",
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "수의계약",
+    "score": 45,
+    "deadline": "2027-01-05T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01924449&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01929240",
+   "title": "북부처리분구(팔달동 일원 외) 우오수분류화공사 GIS DB구축 용역",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "대구광역시 북구",
+    "budgetAmount": 399454545.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 44,
+    "deadline": "2027-01-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01929240&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01930667",
+   "title": "태백 웰니스 항노화산업 특화단지 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원개발공사",
+    "budgetAmount": 160065456.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2027-01-06T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01930667&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01930732",
+   "title": "삼척 도계 공공임대주택 건립사업 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원개발공사",
+    "budgetAmount": 1500006704.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 40,
+    "deadline": "2027-01-14T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01930732&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01929565",
+   "title": "연암대학교 수직농장 딸기 수경재배 실습 환경개선공사 제안서 제출 공고",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "연암대학교 산학협력단",
+    "budgetAmount": 90909091.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "제한경쟁",
+    "score": 62,
+    "deadline": "2027-01-14T15:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01929565&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01450117",
+   "title": "인공지능(AI)소프트웨어외 2종",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "각 수요기관",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [
+     "패키지소프트웨어개발및도입서비스",
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2029-10-12T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01450117&bidPbancOrd=003"
+   }
+  },
+  {
+   "noticeNo": "20240344841",
+   "title": "인증관리소프트웨어외 37종",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "각 수요기관",
+    "budgetAmount": null,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [
+     "패키지소프트웨어개발및도입서비스",
+     "소프트웨어유지및지원서비스"
+    ],
+    "paths": [
+     "세부품명"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 46,
+    "deadline": "2034-09-23T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=20240344841&bidPbancOrd=006"
+   }
+  }
+ ]
+}

@@ -443,7 +443,8 @@ def _recheck_targets(collectors: list["Collector"]) -> dict[str, str]:
 # 과업 범위로 올라온 나라장터 밖 공고의 판정 결과 중 카드에 덮어쓸 칸(serialize 칸 이름)
 JUDGED_KEYS = ("qualification", "joint", "region_check", "region_text", "region_suspect", "text_flags", "has_attachment_text",
                "attachment_count", "detail_url", "linked_system", "deadline_label", "deadline", "deadlines", "days_left",
-               "scope_items", "sync")
+               "scope_items", "sync",
+               "site_briefing_at", "site_briefing_place")
 
 
 def task_judge(config: AppConfig, outside: dict[str, Any], past: PastIndex, held, interest) -> Callable[..., dict[str, Any] | None]:

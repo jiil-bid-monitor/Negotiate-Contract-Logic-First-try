@@ -53,3 +53,41 @@ def test_bid_begin_in_schedule_popup():
     s = build_schedule(n)
     assert dict(s.all_deadlines)["투찰 개시"] == datetime(2026, 12, 4, 0, 0)
     assert s.earliest[0] != "투찰 개시"
+
+
+def test_briefing_from_notice_text():
+    """나라장터 칸이 빈 공고 — 공고문에서 시작 일시(12/30 사용자 요청)."""
+    from nego.schedule_text import extract_briefing
+
+    at = lambda t: (extract_briefing(t, datetime(2026, 11, 19, 10), datetime(2026, 12, 1, 10)) or (None,))[0]
+    assert at("4. 현장설명 : 2026. 11. 20.(금) 14:00 ~ 15:00") == datetime(2026, 11, 20, 14, 0)
+    assert at("가. 현 장 설 명 회\n  1) 일 시 : 2026년 11월 20일(금) 오후 2시") == datetime(2026, 11, 20, 14, 0)
+    assert at("제안요청서 설명회 | 2026.11.20") == datetime(2026, 11, 20)
+    found = extract_briefing("과업설명회 일시 : 2026.11.20 11:00\n장소 : 본관 3층 회의실")
+    assert found == (datetime(2026, 11, 20, 11, 0), "본관 3층 회의실")
+    for text in ("4. 현장설명 : 생략함\n5. 입찰서 제출 2026. 11. 25. 10:00",
+                 "현장설명회는 개최하지 않음(2026.11.20 공고)",
+                 "현장설명서 2026. 11. 20.",
+                 "제안설명회 : 2026. 11. 27. 14:00",
+                 "현장설명일 전일까지 등록(2026. 11. 20.)",
+                 "현장설명 : 2026. 12. 10. 14:00",   # 입찰 마감 뒤
+                 "현장설명 : 2025. 11. 20. 14:00"):   # 게시 전
+        assert at(text) is None, text
+
+
+def test_attachment_fills_briefing_only_when_field_empty(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from nego import attachments as A
+
+    text = "4. 현장설명회 : 2026. 11. 20.(금) 14:00\n장소 : 본관 회의실"
+    monkeypatch.setattr(A, "collect_notice_attachment_texts",
+                        lambda *a, **k: [A.AttachmentText(seq="1", file_name="공고문.hwp", url="u", ext="hwp", text=text)])
+    for extra, want in ((dict(), "2026-11-20 14:00"), (dict(dcmtgOprtnDt="2026-11-23 10:00:00"), "2026-11-23 10:00")):
+        n = notice_from_raw(fixtures.notice("R26BK00000001", bidNtceDt="2026-11-19 10:00:00",
+                                            bidClseDt="2026-12-01 10:00:00", **extra), "용역")
+        cand = SimpleNamespace(notice=n, schedule=build_schedule(n))
+        A.save_attachment_texts([cand], tmp_path, session=object())
+        assert cand.schedule.site_briefing_at.strftime("%Y-%m-%d %H:%M") == want
+    assert "briefingBadge(n)}" in (ROOT / "webapp" / "static" / "index.html").read_text(encoding="utf-8").split(
+        "function bigCardHead")[1].split("function renderReviewRow")[0]

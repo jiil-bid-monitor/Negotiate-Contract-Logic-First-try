@@ -3609,7 +3609,7 @@ function bigCardHead(n, markWord) {
     ["사업금액", esc(money(n))],
   ].filter(Boolean);
   const method = bidMethodOf(n);
-  return `<div class="badges">${newBadge(n)}${exDueBadge(n)}${method ? bidMethodBadge({ ...n, bidMethodCategory: method }) : n.sourceType === "사전규격" ? methodPendingBadge() : ""}${businessTypeBadge(n)}${n.sourceType === "사전규격" ? sourceTypeBadge(n) : ""}${n.reNotice ? reNoticeBadge() : ""}</div>
+  return `<div class="badges">${newBadge(n)}${exDueBadge(n)}${briefingBadge(n)}${method ? bidMethodBadge({ ...n, bidMethodCategory: method }) : n.sourceType === "사전규격" ? methodPendingBadge() : ""}${businessTypeBadge(n)}${n.sourceType === "사전규격" ? sourceTypeBadge(n) : ""}${n.reNotice ? reNoticeBadge() : ""}</div>
         <h3>${title}${noticeNoTag(n.noticeNo)}</h3>
         <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k === "마감" ? dueLabel(n) : k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
@@ -4157,7 +4157,7 @@ function deadlineTip(n) {
       const star = bidBeginOf(n) ? label === "투찰 개시" : label === n.deadlineKind && dtText(iso) === dtText(n.deadline);
       const dd = label === "공고 게시" || label === "개찰" || label === "투찰 개시" ? "" : left(iso);
       const cls = [star ? "on" : "", label === "입찰 마감" && i > 0 && ordered[i - 1][0] === "투찰 개시" ? "pair" : ""].filter(Boolean).join(" ");
-      return `<li${cls ? ` class="${cls}"` : ""}><span>${esc(label)}</span><b>${esc(dtText(iso))}${dd}</b></li>`;
+      return `<li${cls ? ` class="${cls}"` : ""}><span>${esc(label)}</span><b>${esc(label === "현장설명회" && dtText(iso).endsWith(" 00:00") ? dtText(iso).slice(0, 10) : dtText(iso))}${dd}</b></li>`;
     })
     .join("");
   return { title: "입찰 일정", body: `<ul class="due-list sched">${rows}</ul>` };
@@ -4218,11 +4218,13 @@ function daysLeft(deadline) {
  * 나라장터 칸만으로는 참석이 '의무'인지 모르므로 설명회가 있으면 모두 표시하고, 아직 안 열린 설명회는 칸 맨 위로 올린다.
  */
 const briefingAt = (n) => (n.siteBriefingAt ? new Date(n.siteBriefingAt) : null);
-const briefingAhead = (n) => { const t = briefingAt(n); return !!t && !isNaN(t) && t.getTime() >= Date.now(); };
+// 시각 없이 날짜만 읽은 설명회(00:00)는 그날 끝까지 남은 것으로 보고 시각은 안 보임
+const briefingDateOnly = (t) => !t.getHours() && !t.getMinutes();
+const briefingAhead = (n) => { const t = briefingAt(n); return !!t && !isNaN(t) && t.getTime() + (briefingDateOnly(t) ? 86400000 : 0) > Date.now(); };
 function briefingBadge(n) {
   const t = briefingAt(n);
   if (!t || isNaN(t)) return "";
-  const when = `${t.getMonth() + 1}/${t.getDate()}(${"일월화수목금토"[t.getDay()]}) ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+  const when = `${t.getMonth() + 1}/${t.getDate()}(${"일월화수목금토"[t.getDay()]})${briefingDateOnly(t) ? "" : ` ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`}`;
   const body = `<p>현장설명회: <b>${esc(when)}</b>${n.siteBriefingPlace ? ` · ${esc(n.siteBriefingPlace)}` : ""}</p>` ;
   return briefingAhead(n)
     ? `<span class="due-tag today qual" tabindex="0">현장설명 ${esc(when)}${qtip("현장설명회: 참가 자격 확인", body)}</span>`

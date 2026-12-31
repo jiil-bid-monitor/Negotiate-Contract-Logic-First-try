@@ -5016,6 +5016,33 @@ def test_track_table_plain_subtotals_and_top_label(tmp_path: Path):
         assert not got[2, 3] and not got[4, 3], got
 
 
+def test_tall_row_beside_merged_label_is_split(tmp_path: Path):
+    """12/31: '②기타실적'이 세로로 합친 칸이면 큰 빈 줄을 안 나눠 1건만 들어갔음 — 나누고 합친 칸은 더 걸치게."""
+    from quantdocs.fill import fill_hwpx
+
+    c = lambda col, row, t, h, span=1, rows=1: (f'<hp:tc><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p></hp:subList>'
+                                                f'<hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rows}"/>'
+                                                f'<hp:cellSz width="8000" height="{h}"/></hp:tc>')
+    line = lambda r, h, name=1: [c(name, r, "", h, 2), c(3, r, "", h), c(4, r, "", h)]
+    rows = [[c(0, 0, "구 분", 5000), c(1, 0, "공  사  명", 5000, 2), c(3, 0, "공사 기간", 5000), c(4, 0, "준공금액", 5000)],
+            [c(0, 1, "①최대실적 (1건)", 9500, 1, 2), *line(1, 6500)],
+            [c(1, 2, "소     계", 3000, 2), c(3, 2, "", 3000), c(4, 2, "", 3000)],
+            [c(0, 3, "②기타실적", 32000, 1, 2), *line(3, 29000)],
+            [c(1, 4, "소     계", 3000, 2), c(3, 4, "", 3000), c(4, 4, "", 3000)],
+            [c(0, 5, "합  계 (①+②)", 3600, 2), c(2, 5, "", 3600), c(3, 5, "", 3600), c(4, 5, "", 3600)]]
+    table = "<hp:p><hp:run><hp:tbl rowCnt=\"6\" colCnt=\"5\">" + "".join("<hp:tr>" + "".join(r) + "</hp:tr>" for r in rows) + "</hp:tbl></hp:run></hp:p>"
+    tracks = [{"사업명": f"사업{i}", "계약금액(원)": i * 100000000, "준공일": f"202{i}-01-01"} for i in range(1, 6)]
+    fill_hwpx(_mini_hwpx(tmp_path / "s.hwpx", table), tmp_path / "o.hwpx", vault.Vault({}, info={"회사명": "(주)가상"}), tracks=tracks)
+    xml = zipfile.ZipFile(tmp_path / "o.hwpx").read("Contents/section0.xml").decode()
+    got = {}
+    for tc in re.findall(r"<hp:tc\b.*?</hp:tc>", xml, re.S):
+        col, row = map(int, re.search(r'colAddr="(\d+)" rowAddr="(\d+)"', tc).groups())
+        got[row, col] = ("".join(re.findall(r"<hp:t>([^<]*)</hp:t>", tc)), int(re.search(r'rowSpan="(\d+)"', tc)[1]))
+    assert 'rowCnt="9"' in xml and got[3, 0] == ("②기타실적", 5), got
+    assert [got[r, 1][0] for r in (1, 3, 4, 5, 6)] == ["사업5", "사업1", "사업2", "사업3", "사업4"], got
+    assert got[2, 4][0] == "500,000,000" and got[7, 4][0] == "1,000,000,000" and got[8, 4][0] == "1,500,000,000", got
+
+
 def test_track_widen_keeps_top_note_column():
     """'최대실적'이 미리 적힌 비고 열은 값을 안 넣어도 좁히지 않음."""
     from quantdocs.fill import _widen_track_cols

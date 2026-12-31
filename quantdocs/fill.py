@@ -3403,10 +3403,9 @@ def _widen_track_cols(xml: str, tbl: tuple[int, int], tracks: list[dict], chars:
 
 def _split_tall_rows(xml: str, tbl: tuple[int, int], need: int) -> str:
     """실적표 아래가 세로로 긴 빈 칸 한 줄뿐이면(11/04 필암서원 서식16 — 17.8cm 한 줄) 그 줄을 실적 수만큼(칸 높이가 허락하는 만큼)
-    같은 높이의 줄로 나눔 — 표 전체 높이는 그대로, 줄마다 실적 하나. 세로로 합친 칸이 있는 표는 건드리지 않음."""
+    같은 높이의 줄로 나눔 — 표 전체 높이는 그대로, 줄마다 실적 하나. 세로로 합친 칸('②기타실적')은 나눈 줄만큼 더 걸치게 함
+    (12/31 — 예전엔 합친 칸이 있는 표를 안 나눠 기타실적에 1건만 들어감). '최대실적' 줄은 1건 자리라 안 나눔."""
     seg = xml[tbl[0]:tbl[1]]
-    if re.search(r'rowSpan="([2-9]|\d\d+)"', seg):
-        return xml
     trs = _spans(seg, "tr")
     cells = _cells(xml, tbl)
     rows: dict[int, list[Cell]] = {}
@@ -3416,11 +3415,34 @@ def _split_tall_rows(xml: str, tbl: tuple[int, int], need: int) -> str:
                  and any("금액" in _sq(c.text) for c in rows[r])), None)
     if head is None or len(trs) != len(rows):
         return xml
-    head_h = max(int(m) for m in re.findall(r'cellSz\b[^>]*height="(\d+)"', seg[trs[head][0]:trs[head][1]]) or [0])
-    empty = [r for r in sorted(rows) if r > head and all(c.blank or _note_only(c.text) for c in rows[r])]
+    def merged(tc: str) -> int:  # 그 칸(안쪽 표 말고 바깥 것 — 마지막 cellSpan)이 걸친 줄 수
+        return int((re.findall(r'cellSpan\b[^>]*\browSpan="(\d+)"', tc) or ["1"])[-1])
+
+    def heights(tr: str) -> list[int]:  # 합치지 않은 칸들의 높이
+        return [int(x) for s, e in _spans(tr, "tc") if merged(tr[s:e]) == 1 for x in re.findall(r'cellSz\b[^>]*height="(\d+)"', tr[s:e])]
+
+    def widen(part: str, row: int, more: int) -> str:  # part(row째 줄들) 안에서 r줄을 걸치는 합친 칸을 more줄 더
+        for s, e in reversed(_spans(part, "tc")):
+            tc = part[s:e]
+            at = re.findall(r'cellAddr\b[^>]*\browAddr="(\d+)"', tc)
+            if at and merged(tc) > 1 and int(at[-1]) <= row < int(at[-1]) + merged(tc):
+                tc = re.sub(r'(cellSpan\b[^>]*\browSpan=")\d+"', lambda m: f'{m.group(1)}{merged(part[s:e]) + more}"', tc)
+                part = part[:s] + tc + part[e:]
+        return part
+
+    head_h = max(heights(seg[trs[head][0]:trs[head][1]]) or [0])
+    name_col = next((c.col for c in rows[head] if re.search(r"사업명|용역명|공사명", _bare_head(_sq(c.text)))), None)
+
+    def slot(r: int) -> bool:  # 실적을 넣을 빈 줄 — 왼쪽 '구분' 같은 세로로 합친 칸의 글은 상관없음
+        own = [c for c in rows[r] if c.rowspan == 1]
+        return (all(c.blank or _note_only(c.text) for c in own) and any(c.col == name_col for c in own))
+
+    empty = [r for r in sorted(rows) if r > head and slot(r)]
     for r in empty:
+        if any(_TOP_ROW.fullmatch(_sq(c.text)) for c in rows[r]):
+            continue
         tr = seg[trs[r][0]:trs[r][1]]
-        hs = [int(x) for x in re.findall(r'cellSz\b[^>]*height="(\d+)"', tr)]
+        hs = heights(tr)
         if not hs or not head_h:
             continue
         # 연번 '1'만 미리 적힌 줄도 실적 한 줄 자리(11/18 봉평) — 그만큼 덜 나눔
@@ -3433,14 +3455,23 @@ def _split_tall_rows(xml: str, tbl: tuple[int, int], need: int) -> str:
         new_h = max(hs) // k
         copies = []
         for i in range(k):
-            t = re.sub(r'(cellSz\b[^>]*height=")\d+"', lambda m: f'{m.group(1)}{new_h}"', tr)
+            t = tr
+            for s, e in reversed(_spans(tr, "tc")):
+                tc = tr[s:e]
+                if merged(tc) == 1:
+                    tc = re.sub(r'(cellSz\b[^>]*height=")\d+"', lambda m: f'{m.group(1)}{new_h}"', tc)
+                elif i:  # 합친 칸은 첫 줄에만 두고 걸친 줄 수를 늘림
+                    tc = ""
+                t = t[:s] + tc + t[e:]
+            if not i:
+                t = widen(t, r, k - 1)
             t = re.sub(r'(cellAddr\b[^>]*rowAddr=")(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + i}"', t)
             if i < k - 1:  # '※ 간략하게 기재' 안내는 맨 아래 줄에만 남김(줄마다 되풀이되지 않게, 11/18)
                 t = re.sub(r"(<(?:[\w.-]+:)?t\b[^>]*>)([^<]*※[^<]*)(</(?:[\w.-]+:)?t>)", r"\1\3", t)
             copies.append(t)
         after = seg[trs[r][1]:]
         after = re.sub(r'(cellAddr\b[^>]*rowAddr=")(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + k - 1}"', after)
-        seg = seg[:trs[r][0]] + "".join(copies) + after
+        seg = widen(seg[:trs[r][0]], r, k - 1) + "".join(copies) + after
         seg = re.sub(r'(<(?:[\w.-]+:)?tbl\b[^>]*\browCnt=")(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + k - 1}"', seg, count=1)
         return xml[:tbl[0]] + seg + xml[tbl[1]:]  # 한 번에 한 줄만(나눈 뒤 위치가 바뀜)
     return xml

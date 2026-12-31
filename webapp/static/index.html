@@ -992,6 +992,7 @@ mark.kw { background: var(--warn-tint); color: var(--warn); font-weight: 700; pa
 .badge.pstat.hi { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
 .badge.pstat.warn { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); }
 .badge.pstat.muted { background: var(--line); color: var(--muted); border-color: var(--line); }
+.badge.brief-past { background: var(--line); color: var(--muted); border-color: var(--line-strong); }
 /* 판단 기록 — 보고됐는데 아직 판단 안 함(미판단), 판단 없이 마감됨(놓침) */
 .badge.pstat.todo { background: var(--urgent-tint); color: var(--urgent); border-color: var(--urgent); }
 .badge.pstat.missed { background: var(--panel); color: var(--faint); border-color: var(--faint); border-style: dashed; }
@@ -4230,7 +4231,7 @@ function briefingBadge(n) {
   const body = `<p>현장설명회: <b>${esc(when)}</b>${n.siteBriefingPlace ? ` · ${esc(n.siteBriefingPlace)}` : ""}</p>` ;
   return briefingAhead(n)
     ? `<span class="due-tag today qual" tabindex="0">현장설명 ${esc(when)}${qtip("현장설명회: 참가 자격 확인", body)}</span>`
-    : tipBadge("", `현장설명 지남 (${t.getMonth() + 1}/${t.getDate()})`, "현장설명회가 이미 열림",
+    : tipBadge("brief-past", `현장설명 지남 (${t.getMonth() + 1}/${t.getDate()})`, "현장설명회가 이미 열림",
         body);
 }
 

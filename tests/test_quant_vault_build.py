@@ -3921,6 +3921,40 @@ def test_multi_grade_row_and_cap_with_floor(tmp_path: Path):
     assert "(최저 2.1점)|2.1|" in text, text  # 0.9점 → 최저 2.1점
 
 
+def test_staff_headcount_times_coefficient_points(tmp_path: Path):
+    """12/31 사용자 제보(서울갤러리 키즈라운지): 배점 '1 (인원*계수)', 등급 '10년 이상 또는 기술사 또는 특급기술자' —
+    1인당 점수로 못 읽어 화면 기술인력 고르기 칸이 안 떴음."""
+    import datetime as _dt
+    from quantdocs.fill import fill_hwpx
+    from quantdocs.selfscore import SelfScore, form_staff_grades
+
+    c = lambda col, row, t, span=1, rs=1: (f'<hp:tc><hp:subList>' + "".join(f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{x}</hp:t></hp:run></hp:p>' for x in t.split("\n"))
+                                           + f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{row}"/><hp:cellSpan colSpan="{span}" rowSpan="{rs}"/></hp:tc>')
+    grades = ("10년 이상\n또는\n기술사 또는 특급기술자", "5년 이상 ~ 10년 미만\n또는\n고급기술자",
+              "3년 이상 -5년 미만\n또는\n중급기술자", "3년 미만\n또는\n초급기술자")
+    want = {"기술사": 1.0, "특급": 1.0, "고급": 0.75, "중급": 0.5, "초급": 0.25}
+    v = vault.Vault({}, info={"회사명": "(주)가상"})
+    v.staff = [{"이름": n, "입사일": "2010-01-01", "등급": g} for n, g in (("가", "특급"), ("나", "고급"), ("다", "초급"))]
+    cases = (("배 점", "평 점", True), ("배 점", "평 점", False), ("가", "나", False))  # 마지막 = 머리를 못 알아보는 표
+    for n, (h1, h2, cap_inside) in enumerate(cases):
+        rows = [[c(0, 0, "평가항목"), c(1, 0, "세부항목"), c(2, 0, "평가기준"), c(3, 0, h1), c(4, 0, h2), c(5, 0, "비 고")]]
+        for i, (g, p) in enumerate(zip(grades, ("1", "0.75", "0.5", "0.25"))):
+            head = [c(0, 1, "보유인력\n규모 및\n전문성", 1, 5 if cap_inside else 4), c(1, 1, "경력 또는 자격", 1, 4)] if i == 0 else []
+            rows.append(head + [c(2, 1 + i, g), c(3, 1 + i, p + "\n(인원*계수)"), c(4, 1 + i, ""), c(5, 1 + i, "")])
+        rows.append([c(1 if cap_inside else 0, 5, "상 한 점 수", 2 if cap_inside else 3), c(3, 5, "3"), c(4, 5, ""), c(5, 5, "")])
+        src = _mini_hwpx(tmp_path / f"s{n}.hwpx", _tbl(rows))
+        assert form_staff_grades([src])[0] == want, cases[n]
+        if h1 != "배 점":
+            continue
+        fill_hwpx(src, tmp_path / f"o{n}.hwpx", v, self_scores=SelfScore([], v, _dt.date(2026, 12, 31)))
+        xml = zipfile.ZipFile(tmp_path / f"o{n}.hwpx").read("Contents/section0.xml").decode()
+        text = re.sub(r"\|+", "|", re.sub(r"<[^>]+>", "|", xml))
+        for part in ("1|(인원*계수)|1.0|", "0.75|(인원*계수)|0.75|", "0.5|(인원*계수)|0.0|", "0.25|(인원*계수)|0.25|"):
+            assert part in text, (cases[n], part, text)
+        if cap_inside:  # 화면 모양 — 왼쪽 합친 칸이 상한 줄까지 덮음
+            assert "상 한 점 수|3|2|" in text, text
+
+
 def test_staff_merged_score_cell_not_overwritten_by_grade(tmp_path: Path):
     """11/16 사용자 제보(서식 6 사업수행능력 자기 평가표): 기술인력 평점 칸이 기술사~초급·상한 줄을 세로로 합친 칸 하나인데
     등급 줄 칸으로도 잡혀 항목 점수(5.4)를 '기술사 0명 = 0.0'으로 덮어썼음 — 등급 줄 칸은 그 줄 하나만 차지하는 칸만."""

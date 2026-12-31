@@ -5043,6 +5043,24 @@ def test_tall_row_beside_merged_label_is_split(tmp_path: Path):
     assert got[2, 4][0] == "500,000,000" and got[7, 4][0] == "1,000,000,000" and got[8, 4][0] == "1,500,000,000", got
 
 
+def test_bare_byeolji_box_heads(tmp_path: Path):
+    """12/31 영남이공대학교: '별지 1 | 제목' 한 줄 상자 머리(괄호·제·호·서식 없음)를 몰라 '서식을 찾지 못함'."""
+    from quantdocs import forms_cut, notice
+
+    text = "  ○ 작성서식 : 별지 10\n별지 1\n 현장설명참가신청서\n본문\n별지 19\n LED디스플레이의 규격 및 성능\n"
+    assert [(f.no, f.name) for f in notice.read_forms(notice.byeolji_text(text), "x", [])] == [
+        (1, "현장설명참가신청서"), (19, "LED디스플레이의 규격 및 성능")]
+    assert notice.byeolji_text("별지 1\n 사용인감계\n") == "별지 1\n 사용인감계\n"  # 하나뿐이면 그대로
+
+    p = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    box = lambda t: (f'<hp:p paraPrIDRef="0"><hp:run><hp:tbl rowCnt="1" colCnt="1"><hp:tr><hp:tc><hp:subList>{p(t)}</hp:subList>'
+                     '<hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>')
+    xml = ("<hs:sec>" + p("  ○ 작성서식 : 별지 10") + box("별지 1  현장설명 참가신청서") + p("본문")
+           + box("별지 19  LED디스플레이의 규격") + p("본문") + "</hs:sec>")
+    got = forms_cut.find_forms({"Contents/section0.xml": xml})
+    assert [(f.no, f.title) for f in got] == [("1", "현장설명 참가신청서"), ("19", "LED디스플레이의 규격")]
+
+
 def test_track_widen_keeps_top_note_column():
     """'최대실적'이 미리 적힌 비고 열은 값을 안 넣어도 좁히지 않음."""
     from quantdocs.fill import _widen_track_cols

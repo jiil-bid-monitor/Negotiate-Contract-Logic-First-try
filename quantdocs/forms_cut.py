@@ -351,6 +351,10 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             heads = _yangsik_heads(paras, xml)
         if not heads:
             heads = _butim_heads(paras, xml)
+        boxed: dict[int, str] = {}  # 상자 머리의 제목(서식 쪽에서 제목을 못 찾을 때)
+        if not heads:
+            heads = _bare_byeolji_heads(paras, xml)
+            boxed = {i: re.sub(r"^\s*별\s*지\s*\d+\s*", "", " ".join(paras[i].text.split())) for i, _no in heads}
         for k, (idx, no) in enumerate(heads):
             end = heads[k + 1][0] if k + 1 < len(heads) else len(paras)
             end = next((t for t in toc if idx < t < end), end)
@@ -359,6 +363,9 @@ def find_forms(sections: dict[str, str], heights: dict[str, int] | None = None, 
             body = paras[idx:end]
             title = (page_title(xml[body[0].start:body[-1].end], heights, source) if heights else "") or _guess_title(body)
             title = re.sub(r"^[^\w\s]\s*붙\s*임\s*\d+\s*[^\w\s]\s*", "", title)  # '[붙임 5] 참여 인력 총괄표' → 제목만(11/23)
+            if idx in boxed and (not title or re.match(r"별\s*지\s*\d|[□■○]", title)):  # '별지 20' · '□ 제안내용 요약'(12/31)
+                title = boxed[idx]
+            title = re.sub(r"^별\s*지\s*\d+\s+", "", title)  # '별지 1  현장설명 참가신청서' 상자 → 제목만(12/31)
             title = re.sub(r"^서식\s*\d+\s+", "", title)  # '서식 11  비밀유지 계약서' 상자 → 제목만(12/30)
             if no not in found:
                 order.append(no)
@@ -451,6 +458,21 @@ def _butim_heads(paras: list[Para], xml: str) -> list[tuple[int, str]]:
             continue  # 같은 번호가 뒤(본문)에 또 있음 — 목차 끝 줄(뒤에 '붙임 서식' 같은 글이 있어 빈 문단만은 아님)
         out.append((i, no))
     return out
+
+
+_BARE = re.compile(r"^별지(\d+)(?![\d호])(?=[가-힣A-Za-z(])")
+
+
+def _bare_byeolji_heads(paras: list[Para], xml: str) -> list[tuple[int, str]]:
+    """'별지 1 | 현장설명 참가신청서' 한 줄 상자 머리 — 괄호·'제'·'호'·'서식' 없음(12/31 영남이공대학교 제안요청서, '서식을 찾지 못함').
+    다른 머리가 하나도 없는 구역에서, 둘 이상일 때만. 본문 속 '작성서식 : 별지 10'은 상자가 아니라 안 걸림."""
+    out = []
+    for i, p in enumerate(paras):
+        table = re.search(r"<(?:[\w.-]+:)?tbl\b[^>]*>", xml[p.start:p.end])
+        m = _BARE.match(_squash(p.text))
+        if table and 'rowCnt="1"' in table.group(0) and m and len(_squash(p.text)) <= 60:
+            out.append((i, m.group(1)))
+    return out if len(out) >= 2 else []
 
 
 def _norm_title(line: str) -> str:

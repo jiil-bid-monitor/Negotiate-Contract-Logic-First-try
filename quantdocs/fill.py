@@ -2456,7 +2456,7 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
             key = "전화번호"
         # '(대표자용)' 서약서(12/31 사용자 — 보안서약서)의 성명 = 대표자. 참여인력용은 그대로 비움
         rep_form = "대표" in pledge_for[n]
-        # 앞 단계(서약자 묶음)가 이미 이름을 넣은 줄은 빼고 — 쌍점 뒤가 도장 글뿐인 줄만
+        # 쌍점 뒤가 도장 글뿐인 빈 줄만(이미 다른 글·이름이 적힌 줄은 그대로)
         if not key and seal and _sq(label) == "성명" and re.search(rf"[:：]\s*(?:{_SEAL_TAIL})\s*$", order_text[n]) \
                 and (rep_form or company_pair(n, s)):
             key = "대표자"

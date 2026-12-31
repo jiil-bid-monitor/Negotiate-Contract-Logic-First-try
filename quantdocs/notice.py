@@ -241,6 +241,32 @@ def butim_text(text: str) -> str:
     return "\n".join(_BHEAD.sub(r"\1서식\2\3", ln) for ln in lines)
 
 
+def byeolji_text(text: str) -> str:
+    """'별지 1'만 한 줄, 다음 줄에 제목(또는 '별지 1 | 제목')으로 서식을 적은 문서(12/31 영남이공대학교 제안요청서) → '[서식 N] 제목'으로
+    바꿔 같은 규칙으로 읽음. '서식 N' 머리가 이미 있거나 그런 줄이 둘 미만이면 그대로. 문장 속 '작성서식 : 별지 10'은 안 바꿈."""
+    if re.search(rf"^\s*{_SYM}\s*(?:별\s*지\s*)?[서양]\s*식\s*(?:제\s*)?\d", text, re.M):
+        return text
+    lines = text.splitlines()
+    found: list[tuple[int, int, str, str]] = []  # (머리 줄, 제목 줄, 번호, 제목)
+    for i, ln in enumerate(lines):
+        m = re.match(r"^\s*별\s*지\s*(\d+)(?:\s*\|\s*|\s*$)(.*)$", ln)
+        if not m:
+            continue
+        j, title = i, m.group(2).strip(" |")
+        if not title:
+            j = next((k for k in range(i + 1, min(len(lines), i + 4)) if lines[k].strip()), i)
+            title = lines[j].strip(" |") if j != i else ""
+        if re.match(r"[가-힣A-Za-z(]", title) and len(title) <= 50:
+            found.append((i, j, m.group(1), title))
+    if len(found) < 2:
+        return text
+    for i, j, no, title in found:
+        if j != i:
+            lines[j] = ""
+        lines[i] = f"[서식 {no}] {title}"
+    return "\n".join(lines)
+
+
 def yangsik_text(text: str) -> str:
     """'【양식1】'·'(양식 5)'처럼 서식을 '양식'으로 적은 문서(11/13 한국산업단지공단 제안요청서) → '서식'으로 바꿔 같은 규칙으로 읽음.
     본문 양식 번호가 다시 1부터 시작하면(뒤에 붙은 【별첨】 보안 서류 안의 '[양식1] 보안특약 서약서' 등) 그 뒤 양식은 별첨 하나로 —
@@ -889,7 +915,7 @@ def read_notice(paths: list[Path], catalog: list[Document] | None = None) -> Not
             continue
         name = Path(p).name
         texts[name] = text
-        ftext = butim_text(yangsik_text(text))  # '【양식1】'(11/13)·'[붙임 N]'(11/23)으로 적은 서식
+        ftext = butim_text(yangsik_text(byeolji_text(text)))  # '【양식1】'(11/13)·'[붙임 N]'(11/23)으로 적은 서식
         got = read_forms(ftext, name, catalog)
         if got and not any(f.in_quant for f in got):  # 정량 묶음 제목이 없으면 제출서류 표의 '정량' 묶음으로
             q = submit_quant_forms(ftext)

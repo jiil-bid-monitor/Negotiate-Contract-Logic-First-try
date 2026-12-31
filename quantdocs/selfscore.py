@@ -365,14 +365,17 @@ def _grade_rows(cells) -> dict[str, float]:
     out: dict[str, float] = {}
     for c in cells:
         t = _sq(c.text)
-        if not re.fullmatch(r"(?:기술사/?)?(?:기술사|특급|고급|중급|초급)(?:기술자|기술인)?(?:이하)?", t):
+        # '10년 이상 또는 기술사 또는 특급기술자'(12/31) — '또는'으로 나눈 조각 중 등급 이름만 봄(오른쪽이 1인당 점수일 때만 씀)
+        names = [p for p in t.split("또는")
+                 if re.fullmatch(r"(?:기술사/?)?(?:기술사|특급|고급|중급|초급)(?:기술자|기술인)?(?:이하)?", p)]
+        if not names:
             continue
         right = next((d for d in cells if d.row == c.row and d.col == c.col + c.colspan), None)
         per = _per_person(right.text) if right is not None else None
         if per is None:
             continue
         for g in GRADES:
-            if g in t:
+            if any(g in p for p in names):
                 out.setdefault(g, per)
     return out if len(out) >= 2 else {}
 
@@ -898,9 +901,10 @@ class FormRow:
 
 
 def _per_person(text: str) -> float | None:
-    """서식 줄의 1인당 점수 — '0.5점/인'·'각0.5점'·'1인당 0.5점'(11/11). 그냥 '0.5'는 배점이라 아님."""
+    """서식 줄의 1인당 점수 — '0.5점/인'·'각0.5점'·'1인당 0.5점'(11/11)·'1 (인원*계수)'(12/31). 그냥 '0.5'는 배점이라 아님."""
     m = re.fullmatch(r"\s*([\d.]+)\s*점?\s*/\s*인\s*", text or "") or \
-        re.fullmatch(r"\s*(?:각|1\s*인\s*당|인\s*당)\s*([\d.]+)\s*점?\s*", text or "")
+        re.fullmatch(r"\s*(?:각|1\s*인\s*당|인\s*당)\s*([\d.]+)\s*점?\s*", text or "") or \
+        re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*점?\s*[(（]\s*인\s*원\s*[*×xX✕]\s*계\s*수\s*[)）]\s*", text or "")
     return float(m.group(1)) if m else None
 
 

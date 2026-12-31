@@ -1770,7 +1770,7 @@ def _fill_pledge_signer(xml: str, vault, rep: FillReport) -> str:
                     if not lm:
                         continue
                     if re.match(rf"\s*(?:{re.escape(vals[key])}|대표)" if key == "_rank" else rf"\s*{re.escape(vals[key])}",
-                                body[lm.end():]):
+                                re.sub("[\ue000-\uf8ff]", "", body[lm.end():])):  # 앞 단계가 넣은 값의 표시 글자는 빼고 봄
                         done.add(key)  # 이미 적힌 값('직급/직위 대표이사')은 그대로
                         continue
                     if lm.group(3) == "" and lm.end() < len(body):
@@ -2411,6 +2411,24 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
     # 대표자가 서명하는 보안각서(11/16 사용자 결정) — 참여인력용 각서는 사람마다 다르니 그대로 비움
     memo = re.search(r"보\s*안\s*각\s*서", _text(xml)) and not re.search(r"참\s*여\s*인\s*력", _text(xml))
     colon_at = _block_colons(xml, cands, chars, cells)
+    order_text = [_text(xml[a:b]) for a, b in order]
+    pledge_for, mode = [], ""  # 문단마다 '(○○용)' 서약서의 ○○ — 다음 서식 머리에서 끝
+    for text in order_text:
+        if re.match(r"[\[【<〔]?(?:서식|양식|별지|붙임|첨부)", _sq(text)):
+            mode = ""
+        f = _PLEDGE_FOR.search(text)
+        mode = _sq(f.group(1)) if f else mode
+        pledge_for.append(mode)
+
+    def company_pair(n: int, s: int) -> bool:
+        """'상 호 : / 성 명 : (인)' 묶음(12/31 한국관광공사 입찰유의서) — 상호 바로 아래 도장 줄의 성명은 대표자.
+        대표자 줄이 따로 있거나 대리인·발급기관·참여인력 묶음이면 아님."""
+        keys = {n2: _label_key(l2) for _s2, _e2, l2, _sl2, _b2, n2 in cands if abs(n2 - n) <= 3}
+        near = _sq("".join(order_text[max(0, n - 3):n + 1]))
+        return keys.get(n - 1) == "회사명" and "대표자" not in keys.values() \
+            and not re.search(r"대리|수임|위임|발급|발행|확인|참여|담당|재직|공동|구성원|인력|직원", near + pledge_for[n]) \
+            and not _in_certificate(xml, s)
+
     for s, e, label, seal, bare, n in cands:
         if bare == "cell" and not ({n - 1, n + 1} & sign_at):
             continue  # 표 칸 안 쌍점 없는 이름표는 서명 묶음('신청인 업체명' / '대표자     ㉿')일 때만(11/06 청주 신청서)
@@ -2436,7 +2454,15 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
         if not key and not bare and _sq(label) == "연락처" \
                 and any(abs(n2 - n) <= 2 and sl2 and _label_key(l2) == "대표자" for _s2, _e2, l2, sl2, _b2, n2 in cands):
             key = "전화번호"
+        # '(대표자용)' 서약서(12/31 사용자 — 보안서약서)의 성명 = 대표자. 참여인력용은 그대로 비움
+        rep_form = "대표" in pledge_for[n]
+        # 앞 단계(서약자 묶음)가 이미 이름을 넣은 줄은 빼고 — 쌍점 뒤가 도장 글뿐인 줄만
+        if not key and seal and _sq(label) == "성명" and re.search(rf"[:：]\s*(?:{_SEAL_TAIL})\s*$", order_text[n]) \
+                and (rep_form or company_pair(n, s)):
+            key = "대표자"
         value = _value(key, vault) if key else ""
+        if not value and rep_form and _sq(label) == "사업명(프로젝트명)":
+            label, value = "사업명", _value("_title", vault)
         # '○ 계 약 명 :' 줄 = 공고명(12/30 사용자 — 퇴직자 재직여부 확인서). 실적증명서의 계약명은 과거 사업 이름이라 비움
         if not value and re.fullmatch(r"\s*(?:[○●◦□■▪·\-❍]\s*)?계\s*약\s*명\s*[:：]\s*", _text(xml[s:e])) and not _in_certificate(xml, s):
             label, value = "계약명", _value("_title", vault)
@@ -2462,9 +2488,9 @@ def _fill_label_paragraphs(xml: str, vault, rep: FillReport, chars: "_Chars | No
                 lab = raw_lab
                 value = {"성명": agent["성명"], "주소": agent.get("주소", ""), "주민등록번호": agent.get("주민등록번호", ""),
                          "생년월일": _birth(agent.get("주민등록번호", ""))}[lab]
-        if not key and _sq(label) == "생년월일" and any(
+        if not key and _sq(label) == "생년월일" and (rep_form or any(
                 n - 3 <= n2 < n and (_label_key(l2) == "대표자" or _BARE_LABELS.get(l2) == "대표자") or abs(n2 - n) <= 4 and memo_signer(l2, sl2)
-                for _s2, _e2, l2, sl2, _b2, n2 in cands):
+                for _s2, _e2, l2, sl2, _b2, n2 in cands)):
             # 서명 묶음 '대 표 자 :  (인)' 바로 아래 '생 년 월 일 :'(11/12 당진 서식) = 대표자 생년월일 — 주민등록번호 앞 6자리로(표 칸 규칙과 같게)
             value = _birth(next((str(v) for k, v in vault.info.items() if "주민" in k and v), ""))
             key = "생년월일"

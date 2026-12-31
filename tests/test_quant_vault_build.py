@@ -7449,3 +7449,29 @@ def test_client_block_title_and_bond_short_label(tmp_path: Path):
     assert "기 관 명 :|(주)가상" in text, text
     assert text.count("강원 정선군") == 1 and text.index("강원 정선군") > text.index("(계약자)"), text
     assert "5%" in text and "￦ 5,000,000" in text, text
+
+
+def test_bidder_name_line_and_rep_pledge(tmp_path: Path):
+    """12/31 사용자(한국관광공사): '주 소 : / 상 호 : / 성 명 : (인)' 응찰자 묶음과 '보안서약서(대표자용)'의 성명·생년월일·사업명은 대표자 값.
+    참여인력용 서약서와 대리인 묶음은 그대로 비움."""
+    from quantdocs.fill import _text, fill_hwpx
+
+    para = lambda t: f'<hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>{t}</hp:t></hp:run></hp:p>'
+    v = vault.Vault({}, info={"회사명": "(주)가상", "대표자": "홍길동", "주소": "강원 정선", "대표자 주민등록번호": "650312-*******"})
+
+    def fill(name: str, lines: list[str]) -> str:
+        src = _mini_hwpx(tmp_path / f"{name}.hwpx", "".join(para(t) for t in lines))
+        fill_hwpx(src, tmp_path / f"{name}o.hwpx", v, title="가상 체험관 운영")
+        sec = zipfile.ZipFile(tmp_path / f"{name}o.hwpx").read("Contents/section0.xml").decode()
+        return re.sub(r"\s+", " ", _text(sec))
+
+    bidder = ["        ( 응찰자 )  주   소 : ", "                    상   호 : ", "                    성   명 :                       (인)"]
+    assert re.search(r"성 명 : 홍길동 +\(인\)", fill("b", bidder))
+    assert fill("d", ["각 서", "업 체 명 : ", "성      명 :                  (인)"]).count("홍길동") == 1  # 두 번 넣지 않음
+    assert "홍길동" not in fill("a", ["대  리  인", "상   호 : ", "성   명 :                       (인)"])
+    pledge = ["사업명(프로젝트명) : ", "소  속  회 사 명 : ", "생   년   월  일 :                       ",
+              "성            명 :                       (서명)"]
+    t = fill("r", ["【서식 9호】", "보안서약서(대표자용)", *pledge])
+    assert "사업명(프로젝트명) : 가상 체험관 운영" in t and "1965. 03. 12." in t and re.search(r"성 명 : 홍길동 +\(서명\)", t)
+    t = fill("s", ["[첨부2] 보안서약서(참여인력용)", *pledge])
+    assert "홍길동" not in t and "1965" not in t and "가상 체험관" not in t

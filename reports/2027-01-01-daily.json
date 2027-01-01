@@ -1,0 +1,225 @@
+{
+ "v": 1,
+ "kind": "daily",
+ "date": "2027-01-01",
+ "reportedAt": "2026-12-31T23:59:40+00:00",
+ "notices": [
+  {
+   "noticeNo": "R26BK01932170",
+   "title": "[긴급] 태안군 강소형 스마트시티 조성사업 로봇카트 충전소 건축공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "주식회사 이니노스",
+    "budgetAmount": 135314000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "실내건축공사업/4990",
+     "금속창호ㆍ지붕건축물조립공사업/4991"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 59,
+    "deadline": "2027-01-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01932170&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "B3202604550",
+   "title": "금강유역협력단 수질검사센터 개선사업 통신시설공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 재무관리처",
+    "budgetAmount": 372580000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 19,
+    "deadline": "2027-01-07T23:59",
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml&view=%2Fbidpblanc%2Fbidpblancsttus%2FBIDBD32000002.xml&tndrPbanno=B3202604550"
+   }
+  },
+  {
+   "noticeNo": "R26BK01929240",
+   "title": "북부처리분구(팔달동 일원 외) 우오수분류화공사 GIS DB구축 용역(변경)",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "용역",
+    "institution": "대구광역시 북구",
+    "budgetAmount": 399454545.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 44,
+    "deadline": "2027-01-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01929240&bidPbancOrd=001"
+   }
+  },
+  {
+   "noticeNo": "B3202604555",
+   "title": "충남서부정수장 고도정수처리시설 설치사업 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국수자원공사 금강경영처",
+    "budgetAmount": 907345000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 19,
+    "deadline": "2027-01-07T23:59",
+    "detailUrl": "https://ebid.kwater.or.kr/wq/index.do?w2xPath=%2Fui%2Findex.xml&view=%2Fbidpblanc%2Fbidpblancsttus%2FBIDBD32000002.xml&tndrPbanno=B3202604555"
+   }
+  },
+  {
+   "noticeNo": "R26BK01931888",
+   "title": "태백 웰니스 항노화산업 특화단지 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원개발공사",
+    "budgetAmount": 160065456.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 60,
+    "deadline": "2027-01-07T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01931888&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01931724",
+   "title": "고창 터미널 도시재생 혁신지구사업 통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "전북특별자치도 고창군",
+    "budgetAmount": 1413395636.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": 41,
+    "deadline": "2027-01-15T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01931724&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01930176",
+   "title": "전국 민간공항 조류탐지시스템 부대시설공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "한국공항공사",
+    "budgetAmount": 1853396560.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [],
+    "products": [],
+    "paths": [
+     "보유 면허"
+    ],
+    "licenses": [
+     "정보통신공사업/0036"
+    ],
+    "contractMethod": "일반경쟁",
+    "score": 48,
+    "deadline": "2027-01-17T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01930176&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "R26BK01932310",
+   "title": "강원 장애인종합복지관 건립사업 정보통신공사",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "공사",
+    "institution": "강원개발공사",
+    "budgetAmount": 617480000.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "통신"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "제한경쟁",
+    "score": 47,
+    "deadline": "2027-01-18T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01932310&bidPbancOrd=000"
+   }
+  },
+  {
+   "noticeNo": "20220122045",
+   "title": "소공간용소화용구",
+   "meta": {
+    "sourceType": "본공고",
+    "businessType": "물품",
+    "institution": "각 수요기관",
+    "budgetAmount": 45454545454.0,
+    "confidence": "참고용",
+    "bidMethod": "입찰",
+    "keywords": [
+     "공간"
+    ],
+    "products": [],
+    "paths": [
+     "관심 키워드"
+    ],
+    "licenses": [],
+    "contractMethod": "일반경쟁",
+    "score": null,
+    "deadline": "2032-11-19T18:00",
+    "detailUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=20220122045&bidPbancOrd=005"
+   }
+  }
+ ]
+}
